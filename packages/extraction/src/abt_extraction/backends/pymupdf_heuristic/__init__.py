@@ -1,0 +1,1 @@
+"""PyMuPDF heuristic extractor backend."""

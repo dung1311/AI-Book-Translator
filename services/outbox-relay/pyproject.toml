@@ -1,0 +1,17 @@
+[project]
+name = "abt-outbox-relay"
+version = "0.1.0"
+description = "Relay that publishes Postgres outbox rows to Kafka."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+    "abt-storage",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }
+abt-storage = { workspace = true }

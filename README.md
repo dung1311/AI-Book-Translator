@@ -1,0 +1,172 @@
+# AI Book Translator
+
+Ứng dụng dịch sách PDF từ một ngôn ngữ bất kỳ sang tiếng Việt bằng AI, chạy hoàn toàn trên máy cá nhân. Hệ thống trích xuất cấu trúc sách từ PDF, dịch theo ngữ cảnh với glossary và translation memory, rồi dựng lại thành một PDF tiếng Việt mới, dễ đọc.
+
+## Tính năng chính
+
+- Upload PDF có text layer, chọn ngôn ngữ nguồn và thể loại sách (kỹ thuật hoặc văn học).
+- Trích xuất chương, mục, đoạn văn, bảng, footnote bằng layout model; giữ lại ảnh và hình vẽ (sơ đồ, biểu đồ); xử lý sách nhiều cột và nhiều hệ chữ.
+- Tự tra cứu web để hiểu bối cảnh cuốn sách (tóm tắt, nhân vật, quan hệ, tên đã có bản Việt).
+- Dịch theo đoạn, có tóm tắt sách và chương, glossary, bảng xưng hô nhân vật và translation memory, tất cả sinh và duyệt tự động.
+- Chọn model local (Ollama, vLLM) hoặc cloud API; đổi provider ngay khi job đang chạy.
+- Tạm dừng, tiếp tục, hủy job; resume sau lỗi mà không dịch lại đoạn đã xong.
+- Duyệt cuối: PDF gốc bên trái, bản dịch bên phải. Rê chuột vào một đoạn thì đoạn tương ứng bên kia sáng lên; chuột phải để sửa tại chỗ, dịch lại, hoặc đổi cách dịch một thuật ngữ trong toàn sách (chỉ dịch lại các đoạn bị ảnh hưởng).
+- Render PDF tiếng Việt theo kiểu reflow, nhiều profile dàn trang, kiểm tra lỗi font và bố cục.
+- Theo dõi tiến độ realtime, chi phí token và tình trạng hệ thống qua dashboard.
+
+## Giao diện
+
+Thiết kế nằm ở page **v2** trong file Figma [AI-Book-Translator](https://www.figma.com/design/Z4o7zYX7xfDN2W4rbNkci2/AI-Book-Translator).
+
+| Màn hình | Dùng để |
+| --- | --- |
+| Thư viện | Danh sách sách, tiến độ, tạm dừng và tải PDF ngay trên từng dòng |
+| Hộp thoại Thêm sách | Chọn PDF, ngôn ngữ nguồn, thể loại, model, tùy chọn tra cứu web và duyệt trước |
+| Duyệt bản dịch | Đối chiếu PDF gốc với bản dịch, rê chuột đồng bộ, menu chuột phải, sửa tại chỗ, đổi thuật ngữ toàn sách |
+| Hộp thoại Xuất PDF | Xem kết quả kiểm tra, chọn kiểu dàn trang và khổ giấy, xuất PDF |
+| Cài đặt | Kết nối AI local, Cloud API, model mặc định |
+
+## Kiến trúc tổng quan
+
+```
+Web UI ──► API ──► Temporal ──► Worker cpu  (extract, render, QA)
+                            ├─► Worker gpu  ──► vLLM / Ollama
+                            └─► Worker io   ──► Cloud API
+
+API và worker dùng chung: Postgres · MinIO · Redis
+
+Postgres (outbox) ──► Outbox relay ──► Kafka ──► Consumers (cost, TM, audit, notify)
+```
+
+## Công nghệ sử dụng
+
+### Ứng dụng
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| React + Vite | Giao diện web: thư viện, thêm sách, duyệt và sửa bản dịch, xuất PDF, cài đặt |
+| pdf.js | Hiển thị PDF gốc trong màn duyệt và vẽ khung từng đoạn theo tọa độ trích xuất |
+| Python 3.12 | Ngôn ngữ cho toàn bộ backend và worker |
+| FastAPI | REST API và luồng SSE đẩy tiến độ xuống UI |
+| Pydantic | Định nghĩa schema dữ liệu, IR và event dùng chung |
+| SQLAlchemy + Alembic | Truy cập Postgres và migration schema |
+
+### Điều phối và truyền tin
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| Temporal | Điều phối pipeline dịch sách: workflow, retry, pause/resume, task queue cpu/gpu/io |
+| Apache Kafka (3 broker, KRaft) | Phát domain event cho các consumer: tính chi phí, cập nhật translation memory, audit, thông báo |
+| Transactional outbox | Ghi event cùng transaction với dữ liệu, relay đẩy lên Kafka |
+| Redis | Rate limit gọi cloud API, stream tiến độ realtime, cache glossary và tóm tắt chương |
+
+### Lưu trữ
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| PostgreSQL | Lưu tài liệu, block, bản dịch, job, glossary, outbox |
+| pgvector | Tìm đoạn tương tự cho translation memory |
+| MinIO | Lưu PDF gốc, ảnh trích xuất, IR snapshot, PDF đầu ra |
+
+### Xử lý PDF
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| Docling (layout model Heron) | Nhận diện vùng (chữ, tiêu đề, bảng, hình, công thức, caption…) và thứ tự đọc |
+| TableFormer (trong Docling) | Nhận diện cấu trúc bảng |
+| PyMuPDF | Lấy chữ và kiểu chữ trong từng vùng, lấy ảnh gốc, render vùng hình vẽ thành PNG |
+| PaddleOCR | OCR cho vùng có text layer hỏng hoặc thiếu |
+| PP-DocLayout | Layout model thay thế khi cần (sách tiếng Trung, tiếng Nhật) |
+| Pillow, OpenCV | Xử lý ảnh, vẽ ảnh debug |
+| WeasyPrint hoặc Typst | Dàn trang và xuất PDF tiếng Việt |
+| Noto Serif, Noto Sans, Noto Sans Mono | Font hiển thị tiếng Việt |
+
+### AI
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| vLLM | Chạy model local khi dịch cả cuốn (batch, nhiều request đồng thời) |
+| Ollama | Chạy model local khi phát triển và thử prompt |
+| Model 7–8B quantize 4-bit (AWQ, GGUF) | Dịch bằng GPU RTX 3060 12GB |
+| Cloud API tương thích OpenAI | Dịch bằng model cloud |
+| BGE-M3 | Tạo embedding đa ngôn ngữ cho translation memory |
+
+### Nghiên cứu sách và xử lý văn bản
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| SearXNG | Tìm kiếm web tự host để nghiên cứu thông tin về cuốn sách |
+| trafilatura | Lấy nội dung chính từ trang web |
+| pyahocorasick | Tìm và đếm thuật ngữ, tên nhân vật trên toàn văn |
+| Simplemma | Lemmatize cho ngôn ngữ biến đổi hình thái |
+| Từ điển Hán-Việt | Chuyển tên tiếng Trung sang âm Hán-Việt |
+
+### Observability
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| OpenTelemetry | Trace xuyên suốt API, workflow, worker, Kafka |
+| Prometheus | Thu thập metrics |
+| Loki | Lưu log |
+| Tempo | Lưu trace |
+| Grafana | Dashboard pipeline, inference, Kafka, chi phí, hệ thống |
+
+### Hạ tầng và kiểm thử
+
+| Công nghệ | Dùng để |
+| --- | --- |
+| Docker Compose | Chạy toàn bộ hệ thống, chia profile `kafka`, `observability`, `gpu-ollama`, `gpu-vllm`, `full` |
+| WSL2 + NVIDIA Container Toolkit | Môi trường chạy trên Windows, dùng GPU trong container |
+| pytest | Unit test và integration test |
+| Testcontainers | Dựng Postgres, Redis, Kafka thật trong test |
+| Temporal test environment | Test workflow với time-skipping |
+| GitHub Actions | CI chạy test và end-to-end với provider giả |
+
+## Chạy dự án
+
+```bash
+# Hệ thống cơ bản
+docker compose up -d
+
+# Đầy đủ: thêm Kafka và observability
+docker compose --profile full up -d
+
+# Bật GPU runtime (chỉ chọn một)
+docker compose --profile gpu-vllm up -d
+docker compose --profile gpu-ollama up -d
+```
+
+## Cấu trúc thư mục
+
+```
+ai-book-translator/
+├── apps/
+│   ├── web/              # React + Vite
+│   └── api/              # FastAPI
+├── workers/
+│   ├── cpu/              # extract, render, QA
+│   ├── gpu/              # gọi vLLM / Ollama
+│   └── io/               # gọi cloud API
+├── packages/
+│   ├── contracts/        # Pydantic schema: IR, event, API
+│   ├── storage/          # SQLAlchemy model, Alembic, repository, client MinIO/Redis
+│   ├── orchestration/    # workflow Temporal, interface activity, task queue
+│   ├── extraction/       # thư viện trích xuất PDF + CLI
+│   ├── translation/      # provider, prompt, batching, validator, cache key
+│   ├── preparation/      # nghiên cứu web, glossary, xưng hô, tóm tắt
+│   └── rendering/        # dựng PDF, QA
+├── services/
+│   ├── outbox-relay/
+│   └── consumers/        # cost-meter, tm-indexer, audit-log, notifier (1 package)
+├── infrastructure/       # cấu hình Kafka, Postgres, Grafana...
+├── tests/                # integration, e2e, fixtures (unit test nằm trong từng package)
+├── scripts/
+├── docs/
+│   ├── adr/
+│   ├── drills/
+│   └── benchmarks/
+├── pyproject.toml        # uv workspace
+└── docker-compose.yml
+```
+
+Package Python dùng layout `src/` với tên import có tiền tố `abt_` (ví dụ `abt_extraction`), quản lý chung bằng uv workspace.

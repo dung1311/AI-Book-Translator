@@ -1,0 +1,1 @@
+"""Render IR assembly."""

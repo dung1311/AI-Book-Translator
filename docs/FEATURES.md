@@ -1,0 +1,275 @@
+# Danh sách chức năng cần làm
+
+Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằng một điều kiện qua; chỉ sang giai đoạn sau khi điều kiện đó đạt.
+
+---
+
+## Giai đoạn 1 — Extraction
+
+### Kiểm tra PDF
+- [ ] Đọc số trang, kích thước trang, metadata
+- [ ] Liệt kê font nhúng, đo mật độ ký tự mỗi trang
+- [ ] Phát hiện trang scan, trang nhiều cột, trang chữ dọc
+- [ ] Xuất báo cáo `inspection.json`
+
+### Kiến trúc extractor
+- [ ] Interface `Extractor`, mọi backend xuất cùng định dạng IR
+- [ ] Backend `docling` (mặc định): Docling với layout model Heron, chạy trên CPU
+- [ ] Backend `pymupdf-heuristic` (baseline): chỉ dùng heuristic trên PyMuPDF
+
+### Bố cục (layout model)
+- [ ] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer
+- [ ] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block
+- [ ] Loại header, footer, số trang
+- [ ] Nhận diện cấu trúc bảng bằng TableFormer
+
+### Chữ trong vùng
+- [ ] PyMuPDF lấy span nằm trong bbox của từng vùng, kèm font và tọa độ
+- [ ] Chuyển italic, bold, link, marker footnote thành placeholder (`<m1>…</m1>`, `<fn1/>`)
+- [ ] Loại span nằm trong vùng hình khỏi thân bài
+- [ ] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng
+- [ ] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
+- [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
+- [ ] Nhận diện chương, mục (ưu tiên outline của PDF); gắn caption với hình, bảng; gắn footnote với đoạn tham chiếu
+
+### Hình ảnh và hình vẽ
+- [ ] Ảnh raster: lấy nguyên byte gốc bằng `extract_image`, tọa độ bằng `get_image_info`
+- [ ] Hình vẽ vector: render vùng hình bằng `get_pixmap(clip=…)` ở 300 DPI
+- [ ] Công thức phức tạp: cắt vùng thành ảnh
+- [ ] Block `figure` có `asset_key`, `asset_kind`, `dpi`; lưu ảnh vào MinIO
+- [ ] Loại ảnh trùng lặp bằng hash nội dung
+
+### OCR theo vùng
+- [ ] So sánh chữ từ text layer với chữ OCR trên từng vùng
+- [ ] Text layer trống hoặc ra ký tự rác thì dùng OCR cho vùng đó và hạ `confidence`
+- [ ] Phát hiện ngôn ngữ, cảnh báo nếu lệch với lựa chọn của người dùng
+
+### Đầu ra
+- [ ] Lưu block vào Postgres (append-only)
+- [ ] Sinh `source.ir.json` có `schema_version` và hash
+- [ ] Vẽ ảnh debug từng trang: bounding box, thứ tự đọc, loại block, khung vùng hình
+- [ ] CLI: `extract book.pdf --lang en --out ./output`
+
+### Kiểm thử
+- [ ] Bộ fixture 30–50 PDF, có ground truth cho vài trang mỗi file
+- [ ] Đo text completeness, độ đúng reading order, ghép đoạn, heading, phát hiện vùng hình
+- [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật
+- [ ] So sánh backend `docling` với `pymupdf-heuristic`, ghi thành ADR
+- [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
+
+**Điều kiện qua:** bộ fixture đạt ngưỡng đã đặt trước.
+
+---
+
+## Giai đoạn 2 — Dịch lõi
+
+### Provider
+- [ ] Interface `TranslationProvider`
+- [ ] Provider `openai_compatible` dùng chung cho Ollama, vLLM, cloud
+- [ ] Chuẩn hóa lỗi: `RateLimited`, `Timeout`, `ContextTooLong`, `InvalidOutput`, `ProviderDown`
+- [ ] Coi `finish_reason = length` là lỗi
+- [ ] Ghi token vào, token ra, latency cho mỗi lần gọi
+- [ ] Provider giả (trả bản dịch cố định, giả lập lỗi) cho test
+
+### Dịch
+- [ ] Chia segment theo section, gom vài đoạn liền nhau thành một batch
+- [ ] Kiểm tra ngân sách token trước khi gửi
+- [ ] Prompt template có version, lưu trong `prompt_templates`
+- [ ] Đầu ra JSON có ràng buộc schema
+- [ ] Tính `cache_key`, bỏ qua đoạn đã dịch, ghi bằng `ON CONFLICT DO NOTHING`
+
+### Validation
+- [ ] Đủ ID, không thừa, không trùng
+- [ ] Placeholder khớp với nguồn
+- [ ] Tỷ lệ độ dài bản dịch so với nguồn
+- [ ] Phát hiện câu còn sót ngôn ngữ nguồn
+- [ ] Retry theo loại lỗi, tách nhỏ batch khi lỗi lặp lại
+
+### Script
+- [ ] Script dịch một chương từ `source.ir.json`, không cần Temporal
+
+**Điều kiện qua:** một chương dịch đủ đoạn, placeholder khớp 100%.
+
+---
+
+## Giai đoạn 3 — Render
+
+- [ ] Prototype WeasyPrint và Typst trên cùng fixture, chọn một, viết ADR
+- [ ] Sinh `render.ir.json` từ nguồn + bản dịch đã chọn
+- [ ] Dàn trang: heading, đoạn, list, bảng, hình + caption, code
+- [ ] Footnote cuối trang
+- [ ] Mục lục, header, footer, số trang
+- [ ] Hạn chế widow/orphan, giữ heading cùng đoạn sau
+- [ ] Ba profile: `compact`, `balanced`, `comfortable`
+- [ ] Xử lý bảng quá rộng (thu nhỏ hoặc xoay ngang)
+- [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang
+- [ ] Lưu kết quả QA vào `renders.qa_report`
+
+**Điều kiện qua:** PDF chương mẫu không có lỗi QA.
+
+---
+
+## Giai đoạn 4 — Temporal, Redis, UI
+
+### Workflow
+- [ ] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render
+- [ ] `ExtractionWorkflow`: extract theo lô 20 trang rồi gộp
+- [ ] `PreparationWorkflow`: nghiên cứu web, tóm tắt sách và chương, sinh glossary và bảng xưng hô, tự duyệt (chỉ chờ duyệt khi bật tùy chọn)
+- [ ] `ChapterTranslationWorkflow`: child workflow, giới hạn số chương chạy cùng lúc
+- [ ] `RenderWorkflow`: render lại được với profile khác
+- [ ] `ApplyRevisionWorkflow`: dịch lại có chọn lọc các đoạn bị ảnh hưởng sau khi sửa toàn cục
+- [ ] Ba task queue `cpu`, `gpu`, `io` với worker riêng
+- [ ] Heartbeat cho activity gọi model
+- [ ] Retry policy theo loại lỗi
+- [ ] Continue-as-new cho workflow chương
+- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary
+
+### Nghiên cứu sách trên web
+- [ ] SearXNG tự host trong Docker Compose
+- [ ] Định danh sách: ISBN trong metadata và vài trang đầu, tên sách, tác giả; bỏ qua nếu không chắc chắn
+- [ ] Activity `ResearchBook`: tìm kiếm, ưu tiên Wikipedia, fandom wiki, nhà xuất bản, bản dịch tiếng Việt
+- [ ] Đọc nội dung chính bằng trafilatura
+- [ ] Tổng hợp book brief theo JSON schema, kèm URL nguồn cho từng mục
+- [ ] Cache book brief theo định danh sách (`book_briefs`)
+- [ ] Bỏ qua bước này khi lỗi mạng hoặc không có kết quả
+- [ ] Test: trang web chứa prompt injection, sách không có thông tin trên web
+
+### Glossary
+- [ ] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token
+- [ ] Tín hiệu từ extraction: font monospace, code, in đậm/nghiêng lần đầu, viết tắt
+- [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
+- [ ] Lọc theo tần suất và số chương, giới hạn khoảng 300 mục
+- [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
+- [ ] Tra từ điển Hán-Việt cho tên tiếng Trung
+- [ ] Tự duyệt glossary; tùy chọn duyệt trước khi dịch
+
+### Bảng xưng hô (sách văn học)
+- [ ] Danh sách nhân vật và hồ sơ (giới tính, tuổi tương đối, vai trò)
+- [ ] Tìm cặp nhân vật có hội thoại, giữ 20–40 cặp nhiều nhất
+- [ ] Suy luận xưng hô theo cặp, theo khoảng chương, kèm evidence
+- [ ] Dùng dấu hiệu kính ngữ của ngôn ngữ nguồn
+- [ ] Thiết lập cấp cả cuốn: cách người kể gọi nhân vật, văn phong
+
+### Dịch theo thể loại
+- [ ] Prompt và quy tắc QA riêng cho sách kỹ thuật và văn học
+- [ ] Translation memory: tìm đoạn tương tự trong pgvector, đưa vào prompt
+- [ ] Chỉ đưa vào prompt glossary và cặp xưng hô xuất hiện trong batch
+- [ ] QA xưng hô sau mỗi chương bằng LLM, đánh dấu "cần xem lại"
+
+### Redis
+- [ ] Token bucket RPM/TPM bằng Lua cho mỗi cloud provider
+- [ ] Ghi tiến độ vào Redis Stream `progress:{job_id}`
+- [ ] Cache glossary và tóm tắt chương
+
+### API
+- [ ] Upload PDF, tạo document
+- [ ] Tạo job: ngôn ngữ nguồn, thể loại, provider, model, profile render, tùy chọn tra cứu web, tùy chọn duyệt trước
+- [ ] Điều khiển job: pause, resume, cancel, đổi provider
+- [ ] Xem và sửa glossary, bảng xưng hô
+- [ ] Xem và sửa bản dịch theo đoạn
+- [ ] Dịch lại một đoạn
+- [ ] Lịch sử chỉnh sửa của một đoạn
+- [ ] Trả `layout.boxes` của block để frontend vẽ khung trên PDF gốc
+- [ ] Sửa toàn cục: tạo revision, liệt kê đoạn bị ảnh hưởng, trả diff, chấp nhận hoặc bỏ
+- [ ] Xem book brief và nguồn
+- [ ] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối
+- [ ] Tải PDF kết quả và báo cáo QA
+
+### Web UI (React) — theo thiết kế Figma page v2
+
+Khung chung
+- [ ] Thanh trên cùng: logo, Thư viện, Cài đặt (không dùng sidebar)
+- [ ] Component dùng chung: Button (Primary, Secondary, Ghost), Chip (Neutral, Success, Warning)
+
+Thư viện
+- [ ] Bảng sách: bìa, tên, tác giả, số trang, thể loại, ngôn ngữ nguồn
+- [ ] Tiến độ realtime qua SSE ngay trên dòng (bước hiện tại, phần trăm, thời gian còn lại)
+- [ ] Nút tạm dừng, tải PDF, menu thêm trên từng dòng
+- [ ] Tab lọc: Tất cả, Đang xử lý, Cần xem lại, Hoàn thành; ô tìm kiếm
+- [ ] Nhấn vào dòng để mở màn Duyệt bản dịch
+
+Hộp thoại Thêm sách
+- [ ] Kéo thả hoặc chọn PDF, hiện dung lượng, số trang, có lớp văn bản hay không
+- [ ] Hiện tên sách và tác giả nhận diện từ metadata
+- [ ] Ngôn ngữ nguồn (điền sẵn theo nhận diện), thể loại, model (điền sẵn model mặc định)
+- [ ] Mục "Tùy chọn khác": tra cứu web (bật), duyệt thuật ngữ trước khi dịch (tắt)
+
+Duyệt bản dịch
+- [ ] Thanh công cụ: quay lại, tên sách, chọn chương, tìm kiếm, nút "Cần xem lại" với điều hướng ‹ ›, mở bảng thuật ngữ, Xuất PDF
+- [ ] Khung trái: PDF gốc bằng pdf.js, chuyển trang, thu phóng
+- [ ] Lớp khung trong suốt theo `layout.boxes` đè lên trang PDF
+- [ ] Khung phải: bản dịch dạng liền mạch; nút gạt xem PDF tiếng Việt
+- [ ] Rê chuột đồng bộ hai chiều theo `block_id`; tự cuộn khi đoạn bên kia đang khuất
+- [ ] Menu chuột phải: Sửa đoạn này, Dịch lại đoạn này, Đổi cách dịch thuật ngữ…, Lịch sử chỉnh sửa, Sao chép bản dịch
+- [ ] Shift + chuột phải mở menu mặc định của trình duyệt
+- [ ] Sửa tại chỗ: ô sửa ngay trong đoạn, Ctrl+Enter lưu, Esc hủy
+- [ ] Gạch chân chấm cho thuật ngữ trong glossary; rê chuột xem bản dịch thống nhất
+- [ ] Đánh dấu đoạn cần xem lại: viền vàng bên bản dịch, chấm vàng trên PDF gốc, kèm lý do
+- [ ] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong
+- [ ] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại
+- [ ] Hiển thị xung đột khi bản dịch lại khác đoạn đã sửa tay
+- [ ] Tùy chọn hiện khung trích xuất (ảnh debug) trên PDF gốc
+
+Hộp thoại Xuất PDF
+- [ ] Kết quả QA: thiếu font, trang trống, số đoạn khớp
+- [ ] Cảnh báo số đoạn còn cần xem lại, có link quay về đoạn đó
+- [ ] Kiểu dàn trang (Gọn, Cân bằng, Thoáng), khổ giấy, tùy chỉnh phông chữ, cỡ chữ, lề
+- [ ] Render lại và tải PDF
+
+Cài đặt
+- [ ] AI local: chọn Ollama hoặc vLLM, địa chỉ API, model, kiểm tra kết nối
+- [ ] Cloud API: địa chỉ API, model, API key (lưu cục bộ, không hiển thị lại), kiểm tra kết nối
+- [ ] Model chọn sẵn khi thêm sách
+
+**Điều kiện qua:** dịch xong một cuốn; kill worker giữa chừng vẫn resume đúng.
+
+---
+
+## Giai đoạn 5 — Kafka
+
+- [ ] Cluster 3 broker KRaft, `replication.factor=3`, `min.insync.replicas=2`
+- [ ] Bảng `outbox`, ghi event cùng transaction với dữ liệu nghiệp vụ
+- [ ] Outbox relay (`FOR UPDATE SKIP LOCKED`)
+- [ ] Topic `book.document.events`, `book.translation.events`, `inference.usage`, `*.dlq`
+- [ ] Event envelope và schema Pydantic có test tương thích ngược
+- [ ] Consumer `cost-meter`: cộng dồn token và chi phí
+- [ ] Consumer `tm-indexer`: tính embedding cho đoạn đã duyệt, ghi pgvector
+- [ ] Consumer `audit-log`: ghi nhật ký thay đổi
+- [ ] Consumer `notifier`: báo job xong hoặc lỗi
+- [ ] Chống trùng bằng `processed_events`, đẩy lỗi quá 5 lần sang DLQ
+- [ ] Kafka UI
+
+**Điều kiện qua:** 4 drill Kafka đạt kết quả mong đợi.
+
+---
+
+## Giai đoạn 6 — Hoàn thiện
+
+### Observability
+- [ ] OpenTelemetry trace từ API tới worker và Kafka
+- [ ] Dashboard: pipeline, inference, Kafka, Redis, chi phí, hệ thống
+- [ ] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao
+
+### Benchmark
+- [ ] Ollama và vLLM ở mức đồng thời 1, 4, 8, 16
+- [ ] Chất lượng dịch theo cặp ngôn ngữ và thể loại (chấm tay)
+- [ ] Chi phí cloud cho một cuốn 300 trang
+- [ ] Thời gian end-to-end và peak RAM
+
+### Failure drill
+- [ ] Worker GPU chết giữa chừng
+- [ ] Mất 1 broker Kafka
+- [ ] Mất 2 broker Kafka
+- [ ] Kafka tắt hẳn 30 phút
+- [ ] Redis mất dữ liệu
+- [ ] Cloud API trả 429 liên tục
+- [ ] Model trả JSON hỏng
+- [ ] Postgres khởi động lại
+
+### Tài liệu và CI
+- [ ] ADR cho mọi quyết định lớn
+- [ ] CI: unit, integration, end-to-end với provider giả
+- [ ] README có sơ đồ kiến trúc
+- [ ] Video demo
+
+**Điều kiện qua:** đạt Definition of Done trong spec.

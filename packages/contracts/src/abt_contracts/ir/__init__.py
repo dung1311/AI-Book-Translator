@@ -1,0 +1,1 @@
+"""BookDocument IR schemas."""

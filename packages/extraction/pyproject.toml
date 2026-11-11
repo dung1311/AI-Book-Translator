@@ -1,0 +1,15 @@
+[project]
+name = "abt-extraction"
+version = "0.1.0"
+description = "PDF extraction library producing BookDocument IR."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }

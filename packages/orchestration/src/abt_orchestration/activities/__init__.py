@@ -1,0 +1,1 @@
+"""Activity interface declarations."""

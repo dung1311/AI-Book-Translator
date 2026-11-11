@@ -1,0 +1,23 @@
+[project]
+name = "abt-worker-gpu"
+version = "0.1.0"
+description = "Temporal worker for the gpu task queue: local model inference."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+    "abt-storage",
+    "abt-orchestration",
+    "abt-translation",
+    "abt-preparation",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }
+abt-storage = { workspace = true }
+abt-orchestration = { workspace = true }
+abt-translation = { workspace = true }
+abt-preparation = { workspace = true }

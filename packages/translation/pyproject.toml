@@ -1,0 +1,15 @@
+[project]
+name = "abt-translation"
+version = "0.1.0"
+description = "Translation providers, prompts, batching, validation and cache keys."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }

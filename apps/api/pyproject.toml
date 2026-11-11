@@ -1,0 +1,19 @@
+[project]
+name = "abt-api"
+version = "0.1.0"
+description = "FastAPI application exposing REST endpoints and SSE progress."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+    "abt-storage",
+    "abt-orchestration",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }
+abt-storage = { workspace = true }
+abt-orchestration = { workspace = true }

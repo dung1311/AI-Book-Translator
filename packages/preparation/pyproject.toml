@@ -1,0 +1,17 @@
+[project]
+name = "abt-preparation"
+version = "0.1.0"
+description = "Book research, glossary, address terms and summaries."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+    "abt-translation",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }
+abt-translation = { workspace = true }

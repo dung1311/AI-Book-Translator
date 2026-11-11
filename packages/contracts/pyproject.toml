@@ -1,0 +1,11 @@
+[project]
+name = "abt-contracts"
+version = "0.1.0"
+description = "Shared Pydantic schemas for IR, domain events and API payloads."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
