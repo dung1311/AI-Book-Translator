@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Shared Pydantic schemas for IR, domain events and API payloads."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "pydantic>=2.14,<3",
 ]
 
 [build-system]

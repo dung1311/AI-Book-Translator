@@ -67,3 +67,12 @@ When integrating, modifying, or calling external third-party services and APIs (
 - **No Unrequested Tests**: Never write, generate, or modify automated test files (unit, integration, or end-to-end) unless the user explicitly requests it.
 - **No Unrequested Test Runs**: Do not run test suites unless the user explicitly requests it. Verification is limited to builds, linting, and import checks; the user performs functional testing in the browser and reports the results.
 - **Python Environment**: When a Python environment is required, use the `py312` conda environment (`conda activate py312`).
+
+---
+
+## 7. Session Continuity
+
+- **Session Start**: Read `docs/HANDOFF.md` first and follow its reading order (including `docs/DECISIONS.md`) before proposing designs or writing code.
+- **Decision Recording**: Append every design decision agreed with the user, together with its rejected alternatives, to `docs/DECISIONS.md`. Never re-propose a rejected alternative unless the user asks.
+- **Feature Design Docs**: Write each approved feature design to `docs/design/phase-<n>/<nn>-<feature>.md` before implementation, and mark its status (approved, in progress, done).
+- **Session End**: Update `docs/HANDOFF.md` with the current status, open questions, and next steps.
