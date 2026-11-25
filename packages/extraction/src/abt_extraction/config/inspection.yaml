@@ -1,0 +1,43 @@
+layout:
+  preset: layout_heron_default
+  device: cuda
+  artifacts_path: models/docling
+  score_threshold: 0.3
+
+scan:
+  min_image_coverage: 0.8
+  max_visible_chars: 20
+  min_invisible_char_ratio: 0.8
+
+columns:
+  body_labels:
+    - text
+    - list_item
+    - section_header
+    - formula
+    - footnote
+    - caption
+  min_shared_height_pt: 24.0
+
+vertical_text:
+  direction_tolerance_deg: 10.0
+  min_vertical_char_ratio: 0.5
+
+scripts:
+  - Latin
+  - Cyrillic
+  - Greek
+  - Han
+  - Hiragana
+  - Katakana
+  - Hangul
+  - Arabic
+  - Hebrew
+  - Thai
+  - Devanagari
+
+preview:
+  image_scale: 2.0
+  box_line_width_px: 3
+  label_font_size_px: 20
+  fill_alpha: 40

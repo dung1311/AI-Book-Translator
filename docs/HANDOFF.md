@@ -10,18 +10,27 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 4. Tài liệu thiết kế của feature đang làm (xem bên dưới)
 5. Khi cần: `docs/AI_Book_Translator_Spec.md`, `docs/FEATURES.md`
 
-## Trạng thái hiện tại (16/11/2026)
+## Trạng thái hiện tại (25/11/2026)
 
-- Scaffold monorepo đã xong (commit `First commit`).
-- `abt-contracts` đã có phụ thuộc `pydantic`; `uv.lock` đã cập nhật.
-- **Đang làm:** Giai đoạn 1 → Feature 1.1 Kiểm tra PDF. Thiết kế đã duyệt tại `docs/design/phase-1/01-pdf-inspection.md`, **chưa viết code**.
+- **Xong và đã commit trên nhánh `feature/1.1-pdf-inspection`:**
+  - Feature 1.1 Kiểm tra PDF, phiên bản 2 (Docling + Heron): `abt-extract inspect`. Thiết kế: `docs/design/phase-1/01-pdf-inspection.md`.
+  - Feature 1.1b Ảnh xem layout: `abt-extract layout`. Thiết kế: `docs/design/phase-1/02-layout-preview.md`.
+- **Máy mới cần:**
+  - `uv sync`;
+  - tải model: `uv run docling-tools models download layout -o models/docling`;
+  - tự đặt PDF mẫu vào `data/`, ví dụ `data/1506.02640v5.pdf` (arXiv 1506.02640). Thư mục `data/` và `models/` bị gitignore.
+- Nghiên cứu ONNX: `docs/benchmarks/2026-11-25-heron-onnx.md`. Tạm giữ torch.
+- Yêu cầu hậu xử lý thứ tự đọc đã ghi vào feature "Bố cục" trong `docs/FEATURES.md`.
+
+## Câu hỏi mở
+
+- Gộp hay xóa package rỗng `abt_extraction/debug/` (trùng mục đích với `abt_extraction/preview/`).
+- Repo chưa có cấu hình ruff/pyright chung (đang chạy bằng `uvx` với tham số dòng lệnh).
+- Chưa có PR/merge nhánh `feature/1.1-pdf-inspection` vào `main`.
 
 ## Việc tiếp theo
 
-1. Chốt phiên bản PyMuPDF (mục 9 trong tài liệu thiết kế), ghi vào `docs/DECISIONS.md`.
-2. Thêm phụ thuộc cho `abt-extraction`:
-   `uv add --package abt-extraction "pymupdf<phiên bản đã chốt>" "pyyaml>=6.0.3,<7" "regex>=2026.11.15"`
-3. Triển khai đúng tài liệu thiết kế, kiểm tra bằng build/import/lint và chạy thử CLI, rồi viết Production Readiness Report.
+1. Phỏng vấn thiết kế cho feature "Kiến trúc extractor" (`docs/FEATURES.md`, Giai đoạn 1).
 
 ## Câu mở đầu gợi ý cho phiên mới
 

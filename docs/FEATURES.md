@@ -7,10 +7,10 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 1 — Extraction
 
 ### Kiểm tra PDF
-- [ ] Đọc số trang, kích thước trang, metadata
-- [ ] Liệt kê font nhúng, đo mật độ ký tự mỗi trang
-- [ ] Phát hiện trang scan, trang nhiều cột, trang chữ dọc
-- [ ] Xuất báo cáo `inspection.json`
+- [x] Đọc số trang, kích thước trang, metadata
+- [x] Liệt kê font nhúng, đo mật độ ký tự mỗi trang
+- [x] Phát hiện trang scan, trang nhiều cột, trang chữ dọc
+- [x] Xuất báo cáo `inspection.json`
 
 ### Kiến trúc extractor
 - [ ] Interface `Extractor`, mọi backend xuất cùng định dạng IR
@@ -20,6 +20,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Bố cục (layout model)
 - [ ] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer
 - [ ] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block
+- [ ] Hậu xử lý thứ tự đọc theo cột và theo hệ chữ chính (trái→phải, phải→trái, chữ dọc); ví dụ lỗi: trang 1 của `data/1506.02640v5.pdf` bị đọc cột phải trước
 - [ ] Loại header, footer, số trang
 - [ ] Nhận diện cấu trúc bảng bằng TableFormer
 
