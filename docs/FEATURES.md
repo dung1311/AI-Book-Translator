@@ -15,7 +15,6 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Kiến trúc extractor
 - [ ] Interface `Extractor`, mọi backend xuất cùng định dạng IR
 - [ ] Backend `docling` (mặc định): Docling với layout model Heron, chạy trên CPU
-- [ ] Backend `pymupdf-heuristic` (baseline): chỉ dùng heuristic trên PyMuPDF
 
 ### Bố cục (layout model)
 - [ ] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer
@@ -55,7 +54,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Bộ fixture 30–50 PDF, có ground truth cho vài trang mỗi file
 - [ ] Đo text completeness, độ đúng reading order, ghép đoạn, heading, phát hiện vùng hình
 - [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật
-- [ ] So sánh backend `docling` với `pymupdf-heuristic`, ghi thành ADR
+- [ ] Viết ADR-014 (Docling cho layout), dẫn chứng bằng so sánh với heuristic gutter ở Feature 1.1 và kết quả trên fixture
 - [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
 
 **Điều kiện qua:** bộ fixture đạt ngưỡng đã đặt trước.

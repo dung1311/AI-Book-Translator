@@ -189,7 +189,7 @@ Có hai loại snapshot, để không trộn nguồn với bản dịch:
 }
 ```
 
-Các `type` hỗ trợ: `chapter`, `section`, `heading`, `paragraph`, `list`, `list_item`, `table`, `figure`, `caption`, `footnote`, `equation`, `code`.
+Các `type` hỗ trợ: `chapter`, `section`, `heading`, `paragraph`, `list`, `list_item`, `table`, `figure`, `caption`, `footnote`, `equation`, `code`, `page_header`, `page_footer`. Hai loại `page_header` và `page_footer` được giữ trong IR để kiểm tra; các khâu dịch và render bỏ qua chúng.
 
 `layout.boxes` là một danh sách: đoạn văn bị ngắt sang trang sau có nhiều khung, mỗi khung nằm trên một trang, theo đúng thứ tự đọc. Màn Duyệt bản dịch dùng các khung này để tô sáng đoạn trên PDF gốc (mục 7.9).
 
@@ -218,7 +218,7 @@ Extraction là module đầu tiên và quan trọng nhất: hạ tầng tốt đ
 ### 6.1 Các bước
 
 1. **Inspect**: số trang, kích thước, font nhúng, mật độ ký tự mỗi trang, trang nghi là scan, hệ chữ, chữ dọc. Ghi ra `inspection.json`.
-2. **Layout**: Docling với mô hình Heron (chạy trên CPU) trả về các vùng thuộc 17 loại (chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer…) kèm thứ tự đọc. Header và footer bị loại. Bảng được nhận diện cấu trúc bằng TableFormer.
+2. **Layout**: Docling với mô hình Heron (chạy trên CPU) trả về các vùng thuộc 17 loại (chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer…) kèm thứ tự đọc. Header và footer thành block `page_header`/`page_footer`, được giữ trong IR nhưng không được dịch hay render. Bảng được nhận diện cấu trúc bằng TableFormer.
 3. **Chữ trong vùng**: PyMuPDF `page.get_text("rawdict")` lấy các span nằm trong bbox của từng vùng, giữ font để tạo placeholder in nghiêng, in đậm, link. Span nằm trong vùng hình không bao giờ vào thân bài.
 4. **Ghép đoạn**: nối các vùng chữ bị ngắt qua trang hoặc qua cột thành một block có nhiều `layout.boxes`; nối từ bị gạch nối cuối dòng; áp quy tắc theo hệ chữ (mục 6.5).
 5. **Hình**: lấy ảnh gốc hoặc render vùng hình vector (mục 6.6).
@@ -238,7 +238,7 @@ Mỗi trang có một ảnh PNG vẽ bounding box, số thứ tự đọc, loạ
 
 Bộ fixture 30 đến 50 PDF, mỗi file có ground truth tay cho vài trang. Đo text completeness, độ đúng reading order, độ đúng ghép đoạn và heading, và độ phát hiện vùng hình (precision, recall). Chạy trong CI mỗi khi đổi extractor, so với lần chạy trước.
 
-Extraction có interface `Extractor` với hai backend cùng xuất một định dạng IR: `docling` (mặc định) và `pymupdf-heuristic` (baseline, chỉ dùng heuristic). Kết quả so sánh hai backend trên fixture được ghi thành ADR. Nếu Heron yếu với sách tiếng Trung hoặc tiếng Nhật, thử PP-DocLayout làm layout model thay thế.
+Extraction có interface `Extractor`; mọi backend cùng xuất một định dạng IR. Hiện chỉ có backend `docling`. Backend baseline chỉ dùng heuristic đã bị bỏ (25/11/2026): trên `data/1506.02640v5.pdf`, heuristic gutter sót 4/9 trang 2 cột, còn Docling + Heron nhận đúng cả 9 trang. Nếu Heron yếu với sách tiếng Trung hoặc tiếng Nhật, thử PP-DocLayout làm layout model thay thế.
 
 ### 6.5 Nhiều hệ chữ
 

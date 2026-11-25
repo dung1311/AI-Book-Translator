@@ -73,3 +73,16 @@ Chi tiết: `docs/design/phase-1/02-layout-preview.md`.
 | Quyết định | Phương án bị loại |
 | --- | --- |
 | `data/` (PDF mẫu) và `models/` không commit, nằm trong `.gitignore` | Commit PDF mẫu vào repo |
+
+## Feature 1.2 — Kiến trúc extractor (25/11/2026)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Phạm vi: lát cắt chạy được từ đầu đến cuối gồm schema IR phiên bản đầu (`BookDocument`, `Block`, `Layout`), interface `Extractor` và cơ chế chọn backend, backend `docling` tối thiểu (mỗi vùng layout là một block), lệnh `abt-extract extract` ghi `source.ir.json` | Chỉ schema và interface; làm đủ cả hai backend |
+| Bỏ hoàn toàn backend `pymupdf-heuristic`, sửa spec và FEATURES; ADR-014 dẫn chứng bằng so sánh ở Feature 1.1 | Hoãn sang phần Kiểm thử; làm bản tối thiểu ngay |
+| Interface hai bước: `extract_pages(pdf, first_page, last_page) -> list[PageExtraction]` cho một lô trang, `assemble(source, pages) -> BookDocument` cho các bước toàn cuốn; CLI chạy cả sách trong một lô | Một hàm `extract(pdf) -> BookDocument` |
+| Schema `Block` phiên bản đầu chỉ có các trường tính được: `id`, `seq`, `type`, `text`, `layout.boxes`, `layout.confidence`; thêm trường khác theo minor version | Khai báo đủ trường theo spec, để giá trị rỗng |
+| Ánh xạ nhãn Docling → `type` nằm trong YAML, phủ đủ 31 nhãn, không có mặc định. Header/footer giữ thành block `page_header`/`page_footer` (spec đã cập nhật) | Bỏ header/footer ngay khi extract |
+| Block lấy từ tài liệu Docling đã ráp: `seq` theo thứ tự đọc của Docling, `text` là chữ của Docling, bỏ phần tử nằm trong hình/bảng, phần tử nhiều `prov` thành block nhiều box, `confidence` = nhỏ nhất của các vùng thô ghép theo trang + bbox, header/footer lấy từ lớp furniture | Vùng thô sắp trên→dưới, trái→phải; vùng thô theo thứ tự model |
+| Cấu hình của `extract` là mục bắt buộc `extract` trong `inspection.yaml` (có `label_map`) | File `extract.yaml` riêng |
+| Chọn backend bằng key bắt buộc `extract.backend`; tên lạ → `InspectionConfigError` | Tham số CLI `--backend` |
