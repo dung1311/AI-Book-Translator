@@ -50,6 +50,7 @@ def assemble(
             type=block.type,
             text=block.text,
             layout=block.layout,
+            table=block.table,
         )
         for seq, block in enumerate(extracted, start=1)
     ]

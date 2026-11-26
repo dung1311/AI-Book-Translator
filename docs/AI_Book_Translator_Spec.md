@@ -218,7 +218,7 @@ Extraction là module đầu tiên và quan trọng nhất: hạ tầng tốt đ
 ### 6.1 Các bước
 
 1. **Inspect**: số trang, kích thước, font nhúng, mật độ ký tự mỗi trang, trang nghi là scan, hệ chữ, chữ dọc. Ghi ra `inspection.json`.
-2. **Layout**: Docling với mô hình Heron (chạy trên CPU) trả về các vùng thuộc 17 loại (chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer…) kèm thứ tự đọc. Header và footer thành block `page_header`/`page_footer`, được giữ trong IR nhưng không được dịch hay render. Bảng được nhận diện cấu trúc bằng TableFormer.
+2. **Layout**: Docling với mô hình Heron (chạy trên CPU) trả về các vùng thuộc 17 loại (chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer…) kèm thứ tự đọc. Header và footer thành block `page_header`/`page_footer`, được giữ trong IR nhưng không được dịch hay render. Cấu trúc bảng được nhận diện bằng VLM local (`qwen3.5:9b` qua API tương thích OpenAI): vùng bảng được cắt thành ảnh, VLM trả HTML, chữ được đối chiếu với text layer (`table.verified`). TableFormer bị loại sau khi so sánh (`docs/benchmarks/2026-11-26-table-structure.md`).
 3. **Chữ trong vùng**: PyMuPDF `page.get_text("rawdict")` lấy các span nằm trong bbox của từng vùng, giữ font để tạo placeholder in nghiêng, in đậm, link. Span nằm trong vùng hình không bao giờ vào thân bài.
 4. **Ghép đoạn**: nối các vùng chữ bị ngắt qua trang hoặc qua cột thành một block có nhiều `layout.boxes`; nối từ bị gạch nối cuối dòng; áp quy tắc theo hệ chữ (mục 6.5).
 5. **Hình**: lấy ảnh gốc hoặc render vùng hình vector (mục 6.6).
@@ -242,7 +242,7 @@ Extraction có interface `Extractor` hai bước: `extract_pages(pdf, first_page
 
 ### 6.5 Nhiều hệ chữ
 
-Vì ngôn ngữ nguồn là bất kỳ, bước ghép đoạn và reading order phải biết hệ chữ của sách:
+Mục tiêu dài hạn là ngôn ngữ nguồn bất kỳ, nên bước ghép đoạn và reading order phải biết hệ chữ của sách. **Hiện tại (26/11/2026) chỉ hỗ trợ sách tiếng Anh, thứ tự đọc trái→phải;** các quy tắc dưới đây làm sau khi có nhu cầu:
 
 - Chữ Latin, Cyrillic: nối dòng bằng dấu cách, xử lý gạch nối cuối dòng.
 - Trung, Nhật: nối dòng không thêm dấu cách, không có gạch nối; ranh giới câu theo dấu câu toàn khổ.

@@ -138,6 +138,7 @@ uv run abt-extract inspect book.pdf --out ./output [--config ngưỡng.yaml]
 uv run abt-extract layout book.pdf --out ./output [--config ngưỡng.yaml]
 
 # Trích block theo thứ tự đọc: ./output/source.ir.json
+# Bảng được nhận diện bằng VLM: cần Ollama đang chạy và đã có model (ollama pull qwen3.5:9b)
 uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
 ```
 

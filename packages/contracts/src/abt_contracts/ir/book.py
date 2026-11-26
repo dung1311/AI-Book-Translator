@@ -7,7 +7,7 @@ from pydantic import Field
 
 from abt_contracts.ir.common import PageNumber, Ratio, SourceInfo, StrictModel
 
-BOOK_SCHEMA_VERSION = "1.0"
+BOOK_SCHEMA_VERSION = "1.1"
 
 
 class BlockType(StrEnum):
@@ -53,6 +53,40 @@ class BlockLayout(StrictModel):
     confidence: Ratio
 
 
+class TableCell(StrictModel):
+    """Cell of a recognised table.
+
+    Attributes:
+        text: Cell text; mathematical expressions are LaTeX wrapped in ``$...$``.
+        header: Whether the cell is a header cell.
+        row_span: Number of rows the cell spans.
+        col_span: Number of columns the cell spans.
+    """
+
+    text: str
+    header: bool
+    row_span: Annotated[int, Field(ge=1)]
+    col_span: Annotated[int, Field(ge=1)]
+
+
+class TableContent(StrictModel):
+    """Structure of a table recognised from its image.
+
+    Attributes:
+        rows: Table rows, each a list of cells; empty when recognition produced no
+            valid table.
+        verified: Whether the recognised text matches the PDF text layer within the
+            configured thresholds.
+        precision: Share of recognised words found in the PDF text layer.
+        recall: Share of PDF text-layer words found in the recognised text.
+    """
+
+    rows: list[list[TableCell]]
+    verified: bool
+    precision: Ratio
+    recall: Ratio
+
+
 class Block(StrictModel):
     """Content block of a book.
 
@@ -62,6 +96,7 @@ class Block(StrictModel):
         type: Block kind.
         text: Source text; empty for figures and tables.
         layout: Placement in the source PDF.
+        table: Table structure; set only for blocks of type ``table``.
     """
 
     id: str
@@ -69,6 +104,7 @@ class Block(StrictModel):
     type: BlockType
     text: str
     layout: BlockLayout
+    table: TableContent | None = None
 
 
 class ExtractorInfo(StrictModel):

@@ -76,3 +76,28 @@ extract:
     field_key: paragraph
     field_value: paragraph
     field_hint: paragraph
+
+table:
+  image_dpi: 200
+  crop_padding_pt: 4.0
+  word_overlap_ratio: 0.5
+  min_precision: 0.9
+  min_recall: 0.9
+  vlm:
+    base_url: http://localhost:11434/v1
+    model: qwen3.5:9b
+    temperature: 0.0
+    reasoning_effort: none
+    timeout_s: 120
+    system_prompt: >-
+      You transcribe table images into HTML. Reply with exactly one <table> element and nothing else:
+      no markdown fences, no <html>, <head>, <script> or comments.
+    user_prompt: |-
+      Transcribe this table.
+      Rules:
+      1. Header cells go in <thead> as <th>; body cells go in <tbody> as <td>.
+      2. Use rowspan/colspan only for cells that visually span several rows or columns.
+      3. Copy every word exactly as printed. Never repeat a row or cell that is not printed twice. Do not translate or correct.
+      4. Write mathematical expressions in LaTeX inside $...$, e.g. $\frac{a}{b}$, $x^{2}$, $\lambda$.
+      Example of the expected format:
+      <table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>Ratio</td><td>$\frac{a}{b}$</td></tr></tbody></table>

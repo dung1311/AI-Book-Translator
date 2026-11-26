@@ -97,6 +97,49 @@ class ExtractSettings(StrictModel):
     label_map: dict[str, Annotated[BlockType, Field(strict=False)]]
 
 
+class VlmSettings(StrictModel):
+    """Vision-language model endpoint used for table recognition.
+
+    Attributes:
+        base_url: Base URL of an OpenAI-compatible API, e.g. ``http://localhost:11434/v1``.
+        model: Model name served by the endpoint.
+        temperature: Sampling temperature.
+        reasoning_effort: Reasoning effort passed to the endpoint; ``none`` disables thinking.
+        timeout_s: Request timeout in seconds.
+        system_prompt: System message.
+        user_prompt: User message sent together with the table image.
+    """
+
+    base_url: str
+    model: str
+    temperature: Annotated[float, Field(ge=0.0)]
+    reasoning_effort: Literal["none", "low", "medium", "high"]
+    timeout_s: Annotated[float, Field(gt=0.0)]
+    system_prompt: Annotated[str, Field(min_length=1)]
+    user_prompt: Annotated[str, Field(min_length=1)]
+
+
+class TableSettings(StrictModel):
+    """Settings for table structure recognition.
+
+    Attributes:
+        image_dpi: Resolution of the cropped table image.
+        crop_padding_pt: Margin in points added around the table box before cropping.
+        word_overlap_ratio: Minimum share of a PDF word's area inside the table box
+            for the word to belong to the table.
+        min_precision: Minimum share of recognised words found in the PDF text layer.
+        min_recall: Minimum share of PDF words found in the recognised text.
+        vlm: Vision-language model endpoint.
+    """
+
+    image_dpi: Annotated[int, Field(ge=1)]
+    crop_padding_pt: Annotated[float, Field(ge=0.0)]
+    word_overlap_ratio: Ratio
+    min_precision: Ratio
+    min_recall: Ratio
+    vlm: VlmSettings
+
+
 class InspectionSettings(StrictModel):
     """Complete threshold set used by the PDF inspector. Every field is required.
 
@@ -108,6 +151,7 @@ class InspectionSettings(StrictModel):
         scripts: Unicode script names counted per page, e.g. ``Latin`` or ``Han``.
         preview: Layout preview drawing settings.
         extract: Extraction settings.
+        table: Table recognition settings.
     """
 
     layout: LayoutSettings
@@ -117,6 +161,7 @@ class InspectionSettings(StrictModel):
     scripts: Annotated[list[str], Field(min_length=1)]
     preview: PreviewSettings
     extract: ExtractSettings
+    table: TableSettings
 
 
 class ScanKind(StrEnum):

@@ -19,9 +19,12 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
   - Thiết kế: `docs/design/phase-1/03-extractor-architecture.md`, mục 11 ghi kết quả chạy thử.
   - Quyết định: `docs/DECISIONS.md`, mục "Feature 1.2".
   - Tài liệu thiết kế của Feature 1.2 đã được người dùng commit trong `0cea4b2`.
+- **Feature 1.3 Hậu xử lý thứ tự đọc: tạm dừng** theo yêu cầu người dùng, giữ thứ tự của Docling. Quyết định đã có và câu hỏi còn mở nằm trong `docs/DECISIONS.md`, mục "Feature 1.3". Lưu ý: vì thứ tự đọc sai ở trang 1 của bài YOLO, Docling cũng nối sai đoạn (`b_000019`, `b_000012`).
+- **Feature 1.4 Cấu trúc bảng bằng VLM: xong và đã commit.** Thiết kế: `docs/design/phase-1/04-table-structure.md` (mục 11 ghi kết quả).
 - **Máy mới cần:**
   - `uv sync`;
   - tải model: `uv run docling-tools models download layout -o models/docling`;
+  - Ollama đang chạy và đã có model: `ollama pull qwen3.5:9b` (bảng được nhận diện bằng VLM);
   - tự đặt PDF mẫu vào `data/`, ví dụ `data/1506.02640v5.pdf` (arXiv 1506.02640). Thư mục `data/` và `models/` bị gitignore.
 - Nghiên cứu ONNX: `docs/benchmarks/2026-11-25-heron-onnx.md`. Tạm giữ torch.
 - Spec không còn là ràng buộc cứng: khi người dùng quyết định khác spec thì sửa spec cho khớp.
@@ -34,7 +37,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 ## Việc tiếp theo
 
-1. Phỏng vấn thiết kế cho feature "Bố cục" (gồm hậu xử lý thứ tự đọc).
+1. Chọn feature tiếp theo của Giai đoạn 1 (Chữ trong vùng, Hình ảnh, OCR theo vùng, Đầu ra, Kiểm thử).
 
 ## Câu mở đầu gợi ý cho phiên mới
 

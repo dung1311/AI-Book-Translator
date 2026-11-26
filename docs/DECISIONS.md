@@ -87,3 +87,28 @@ Chi tiết: `docs/design/phase-1/02-layout-preview.md`.
 | Cấu hình của `extract` là mục bắt buộc `extract` trong `inspection.yaml` (có `label_map`) | File `extract.yaml` riêng |
 | Chọn backend bằng key bắt buộc `extract.backend`; tên lạ → `InspectionConfigError` | Tham số CLI `--backend` |
 | Chi tiết khi duyệt thiết kế (26/11/2026): kết quả trung gian tên `BatchExtraction` (block có thể trải qua 2 trang trong một lô); `SourceInfo` chuyển sang `ir/common.py`; `analyse_layout` tách thành `run_docling(...) -> ConversionResult`; `figure`/`table` có `text = ""`; `id` = `b_` + tối thiểu 6 chữ số; xóa package rỗng `backends/pymupdf_heuristic/` | `PageExtraction` gắn theo trang |
+
+## Feature 1.3 — Hậu xử lý thứ tự đọc (26/11/2026)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Feature "Bố cục" chỉ làm hậu xử lý thứ tự đọc; các mục nhận vùng, thứ tự Docling + `confidence`, header/footer coi như xong qua Feature 1.2; TableFormer là feature riêng làm sau | Làm cả thứ tự đọc và TableFormer; TableFormer trước |
+| Đơn vị sắp xếp là từng vùng thô của Heron (chữ từ cell của vùng), mỗi vùng một block một box; nối đoạn chuyển sang feature "Ghép đoạn". Thay phần "block lấy từ tài liệu Docling đã ráp" của Feature 1.2. Lý do: trên `data/1506.02640v5.pdf`, thứ tự sai ở trang 1 làm Docling nối sai đoạn (`b_000019`, `b_000012`) | Giữ block Docling, sắp theo box đầu; tách vùng rồi tự nối lại ngay trong feature này |
+| Tạm thời chỉ hỗ trợ sách tiếng Anh: thứ tự đọc luôn trái→phải, không có tham số ngôn ngữ hay hướng đọc. Đa ngôn ngữ (phải→trái, chữ dọc) làm sau khi có nhu cầu | Tham số `--lang` + danh sách `rtl_languages`; tự suy từ hệ chữ chính; key `reading_order.direction` trong YAML |
+| Thuật toán (đã chọn, chưa làm): recursive XY-cut ưu tiên cắt ngang; header đầu trang, footer cuối trang | Chia dải + `count_columns` |
+| **Tạm dừng feature này (26/11/2026)** theo yêu cầu người dùng: giữ thứ tự đọc của Docling. Câu hỏi còn mở khi làm tiếp: cách tránh cắt nhầm ở khe ngang thẳng hàng giữa hai cột (ngưỡng độ cao khe; chỉ cắt ngang khi vùng rộng chặn khe dọc; chấp nhận rủi ro) | — |
+
+## Feature 1.4 — Cấu trúc bảng (26/11/2026)
+
+Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Nhận diện bảng bằng VLM local `qwen3.5:9b` qua Ollama (cắt vùng bảng thành ảnh, VLM trả HTML), kèm bước kiểm tra chữ với text layer của PDF. Trên mẫu 3 bảng, đây là cấu hình duy nhất đúng cả 3 | TableFormer V1 `fast`/`accurate` (hỏng bảng có công thức); TableFormer V2 (hỏng cả 3); hỗ trợ cả TableFormer và VLM; `gemma4` (bịa chữ, chép lặp hàng) |
+| Nội dung bảng lưu thành cấu trúc ô trong IR (`table.rows`, mỗi ô có `text`, `header`, `row_span`, `col_span`), IR lên `1.1`; HTML của VLM được phân tích khi extract | Lưu nguyên HTML vào `text`; lưu Markdown |
+| Kiểm tra chữ VLM với text layer (độ chính xác và độ phủ theo tập từ, ngưỡng trong YAML). Không đạt thì giữ kết quả VLM, ghi `table.verified: false` kèm hai tỷ lệ, hạ `confidence`, cảnh báo ra stderr | Báo lỗi dừng extract; gọi lại VLM rồi mới đánh dấu |
+| Gọi VLM qua API tương thích OpenAI (`/v1/chat/completions`), theo ADR-007; `base_url` và model trong YAML | API riêng của Ollama `/api/chat` |
+| Tắt thinking (`table.vlm.reasoning_effort: none`); system/user prompt (kèm ví dụ mẫu) nằm trong YAML; `table.vlm.timeout_s` bắt buộc, quá hạn thì raise `TableRecognitionError` | Bật thinking (chậm gấp 4, có lần chạy quá 15 phút); prompt trong file riêng |
+| Chi tiết khi duyệt thiết kế (26/11/2026): HTML của VLM không hợp lệ → lưu bảng rỗng (`rows: []`, `verified: false`, `precision = recall = 0`) và cảnh báo, không dừng pipeline. Lỗi gọi API (kết nối, HTTP, timeout, JSON sai) vẫn raise `TableRecognitionError`. Giữ thẻ trình bày trong ô (bỏ thẻ, giữ chữ); bảng nhiều box xử lý từng box rồi nối hàng; `confidence` khi không đạt = min(vùng, precision, recall); ngưỡng khởi đầu 0.9; dùng `httpx`; gửi tuần tự | HTML không hợp lệ thì dừng extract |
+| Đối chiếu chữ (26/11/2026): đổi LaTeX sang chữ trước khi so (chữ Hy Lạp → ký tự Unicode, lệnh định dạng/cấu trúc bị bỏ, lệnh khác giữ tên như `log`, `max`, `Pr`), và so trên multiset **ký tự** chữ/số thay vì từ. Lý do: bảng công thức trang 30 bị hạ recall 0.80 dù VLM đọc đúng | Chỉ đổi LaTeX, vẫn so theo từ; giữ nguyên cách bỏ lệnh LaTeX |
+| Đổi LaTeX sang chữ bằng `pylatexenc` (`LatexNodes2Text`, `math_mode="text"`), cấu hình lệnh lạ giữ nguyên tên (`set_unknown_macro_spec`) vì mặc định nó xóa im lặng lệnh lạ như `\Pr` (26/11/2026) | Giữ code tự viết (chỉ biết chữ Hy Lạp và khoảng 40 lệnh định dạng) |

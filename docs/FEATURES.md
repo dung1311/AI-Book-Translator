@@ -17,11 +17,12 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Backend `docling` (mặc định): Docling với layout model Heron, thiết bị cấu hình trong YAML (mặc định `cuda`)
 
 ### Bố cục (layout model)
-- [ ] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer
-- [ ] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block
-- [ ] Hậu xử lý thứ tự đọc theo cột và theo hệ chữ chính (trái→phải, phải→trái, chữ dọc); ví dụ lỗi: trang 1 của `data/1506.02640v5.pdf` bị đọc cột phải trước
-- [ ] Loại header, footer, số trang
-- [ ] Nhận diện cấu trúc bảng bằng TableFormer
+- [x] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer (Feature 1.2)
+- [x] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block (Feature 1.2)
+- [ ] **(Tạm dừng 26/11/2026, xem DECISIONS mục Feature 1.3)** Hậu xử lý thứ tự đọc theo cột, trái→phải (chỉ tiếng Anh); ví dụ lỗi: trang 1 của `data/1506.02640v5.pdf` bị đọc cột phải trước
+- [ ] (Sau này) Thứ tự đọc cho sách phải→trái và chữ dọc
+- [x] Loại header, footer, số trang: thành block `page_header`/`page_footer`, khâu dịch và render bỏ qua (Feature 1.2). Heron không nhận ra số trang ở mọi trang
+- [x] Nhận diện cấu trúc bảng bằng VLM local (`qwen3.5:9b`), kiểm tra chữ với text layer (Feature 1.4; TableFormer bị loại)
 
 ### Chữ trong vùng
 - [ ] PyMuPDF lấy span nằm trong bbox của từng vùng, kèm font và tọa độ

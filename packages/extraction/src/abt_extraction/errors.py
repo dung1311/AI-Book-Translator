@@ -31,3 +31,7 @@ class LayoutAnalysisError(ExtractionError):
 
 class AssemblyError(ExtractionError):
     """Raised when page batches are not contiguous or do not cover every page."""
+
+
+class TableRecognitionError(ExtractionError):
+    """Raised when the table recognition model cannot be called or returns a malformed reply."""

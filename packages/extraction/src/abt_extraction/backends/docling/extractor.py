@@ -10,11 +10,12 @@ from docling_core.types.doc.items.picture.picture import PictureItem
 from docling_core.types.doc.items.table.table import TableItem
 from docling_core.types.doc.items.text import TextItem
 
-from abt_contracts.ir.book import BlockLayout, Box
+from abt_contracts.ir.book import BlockLayout, BlockType, Box
 from abt_contracts.ir.extraction import BatchExtraction, ExtractedBlock
 from abt_contracts.ir.inspection import InspectionSettings
 from abt_extraction.errors import LayoutAnalysisError
 from abt_extraction.inspect.layout import run_docling
+from abt_extraction.tables import TableRecognizer
 
 BACKEND_NAME = "docling"
 _BBOX_MATCH_DECIMALS = 2
@@ -138,6 +139,7 @@ class DoclingExtractor:
         """Extract blocks in Docling reading order from a page range.
 
         Items nested in tables or pictures are skipped; page headers and footers are kept.
+        Table blocks get their structure recognised by the configured vision-language model.
 
         Args:
             pdf_path: Path to the PDF file.
@@ -151,6 +153,7 @@ class DoclingExtractor:
             LayoutModelError: If the layout model files or device are unavailable.
             LayoutAnalysisError: If layout analysis fails or an item cannot be mapped
                 to a layout region.
+            TableRecognitionError: If the table recognition model cannot be called.
         """
         result = run_docling(
             pdf_path, self._settings.layout, first_page, last_page, page_image_scale=None
@@ -162,4 +165,11 @@ class DoclingExtractor:
             for item, _level in document.iterate_items(included_content_layers=_CONTENT_LAYERS)
             if isinstance(item, DocItem) and not _inside_table_or_picture(item, document)
         ]
+        if any(block.type == BlockType.TABLE for block in blocks):
+            pages = {page.page_no: page for page in result.pages}
+            with TableRecognizer(pdf_path, self._settings.table) as recognizer:
+                blocks = [
+                    recognizer.recognise(block, pages) if block.type == BlockType.TABLE else block
+                    for block in blocks
+                ]
         return BatchExtraction(first_page=first_page, last_page=last_page, blocks=blocks)

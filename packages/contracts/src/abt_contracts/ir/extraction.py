@@ -1,6 +1,6 @@
 """Intermediate extraction results exchanged between extractor backends and assembly."""
 
-from abt_contracts.ir.book import BlockLayout, BlockType
+from abt_contracts.ir.book import BlockLayout, BlockType, TableContent
 from abt_contracts.ir.common import PageNumber, StrictModel
 
 
@@ -11,11 +11,13 @@ class ExtractedBlock(StrictModel):
         type: Block kind.
         text: Source text; empty for figures and tables.
         layout: Placement in the source PDF.
+        table: Table structure; set only for blocks of type ``table``.
     """
 
     type: BlockType
     text: str
     layout: BlockLayout
+    table: TableContent | None = None
 
 
 class BatchExtraction(StrictModel):
