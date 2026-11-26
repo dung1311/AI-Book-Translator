@@ -51,6 +51,8 @@ def assemble(
             text=block.text,
             layout=block.layout,
             table=block.table,
+            marks=block.marks,
+            footnote_label=block.footnote_label,
         )
         for seq, block in enumerate(extracted, start=1)
     ]

@@ -195,7 +195,7 @@ Các `type` hỗ trợ: `chapter`, `section`, `heading`, `paragraph`, `list`, `l
 
 ### 5.2 Inline marks bằng placeholder
 
-Italic, bold, link và marker footnote được thay bằng thẻ placeholder ngắn (`<m1>…</m1>`, `<fn1/>`) ngay trong `text`. Khi dịch, trật tự từ thay đổi nhưng thẻ phải còn đủ.
+Italic, bold, link và marker footnote được thay bằng thẻ placeholder ngắn (`<m1>…</m1>`, `<fn1/>`) ngay trong `text`. Công thức inline được thay bằng thẻ tự đóng `<x1/>`; `marks` lưu chữ gốc từ PDF và bbox của công thức, để khâu dịch không chạm vào và feature "Công thức" sau này điền LaTeX. Số in ở đầu block `footnote` được tách ra trường `footnote_label`. Khi dịch, trật tự từ thay đổi nhưng thẻ phải còn đủ.
 
 Sau khi dịch, validator kiểm tra:
 

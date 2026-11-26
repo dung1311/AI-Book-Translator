@@ -25,19 +25,24 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Nhận diện cấu trúc bảng bằng VLM local (`qwen3.5:9b`), kiểm tra chữ với text layer (Feature 1.4; TableFormer bị loại)
 
 ### Chữ trong vùng
-- [ ] PyMuPDF lấy span nằm trong bbox của từng vùng, kèm font và tọa độ
-- [ ] Chuyển italic, bold, link, marker footnote thành placeholder (`<m1>…</m1>`, `<fn1/>`)
-- [ ] Loại span nằm trong vùng hình khỏi thân bài
+- [x] PyMuPDF lấy span nằm trong bbox của từng vùng, kèm font và tọa độ (Feature 1.5)
+- [x] Chuyển italic, bold, link, marker footnote thành placeholder (`<m1>…</m1>`, `<fn1/>`); công thức inline thành `<xN/>` (Feature 1.5)
+- [x] Loại span nằm trong vùng hình khỏi thân bài (Feature 1.5; cả vùng bảng và công thức)
 - [ ] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng
 - [ ] Xem lại cách Docling tự nối đoạn: trên fixture, Docling nối các vùng không có dấu kết câu qua 4 trang, vắt qua trang scan và trang chữ dọc (Feature 1.2, mục 11)
 - [ ] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
 - [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
 - [ ] Nhận diện chương, mục (ưu tiên outline của PDF); gắn caption với hình, bảng; gắn footnote với đoạn tham chiếu
 
+### Công thức
+- [ ] Công thức hiển thị (block `equation`): cắt vùng thành ảnh, VLM chuyển sang LaTeX, đối chiếu với text layer (hiện `text = ""`)
+- [ ] Công thức inline: điền LaTeX cho placeholder `<xN/>` từ bbox đã lưu ở Feature 1.5
+- [ ] Chuẩn hóa đầu ra LaTeX (`\tag`, `\eqno`, `\[…\]`), loại chữ thường bị khoanh lẹm vào vùng công thức
+
 ### Hình ảnh và hình vẽ
 - [ ] Ảnh raster: lấy nguyên byte gốc bằng `extract_image`, tọa độ bằng `get_image_info`
 - [ ] Hình vẽ vector: render vùng hình bằng `get_pixmap(clip=…)` ở 300 DPI
-- [ ] Công thức phức tạp: cắt vùng thành ảnh
+- [ ] Công thức phức tạp: cắt vùng thành ảnh (xem mục "Công thức": hướng chính là LaTeX bằng VLM)
 - [ ] Block `figure` có `asset_key`, `asset_kind`, `dpi`; lưu ảnh vào MinIO
 - [ ] Loại ảnh trùng lặp bằng hash nội dung
 
@@ -58,6 +63,9 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật
 - [ ] Viết ADR-014 (Docling cho layout), dẫn chứng bằng so sánh với heuristic gutter ở Feature 1.1 và kết quả trên fixture
 - [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
+
+### Ý tưởng để sau (chưa quyết, ghi 27/11/2026)
+- [ ] Tách pipeline extraction theo thể loại (spec ADR-011 mới tách prompt dịch). Sách **kỹ thuật**: đủ các bước (bảng bằng VLM, công thức, link, footnote). Sách **văn học**: thường không có bảng phức tạp hay công thức, có thể dùng pipeline nhẹ hơn (bỏ bước VLM cho bảng/công thức, có thể dùng OCR thông thường cho bản scan). Kết quả OCR để tham khảo: `docs/benchmarks/2026-11-27-ocr-rapidocr.md` (PP-OCRv6 medium khớp 98.5–100% từ trên văn xuôi, khoảng 1 giây/trang GPU)
 
 **Điều kiện qua:** bộ fixture đạt ngưỡng đã đặt trước.
 

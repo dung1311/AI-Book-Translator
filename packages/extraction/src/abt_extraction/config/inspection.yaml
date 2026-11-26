@@ -101,3 +101,9 @@ table:
       4. Write mathematical expressions in LaTeX inside $...$, e.g. $\frac{a}{b}$, $x^{2}$, $\lambda$.
       Example of the expected format:
       <table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>Ratio</td><td>$\frac{a}{b}$</td></tr></tbody></table>
+
+text:
+  math_fonts: ["^CMMI", "^CMSY", "^CMEX", "^MSAM", "^MSBM", "^EUFM", "^EUSM", "^RSFS", "^STIXMath", "Math"]
+  ambiguous_fonts: ["^CMR\\d", "^CMBX\\d", "^CMTI\\d", "^CMSS\\d"]
+  math_join_gap_pt: 1.5
+  footnote_marker_pattern: "^[0-9*†‡§¶]+$"
