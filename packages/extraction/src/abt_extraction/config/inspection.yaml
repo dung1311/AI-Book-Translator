@@ -1,0 +1,103 @@
+layout:
+  preset: layout_heron_default
+  device: cuda
+  artifacts_path: models/docling
+  score_threshold: 0.3
+
+scan:
+  min_image_coverage: 0.8
+  max_visible_chars: 20
+  min_invisible_char_ratio: 0.8
+
+columns:
+  body_labels:
+    - text
+    - list_item
+    - section_header
+    - formula
+    - footnote
+    - caption
+  min_shared_height_pt: 24.0
+
+vertical_text:
+  direction_tolerance_deg: 10.0
+  min_vertical_char_ratio: 0.5
+
+scripts:
+  - Latin
+  - Cyrillic
+  - Greek
+  - Han
+  - Hiragana
+  - Katakana
+  - Hangul
+  - Arabic
+  - Hebrew
+  - Thai
+  - Devanagari
+
+preview:
+  image_scale: 2.0
+  box_line_width_px: 3
+  label_font_size_px: 20
+  fill_alpha: 40
+
+extract:
+  backend: docling
+  label_map:
+    title: heading
+    section_header: heading
+    text: paragraph
+    paragraph: paragraph
+    reference: paragraph
+    handwritten_text: paragraph
+    document_index: paragraph
+    list_item: list_item
+    caption: caption
+    footnote: footnote
+    formula: equation
+    code: code
+    table: table
+    picture: figure
+    chart: figure
+    page_header: page_header
+    page_footer: page_footer
+    form: paragraph
+    key_value_region: paragraph
+    checkbox_selected: paragraph
+    checkbox_unselected: paragraph
+    grading_scale: paragraph
+    empty_value: paragraph
+    marker: paragraph
+    track: paragraph
+    field_region: paragraph
+    field_heading: paragraph
+    field_item: paragraph
+    field_key: paragraph
+    field_value: paragraph
+    field_hint: paragraph
+
+table:
+  image_dpi: 200
+  crop_padding_pt: 4.0
+  word_overlap_ratio: 0.5
+  min_precision: 0.9
+  min_recall: 0.9
+  vlm:
+    base_url: http://localhost:11434/v1
+    model: qwen3.5:9b
+    temperature: 0.0
+    reasoning_effort: none
+    timeout_s: 120
+    system_prompt: >-
+      You transcribe table images into HTML. Reply with exactly one <table> element and nothing else:
+      no markdown fences, no <html>, <head>, <script> or comments.
+    user_prompt: |-
+      Transcribe this table.
+      Rules:
+      1. Header cells go in <thead> as <th>; body cells go in <tbody> as <td>.
+      2. Use rowspan/colspan only for cells that visually span several rows or columns.
+      3. Copy every word exactly as printed. Never repeat a row or cell that is not printed twice. Do not translate or correct.
+      4. Write mathematical expressions in LaTeX inside $...$, e.g. $\frac{a}{b}$, $x^{2}$, $\lambda$.
+      Example of the expected format:
+      <table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>Ratio</td><td>$\frac{a}{b}$</td></tr></tbody></table>

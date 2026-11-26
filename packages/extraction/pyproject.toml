@@ -5,6 +5,13 @@ description = "PDF extraction library producing BookDocument IR."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abt-contracts",
+    "docling>=2.152.0,<2.153",
+    "httpx>=0.28.1,<0.29",
+    "pillow>=13.0,<14",
+    "pylatexenc>=2.11,<3",
+    "pymupdf>=1.28.2,<1.29",
+    "pyyaml>=6.0.3,<7",
+    "regex>=2026.11.15",
 ]
 
 [build-system]
@@ -13,3 +20,6 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 abt-contracts = { workspace = true }
+
+[project.scripts]
+abt-extract = "abt_extraction.cli:main"

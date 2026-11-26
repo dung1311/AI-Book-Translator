@@ -7,27 +7,29 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 1 — Extraction
 
 ### Kiểm tra PDF
-- [ ] Đọc số trang, kích thước trang, metadata
-- [ ] Liệt kê font nhúng, đo mật độ ký tự mỗi trang
-- [ ] Phát hiện trang scan, trang nhiều cột, trang chữ dọc
-- [ ] Xuất báo cáo `inspection.json`
+- [x] Đọc số trang, kích thước trang, metadata
+- [x] Liệt kê font nhúng, đo mật độ ký tự mỗi trang
+- [x] Phát hiện trang scan, trang nhiều cột, trang chữ dọc
+- [x] Xuất báo cáo `inspection.json`
 
 ### Kiến trúc extractor
-- [ ] Interface `Extractor`, mọi backend xuất cùng định dạng IR
-- [ ] Backend `docling` (mặc định): Docling với layout model Heron, chạy trên CPU
-- [ ] Backend `pymupdf-heuristic` (baseline): chỉ dùng heuristic trên PyMuPDF
+- [x] Interface `Extractor`, mọi backend xuất cùng định dạng IR
+- [x] Backend `docling` (mặc định): Docling với layout model Heron, thiết bị cấu hình trong YAML (mặc định `cuda`)
 
 ### Bố cục (layout model)
-- [ ] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer
-- [ ] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block
-- [ ] Loại header, footer, số trang
-- [ ] Nhận diện cấu trúc bảng bằng TableFormer
+- [x] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer (Feature 1.2)
+- [x] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block (Feature 1.2)
+- [ ] **(Tạm dừng 26/11/2026, xem DECISIONS mục Feature 1.3)** Hậu xử lý thứ tự đọc theo cột, trái→phải (chỉ tiếng Anh); ví dụ lỗi: trang 1 của `data/1506.02640v5.pdf` bị đọc cột phải trước
+- [ ] (Sau này) Thứ tự đọc cho sách phải→trái và chữ dọc
+- [x] Loại header, footer, số trang: thành block `page_header`/`page_footer`, khâu dịch và render bỏ qua (Feature 1.2). Heron không nhận ra số trang ở mọi trang
+- [x] Nhận diện cấu trúc bảng bằng VLM local (`qwen3.5:9b`), kiểm tra chữ với text layer (Feature 1.4; TableFormer bị loại)
 
 ### Chữ trong vùng
 - [ ] PyMuPDF lấy span nằm trong bbox của từng vùng, kèm font và tọa độ
 - [ ] Chuyển italic, bold, link, marker footnote thành placeholder (`<m1>…</m1>`, `<fn1/>`)
 - [ ] Loại span nằm trong vùng hình khỏi thân bài
 - [ ] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng
+- [ ] Xem lại cách Docling tự nối đoạn: trên fixture, Docling nối các vùng không có dấu kết câu qua 4 trang, vắt qua trang scan và trang chữ dọc (Feature 1.2, mục 11)
 - [ ] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
 - [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
 - [ ] Nhận diện chương, mục (ưu tiên outline của PDF); gắn caption với hình, bảng; gắn footnote với đoạn tham chiếu
@@ -54,7 +56,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Bộ fixture 30–50 PDF, có ground truth cho vài trang mỗi file
 - [ ] Đo text completeness, độ đúng reading order, ghép đoạn, heading, phát hiện vùng hình
 - [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật
-- [ ] So sánh backend `docling` với `pymupdf-heuristic`, ghi thành ADR
+- [ ] Viết ADR-014 (Docling cho layout), dẫn chứng bằng so sánh với heuristic gutter ở Feature 1.1 và kết quả trên fixture
 - [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
 
 **Điều kiện qua:** bộ fixture đạt ngưỡng đã đặt trước.

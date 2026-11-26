@@ -124,6 +124,28 @@ Postgres (outbox) ──► Outbox relay ──► Kafka ──► Consumers (co
 
 ## Chạy dự án
 
+### Kiểm tra PDF (CLI)
+
+```bash
+uv sync
+
+# Tải model layout Heron một lần (khoảng 330 MB), dùng offline về sau
+uv run docling-tools models download layout -o models/docling
+
+uv run abt-extract inspect book.pdf --out ./output [--config ngưỡng.yaml]
+
+# Vẽ vùng layout model lên từng trang: ./output/layout/page-001.png, ...
+uv run abt-extract layout book.pdf --out ./output [--config ngưỡng.yaml]
+
+# Trích block theo thứ tự đọc: ./output/source.ir.json
+# Bảng được nhận diện bằng VLM: cần Ollama đang chạy và đã có model (ollama pull qwen3.5:9b)
+uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
+```
+
+Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm trong `packages/extraction/src/abt_extraction/config/inspection.yaml` (`layout.device` mặc định là `cuda`; đổi sang `cpu` nếu máy không có GPU NVIDIA).
+
+### Toàn hệ thống
+
 ```bash
 # Hệ thống cơ bản
 docker compose up -d
