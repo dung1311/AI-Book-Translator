@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from abt_contracts.ir.inspection import InspectionSettings, PreviewSettings
 from abt_extraction.errors import LayoutAnalysisError
 from abt_extraction.inspect.inspector import open_pdf
-from abt_extraction.inspect.layout import analyse_layout
+from abt_extraction.inspect.layout import ordered_pages, run_docling
 from abt_extraction.preview.palette import LABEL_COLORS
 
 PREVIEW_DIR_NAME = "layout"
@@ -105,7 +105,9 @@ def render_layout_preview(pdf_path: Path, settings: InspectionSettings, out_dir:
     page_count = doc.page_count
     doc.close()
 
-    pages = analyse_layout(pdf_path, settings.layout, page_count, settings.preview.image_scale)
+    pages = ordered_pages(
+        run_docling(pdf_path, settings.layout, 1, page_count, settings.preview.image_scale)
+    )
 
     preview_dir = out_dir / PREVIEW_DIR_NAME
     preview_dir.mkdir(parents=True, exist_ok=True)

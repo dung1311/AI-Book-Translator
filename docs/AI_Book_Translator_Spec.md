@@ -238,7 +238,7 @@ Mỗi trang có một ảnh PNG vẽ bounding box, số thứ tự đọc, loạ
 
 Bộ fixture 30 đến 50 PDF, mỗi file có ground truth tay cho vài trang. Đo text completeness, độ đúng reading order, độ đúng ghép đoạn và heading, và độ phát hiện vùng hình (precision, recall). Chạy trong CI mỗi khi đổi extractor, so với lần chạy trước.
 
-Extraction có interface `Extractor`; mọi backend cùng xuất một định dạng IR. Hiện chỉ có backend `docling`. Backend baseline chỉ dùng heuristic đã bị bỏ (25/11/2026): trên `data/1506.02640v5.pdf`, heuristic gutter sót 4/9 trang 2 cột, còn Docling + Heron nhận đúng cả 9 trang. Nếu Heron yếu với sách tiếng Trung hoặc tiếng Nhật, thử PP-DocLayout làm layout model thay thế.
+Extraction có interface `Extractor` hai bước: `extract_pages(pdf, first_page, last_page)` xử lý một lô trang và trả `BatchExtraction`; hàm chung `assemble` gộp các lô thành `BookDocument` và chạy các bước toàn cuốn. Mọi backend cùng xuất một định dạng IR. Backend được chọn bằng key `extract.backend` trong cấu hình. Hiện chỉ có backend `docling`. Backend baseline chỉ dùng heuristic đã bị bỏ (25/11/2026): trên `data/1506.02640v5.pdf`, heuristic gutter sót 4/9 trang 2 cột, còn Docling + Heron nhận đúng cả 9 trang. Nếu Heron yếu với sách tiếng Trung hoặc tiếng Nhật, thử PP-DocLayout làm layout model thay thế.
 
 ### 6.5 Nhiều hệ chữ
 

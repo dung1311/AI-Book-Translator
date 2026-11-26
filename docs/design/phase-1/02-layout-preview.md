@@ -26,7 +26,7 @@ abt-extract layout book.pdf --out ./output [--config my.yaml]
 | --- | --- |
 | Schema `PreviewSettings`, thêm vào `InspectionSettings` | `packages/contracts/src/abt_contracts/ir/inspection.py` |
 | Vẽ ảnh | `packages/extraction/src/abt_extraction/preview/` (`render.py`, `palette.py`) |
-| Chạy Docling | Dùng lại `inspect/layout.py`; `analyse_layout` nhận thêm tham số `page_image_scale: float \| None`. Khi khác `None` thì bật `generate_page_images` với `images_scale` bằng giá trị này |
+| Chạy Docling | Dùng lại `inspect/layout.py`; `analyse_layout` (từ Feature 1.2 là `run_docling`) nhận thêm tham số `page_image_scale: float \| None`. Khi khác `None` thì bật `generate_page_images` với `images_scale` bằng giá trị này |
 | CLI | Thêm subcommand `layout` vào `cli.py` |
 
 ## 4. Cấu hình (mục `preview` trong `inspection.yaml`, bắt buộc)

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pymupdf
 
+from abt_contracts.ir.common import SourceInfo
 from abt_contracts.ir.inspection import (
     INSPECTION_SCHEMA_VERSION,
     DocumentInfo,
@@ -17,10 +18,9 @@ from abt_contracts.ir.inspection import (
     InspectionSummary,
     PageInfo,
     ScriptStats,
-    SourceInfo,
 )
 from abt_extraction.errors import EmptyPdfError, EncryptedPdfError, InvalidPdfError
-from abt_extraction.inspect.layout import analyse_layout
+from abt_extraction.inspect.layout import ordered_pages, run_docling
 from abt_extraction.inspect.page import inspect_page
 from abt_extraction.inspect.settings import compile_script_patterns
 
@@ -58,7 +58,7 @@ def open_pdf(pdf_path: Path) -> pymupdf.Document:
     return doc
 
 
-def _source_info(pdf_path: Path) -> SourceInfo:
+def source_info(pdf_path: Path) -> SourceInfo:
     """Hash and measure the source file.
 
     Args:
@@ -159,8 +159,8 @@ def inspect_pdf(pdf_path: Path, settings: InspectionSettings) -> InspectionRepor
     finally:
         doc.close()
 
-    layout_pages = analyse_layout(
-        pdf_path, settings.layout, document.page_count, page_image_scale=None
+    layout_pages = ordered_pages(
+        run_docling(pdf_path, settings.layout, 1, document.page_count, page_image_scale=None)
     )
     pages = [
         inspect_page(layout_page, index + 1, rotations[index], settings, script_patterns)
@@ -171,7 +171,7 @@ def inspect_pdf(pdf_path: Path, settings: InspectionSettings) -> InspectionRepor
         schema_version=INSPECTION_SCHEMA_VERSION,
         inspector_version=version(_DISTRIBUTION_NAME),
         inspected_at=datetime.now(UTC),
-        source=_source_info(pdf_path),
+        source=source_info(pdf_path),
         document=document,
         fonts=fonts,
         scripts=_script_stats(pages, settings.scripts),

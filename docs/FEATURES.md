@@ -13,8 +13,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Xuất báo cáo `inspection.json`
 
 ### Kiến trúc extractor
-- [ ] Interface `Extractor`, mọi backend xuất cùng định dạng IR
-- [ ] Backend `docling` (mặc định): Docling với layout model Heron, chạy trên CPU
+- [x] Interface `Extractor`, mọi backend xuất cùng định dạng IR
+- [x] Backend `docling` (mặc định): Docling với layout model Heron, thiết bị cấu hình trong YAML (mặc định `cuda`)
 
 ### Bố cục (layout model)
 - [ ] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer
@@ -28,6 +28,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Chuyển italic, bold, link, marker footnote thành placeholder (`<m1>…</m1>`, `<fn1/>`)
 - [ ] Loại span nằm trong vùng hình khỏi thân bài
 - [ ] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng
+- [ ] Xem lại cách Docling tự nối đoạn: trên fixture, Docling nối các vùng không có dấu kết câu qua 4 trang, vắt qua trang scan và trang chữ dọc (Feature 1.2, mục 11)
 - [ ] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
 - [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
 - [ ] Nhận diện chương, mục (ưu tiên outline của PDF); gắn caption với hình, bảng; gắn footnote với đoạn tham chiếu

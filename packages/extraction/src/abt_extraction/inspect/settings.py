@@ -39,13 +39,14 @@ def compile_script_patterns(scripts: list[str]) -> dict[str, regex.Pattern[str]]
 
 
 def validate_layout_settings(settings: InspectionSettings) -> None:
-    """Check that the layout preset and body labels are known to Docling.
+    """Check layout preset, body labels and label map against Docling.
 
     Args:
         settings: Inspection settings to check.
 
     Raises:
-        InspectionConfigError: If the preset or a body label is unknown.
+        InspectionConfigError: If the preset or a body label is unknown, or the label
+            map does not cover exactly every Docling label.
     """
     presets = {preset.preset_id for preset in LayoutObjectDetectionOptions.list_presets()}
     if settings.layout.preset not in presets:
@@ -56,6 +57,12 @@ def validate_layout_settings(settings: InspectionSettings) -> None:
     unknown = [label for label in settings.columns.body_labels if label not in labels]
     if unknown:
         raise InspectionConfigError(f"Unknown layout labels in columns.body_labels: {unknown}")
+    mapped = set(settings.extract.label_map)
+    if mapped != labels:
+        raise InspectionConfigError(
+            "extract.label_map must map exactly every Docling label; "
+            f"missing: {sorted(labels - mapped)}, unknown: {sorted(mapped - labels)}"
+        )
 
 
 def load_inspection_settings(config_path: Path | None) -> InspectionSettings:

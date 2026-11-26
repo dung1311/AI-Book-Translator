@@ -41,3 +41,38 @@ preview:
   box_line_width_px: 3
   label_font_size_px: 20
   fill_alpha: 40
+
+extract:
+  backend: docling
+  label_map:
+    title: heading
+    section_header: heading
+    text: paragraph
+    paragraph: paragraph
+    reference: paragraph
+    handwritten_text: paragraph
+    document_index: paragraph
+    list_item: list_item
+    caption: caption
+    footnote: footnote
+    formula: equation
+    code: code
+    table: table
+    picture: figure
+    chart: figure
+    page_header: page_header
+    page_footer: page_footer
+    form: paragraph
+    key_value_region: paragraph
+    checkbox_selected: paragraph
+    checkbox_unselected: paragraph
+    grading_scale: paragraph
+    empty_value: paragraph
+    marker: paragraph
+    track: paragraph
+    field_region: paragraph
+    field_heading: paragraph
+    field_item: paragraph
+    field_key: paragraph
+    field_value: paragraph
+    field_hint: paragraph

@@ -136,6 +136,9 @@ uv run abt-extract inspect book.pdf --out ./output [--config ngưỡng.yaml]
 
 # Vẽ vùng layout model lên từng trang: ./output/layout/page-001.png, ...
 uv run abt-extract layout book.pdf --out ./output [--config ngưỡng.yaml]
+
+# Trích block theo thứ tự đọc: ./output/source.ir.json
+uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
 ```
 
 Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm trong `packages/extraction/src/abt_extraction/config/inspection.yaml` (`layout.device` mặc định là `cuda`; đổi sang `cpu` nếu máy không có GPU NVIDIA).

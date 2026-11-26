@@ -27,3 +27,7 @@ class LayoutModelError(ExtractionError):
 
 class LayoutAnalysisError(ExtractionError):
     """Raised when Docling layout analysis fails or disagrees with the PDF structure."""
+
+
+class AssemblyError(ExtractionError):
+    """Raised when page batches are not contiguous or do not cover every page."""

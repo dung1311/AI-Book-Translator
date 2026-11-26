@@ -5,6 +5,7 @@ from pathlib import Path
 
 from docling.datamodel.accelerator_options import AcceleratorOptions
 from docling.datamodel.base_models import ConversionStatus, InputFormat, Page
+from docling.datamodel.document import ConversionResult
 from docling.datamodel.object_detection_engine_options import (
     TransformersObjectDetectionEngineOptions,
 )
@@ -53,29 +54,31 @@ def _build_converter(
     )
 
 
-def analyse_layout(
+def run_docling(
     pdf_path: Path,
     layout: LayoutSettings,
-    expected_pages: int,
+    first_page: int,
+    last_page: int,
     page_image_scale: float | None,
-) -> list[Page]:
-    """Parse a PDF with Docling and run the layout model on every page, offline.
+) -> ConversionResult:
+    """Parse a page range of a PDF with Docling and run the layout model on it, offline.
 
     Args:
         pdf_path: Path to the PDF file.
         layout: Layout model settings.
-        expected_pages: Page count reported by PyMuPDF.
+        first_page: First 1-based page to process.
+        last_page: Last 1-based page to process, inclusive.
         page_image_scale: Scale of rendered page images kept on each page,
             or ``None`` to skip rendering.
 
     Returns:
-        Docling pages sorted by page number, each with ``parsed_page`` and layout predictions.
+        The successful conversion result covering exactly the requested pages.
 
     Raises:
         LayoutModelError: If the model directory or files are missing, or the device is
             unavailable.
-        LayoutAnalysisError: If conversion fails or the page count differs from
-            ``expected_pages``.
+        LayoutAnalysisError: If conversion fails or the returned pages differ from the
+            requested range.
     """
     artifacts_path = Path(layout.artifacts_path).resolve()
     if not artifacts_path.is_dir():
@@ -87,7 +90,9 @@ def analyse_layout(
 
     converter = _build_converter(layout, artifacts_path, page_image_scale)
     try:
-        result = converter.convert(pdf_path, raises_on_error=True)
+        result = converter.convert(
+            pdf_path, raises_on_error=True, page_range=(first_page, last_page)
+        )
     except FileNotFoundError as exc:
         raise LayoutModelError(
             f"Layout model files missing in {artifacts_path}: {exc}. Download them with: "
@@ -100,8 +105,21 @@ def analyse_layout(
 
     if result.status != ConversionStatus.SUCCESS:
         raise LayoutAnalysisError(f"Docling conversion status {result.status.value} for {pdf_path}")
-    if len(result.pages) != expected_pages:
+    returned = sorted(page.page_no for page in result.pages)
+    if returned != list(range(first_page, last_page + 1)):
         raise LayoutAnalysisError(
-            f"Docling returned {len(result.pages)} pages, PyMuPDF reported {expected_pages}"
+            f"Docling returned pages {returned}, expected {first_page}-{last_page}"
         )
+    return result
+
+
+def ordered_pages(result: ConversionResult) -> list[Page]:
+    """Return the pages of a conversion result sorted by page number.
+
+    Args:
+        result: Docling conversion result.
+
+    Returns:
+        Pages in ascending page number order.
+    """
     return sorted(result.pages, key=lambda page: page.page_no)

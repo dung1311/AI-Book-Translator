@@ -15,26 +15,10 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 - **Xong và đã commit** (`a9811e3`, nhánh `feature/1.1-pdf-inspection`, chưa push):
   - Feature 1.1 Kiểm tra PDF: `abt-extract inspect`. Thiết kế: `docs/design/phase-1/01-pdf-inspection.md`.
   - Feature 1.1b Ảnh xem layout: `abt-extract layout`. Thiết kế: `docs/design/phase-1/02-layout-preview.md`.
-- **Đang làm: Feature 1.2 Kiến trúc extractor. Đã phỏng vấn xong 8 câu, tài liệu thiết kế chờ duyệt, chưa code.**
-  - Thiết kế: `docs/design/phase-1/03-extractor-architecture.md`.
+- **Feature 1.2 Kiến trúc extractor: xong và đã commit.** Lệnh mới `abt-extract extract` ghi `source.ir.json`.
+  - Thiết kế: `docs/design/phase-1/03-extractor-architecture.md`, mục 11 ghi kết quả chạy thử.
   - Quyết định: `docs/DECISIONS.md`, mục "Feature 1.2".
-  - Tóm tắt đã chốt:
-    1. Phạm vi là một lát cắt chạy được từ đầu đến cuối: schema IR, interface `Extractor`, bảng tra backend, backend `docling` tối thiểu, lệnh `abt-extract extract` ghi `source.ir.json`.
-    2. Bỏ hẳn backend `pymupdf-heuristic`. Spec mục 6.4 và FEATURES đã sửa.
-    3. Interface hai bước: `extract_pages(pdf, first_page, last_page)` cho một lô, `assemble(...) -> BookDocument` cho các bước toàn cuốn.
-    4. `Block` chỉ có các trường tính được: `id`, `seq`, `type`, `text`, `layout.boxes`, `layout.confidence`. Thêm trường khác theo minor version.
-    5. Ánh xạ nhãn Docling → `type` nằm trong YAML, phủ đủ 31 nhãn. Header/footer giữ thành block `page_header`/`page_footer` (spec mục 5.1 và 6.1 đã cập nhật).
-    6. Block lấy từ tài liệu Docling đã ráp: thứ tự đọc của Docling, chữ của Docling, bỏ phần tử trong bảng/hình, phần tử nhiều `prov` thành nhiều box, `confidence` lấy từ vùng thô ghép theo trang + bbox.
-    7. Cấu hình là mục bắt buộc `extract` trong `inspection.yaml`.
-    8. Chọn backend bằng key bắt buộc `extract.backend`.
-  - Còn chờ người dùng xác nhận 6 điểm mình tự chọn:
-    1. đổi tên `PageExtraction` → `BatchExtraction`;
-    2. chuyển `SourceInfo` sang `ir/common.py`;
-    3. tách `analyse_layout` thành `run_docling(...) -> ConversionResult`;
-    4. `figure` và `table` có `text = ""`;
-    5. `id` dạng `b_` + tối thiểu 6 chữ số;
-    6. xóa package rỗng `backends/pymupdf_heuristic/`.
-  - Các thay đổi tài liệu của Feature 1.2 (DECISIONS, FEATURES, spec, thiết kế 03, HANDOFF) **chưa commit**, đang nằm trên nhánh `feature/1.1-pdf-inspection`.
+  - Tài liệu thiết kế của Feature 1.2 đã được người dùng commit trong `0cea4b2`.
 - **Máy mới cần:**
   - `uv sync`;
   - tải model: `uv run docling-tools models download layout -o models/docling`;
@@ -44,15 +28,13 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 ## Câu hỏi mở
 
-- Duyệt thiết kế Feature 1.2, kèm 6 điểm ở trên.
 - Gộp hay xóa package rỗng `abt_extraction/debug/` (trùng mục đích với `preview/`).
 - Repo chưa có cấu hình ruff/pyright chung (đang chạy bằng `uvx` với tham số dòng lệnh).
 - Chưa push hay mở PR cho nhánh `feature/1.1-pdf-inspection`. Feature 1.2 nên làm tiếp trên nhánh này hay tách nhánh mới?
 
 ## Việc tiếp theo
 
-1. Người dùng duyệt `docs/design/phase-1/03-extractor-architecture.md`.
-2. Triển khai Feature 1.2 theo đúng tài liệu thiết kế, kiểm tra theo mục 10, viết Production Readiness Report, chờ duyệt.
+1. Phỏng vấn thiết kế cho feature "Bố cục" (gồm hậu xử lý thứ tự đọc).
 
 ## Câu mở đầu gợi ý cho phiên mới
 

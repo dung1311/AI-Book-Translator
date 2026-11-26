@@ -5,10 +5,12 @@ import sys
 from pathlib import Path
 
 from abt_extraction.errors import ExtractionError
+from abt_extraction.extract import extract_book
 from abt_extraction.inspect import inspect_pdf, load_inspection_settings
 from abt_extraction.preview import render_layout_preview
 
 INSPECTION_FILE_NAME = "inspection.json"
+SOURCE_IR_FILE_NAME = "source.ir.json"
 _JSON_INDENT = 2
 
 
@@ -35,7 +37,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     layout_cmd.set_defaults(handler=_run_layout)
 
-    for command in (inspect_cmd, layout_cmd):
+    extract_cmd = subcommands.add_parser(
+        "extract", help="Extract blocks in reading order and write source.ir.json."
+    )
+    extract_cmd.add_argument(
+        "--out", type=Path, required=True, help="Output directory for source.ir.json."
+    )
+    extract_cmd.set_defaults(handler=_run_extract)
+
+    for command in (inspect_cmd, layout_cmd, extract_cmd):
         command.add_argument("pdf", type=Path, help="Path to the PDF file.")
         command.add_argument(
             "--config",
@@ -82,6 +92,27 @@ def _run_layout(args: argparse.Namespace) -> Path:
     """
     settings = load_inspection_settings(args.config)
     return render_layout_preview(args.pdf, settings, args.out)
+
+
+def _run_extract(args: argparse.Namespace) -> Path:
+    """Extract a PDF and write ``source.ir.json`` into the output directory.
+
+    Args:
+        args: Parsed arguments with ``pdf``, ``out`` and ``config``.
+
+    Returns:
+        Path of the written IR file.
+
+    Raises:
+        ExtractionError: If settings or the PDF are invalid, or extraction fails.
+        OSError: If the file cannot be written.
+    """
+    settings = load_inspection_settings(args.config)
+    document = extract_book(args.pdf, settings)
+    args.out.mkdir(parents=True, exist_ok=True)
+    out_path = args.out / SOURCE_IR_FILE_NAME
+    out_path.write_text(document.model_dump_json(indent=_JSON_INDENT) + "\n", encoding="utf-8")
+    return out_path
 
 
 def main(argv: list[str] | None = None) -> int:

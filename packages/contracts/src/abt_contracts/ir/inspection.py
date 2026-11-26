@@ -4,22 +4,15 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
+
+from abt_contracts.ir.book import BlockType
+from abt_contracts.ir.common import NonNegativeInt, PageNumber, Ratio, SourceInfo, StrictModel
 
 INSPECTION_SCHEMA_VERSION = "1.0"
 
-Ratio = Annotated[float, Field(ge=0.0, le=1.0)]
-NonNegativeInt = Annotated[int, Field(ge=0)]
-PageNumber = Annotated[int, Field(ge=1)]
 
-
-class _StrictModel(BaseModel):
-    """Base model that rejects unknown keys and implicit type coercion."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-
-class LayoutSettings(_StrictModel):
+class LayoutSettings(StrictModel):
     """Docling layout model settings.
 
     Attributes:
@@ -36,7 +29,7 @@ class LayoutSettings(_StrictModel):
     score_threshold: Ratio
 
 
-class ScanThresholds(_StrictModel):
+class ScanThresholds(StrictModel):
     """Thresholds for flagging scanned pages.
 
     Attributes:
@@ -50,7 +43,7 @@ class ScanThresholds(_StrictModel):
     min_invisible_char_ratio: Ratio
 
 
-class ColumnThresholds(_StrictModel):
+class ColumnThresholds(StrictModel):
     """Settings for multi-column detection from layout regions.
 
     Attributes:
@@ -63,7 +56,7 @@ class ColumnThresholds(_StrictModel):
     min_shared_height_pt: Annotated[float, Field(gt=0.0)]
 
 
-class VerticalTextThresholds(_StrictModel):
+class VerticalTextThresholds(StrictModel):
     """Thresholds for vertical text detection.
 
     Attributes:
@@ -76,7 +69,7 @@ class VerticalTextThresholds(_StrictModel):
     min_vertical_char_ratio: Ratio
 
 
-class PreviewSettings(_StrictModel):
+class PreviewSettings(StrictModel):
     """Drawing settings for layout preview images.
 
     Attributes:
@@ -92,7 +85,19 @@ class PreviewSettings(_StrictModel):
     fill_alpha: Annotated[int, Field(ge=0, le=255)]
 
 
-class InspectionSettings(_StrictModel):
+class ExtractSettings(StrictModel):
+    """Settings for the ``extract`` command.
+
+    Attributes:
+        backend: Extractor backend name.
+        label_map: Block type for every Docling layout label.
+    """
+
+    backend: str
+    label_map: dict[str, Annotated[BlockType, Field(strict=False)]]
+
+
+class InspectionSettings(StrictModel):
     """Complete threshold set used by the PDF inspector. Every field is required.
 
     Attributes:
@@ -102,6 +107,7 @@ class InspectionSettings(_StrictModel):
         vertical_text: Vertical text thresholds.
         scripts: Unicode script names counted per page, e.g. ``Latin`` or ``Han``.
         preview: Layout preview drawing settings.
+        extract: Extraction settings.
     """
 
     layout: LayoutSettings
@@ -110,6 +116,7 @@ class InspectionSettings(_StrictModel):
     vertical_text: VerticalTextThresholds
     scripts: Annotated[list[str], Field(min_length=1)]
     preview: PreviewSettings
+    extract: ExtractSettings
 
 
 class ScanKind(StrEnum):
@@ -119,15 +126,7 @@ class ScanKind(StrEnum):
     INVISIBLE_OCR_LAYER = "invisible_ocr_layer"
 
 
-class SourceInfo(_StrictModel):
-    """Identity of the inspected file."""
-
-    file_name: str
-    sha256: str
-    size_bytes: NonNegativeInt
-
-
-class DocumentInfo(_StrictModel):
+class DocumentInfo(StrictModel):
     """Document-level properties.
 
     Attributes:
@@ -145,7 +144,7 @@ class DocumentInfo(_StrictModel):
     repaired: bool
 
 
-class FontInfo(_StrictModel):
+class FontInfo(StrictModel):
     """Font referenced by one or more pages.
 
     Attributes:
@@ -167,7 +166,7 @@ class FontInfo(_StrictModel):
     pages: list[PageNumber]
 
 
-class ScriptStats(_StrictModel):
+class ScriptStats(StrictModel):
     """Character counts per Unicode script for the whole document.
 
     Attributes:
@@ -179,7 +178,7 @@ class ScriptStats(_StrictModel):
     dominant: str | None
 
 
-class ColumnEstimate(_StrictModel):
+class ColumnEstimate(StrictModel):
     """Column layout estimate for one page.
 
     Attributes:
@@ -192,7 +191,7 @@ class ColumnEstimate(_StrictModel):
     gutters: list[tuple[float, float]]
 
 
-class PageFlags(_StrictModel):
+class PageFlags(StrictModel):
     """Classification flags for one page."""
 
     scan: ScanKind | None
@@ -200,7 +199,7 @@ class PageFlags(_StrictModel):
     vertical_text: bool
 
 
-class PageInfo(_StrictModel):
+class PageInfo(StrictModel):
     """Inspection metrics for one page.
 
     Attributes:
@@ -235,7 +234,7 @@ class PageInfo(_StrictModel):
     flags: PageFlags
 
 
-class InspectionSummary(_StrictModel):
+class InspectionSummary(StrictModel):
     """1-based page numbers grouped by flag."""
 
     scan_pages: list[PageNumber]
@@ -243,7 +242,7 @@ class InspectionSummary(_StrictModel):
     vertical_text_pages: list[PageNumber]
 
 
-class InspectionReport(_StrictModel):
+class InspectionReport(StrictModel):
     """Full PDF inspection report serialized to ``inspection.json``."""
 
     schema_version: str

@@ -1,6 +1,6 @@
 # Feature 1.2 — Kiến trúc extractor (`abt-extract extract`)
 
-Trạng thái: **Chờ duyệt (26/11/2026).**
+Trạng thái: **Xong (duyệt 26/11/2026).**
 
 Quyết định: `docs/DECISIONS.md`, mục "Feature 1.2". Nguồn: `docs/FEATURES.md` → "Kiến trúc extractor"; spec mục 5 và 6.
 
@@ -58,7 +58,7 @@ class Extractor(Protocol):
    - Hàm `analyse_layout` được tách thành `run_docling(...) -> ConversionResult`, dùng chung cho inspect, preview và extract.
    - Số trang trả về phải khớp với lô yêu cầu, nếu không thì raise `LayoutAnalysisError`.
 2. Duyệt `document.iterate_items(included_content_layers={BODY, FURNITURE})` theo thứ tự đọc.
-   - Bỏ phần tử có tổ tiên là `TableItem` hoặc `PictureItem`.
+   - Bỏ phần tử có tổ tiên là `TableItem` hoặc `PictureItem`, **trừ** caption và footnote mà bảng/hình cha khai báo trong `captions`/`footnotes`. Docling đặt caption làm con của hình/bảng; nếu không có ngoại lệ này thì mọi caption bị mất (phát hiện khi chạy thử).
    - Bỏ `GroupItem`, vì chúng không có `prov`.
 3. Với mỗi phần tử:
    - `type = extract.label_map[label]`;
@@ -138,3 +138,15 @@ abt-extract extract book.pdf --out ./output [--config my.yaml]
 ## 10. Kiểm tra
 
 Lint, type-check, build. Chạy thử `extract` trên `data/1506.02640v5.pdf` và PDF fixture, đối chiếu `source.ir.json` với ảnh layout. Chạy lại `inspect` và `layout` để chắc không hồi quy. Không viết test, không chạy test suite. Sau đó viết Production Readiness Report.
+
+## 11. Ghi chú triển khai và kết quả chạy thử (26/11/2026)
+
+- Phần điều phối của CLI (mở PDF, gọi backend, `assemble`) nằm trong hàm thư viện `extract_book` (`abt_extraction/extract.py`), để worker sau này dùng lại.
+- `create_extractor(settings)` trong `backends/__init__.py` kiểm tra `extract.backend` lúc tạo backend. Lệnh `inspect` không kiểm tra key này.
+- `_source_info` đổi thành hàm public `source_info`. `analyse_layout` đổi thành `run_docling` + `ordered_pages`.
+- `data/1506.02640v5.pdf`:
+  - 172 block với tổng 184 box, đúng bằng 184 vùng thô;
+  - 9 caption, 4 bảng, 6 hình, 18 heading, 44 list item;
+  - 12 block nhiều box (đoạn nối qua cột hoặc trang);
+  - mất 9.4 giây.
+- Fixture tự sinh: 36 vùng thô thành 36 box. Docling nối các vùng chữ liên tiếp không có dấu kết câu thành một block trải trang 1, 2, 4, 5, vắt qua trang scan và trang chữ dọc. Đây là rủi ro cần xem lại ở feature "Ghép đoạn".
