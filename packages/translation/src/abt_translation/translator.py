@@ -23,7 +23,7 @@ from abt_translation.cache import TranslationCache, cache_key
 from abt_translation.errors import InvalidOutputError, OutputTruncatedError, SourceIrError
 from abt_translation.prompts import system_prompt, user_prompt
 from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
-from abt_translation.validation.placeholders import placeholder_error
+from abt_translation.validation.placeholders import placeholder_error, restore_tag_case
 from abt_translation.validation.reply import parse_reply
 
 SUPPORTED_SOURCE_MAJOR = "1"
@@ -175,10 +175,11 @@ class Translator:
                 continue
             still: list[Item] = []
             for item in remaining:
-                error = placeholder_error(item.text, reply[item.id])
+                text = restore_tag_case(item.text, reply[item.id])
+                error = placeholder_error(item.text, text)
                 if error is None:
-                    outcome.texts[item.id] = reply[item.id]
-                    self._cache.put(self._key(item, context), reply[item.id])
+                    outcome.texts[item.id] = text
+                    self._cache.put(self._key(item, context), text)
                 else:
                     last_errors[item.id] = error
                     still.append(item)

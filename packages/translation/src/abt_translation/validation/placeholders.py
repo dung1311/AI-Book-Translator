@@ -20,6 +20,27 @@ def tag_tokens(text: str) -> Counter[str]:
     return Counter(match.group(0) for match in _TAG.finditer(text))
 
 
+def restore_tag_case(source: str, translation: str) -> str:
+    """Rewrite tag names of a translation to the letter case used in the source.
+
+    Args:
+        source: Source text.
+        translation: Translated text.
+
+    Returns:
+        The translation with every tag whose name equals a source tag name ignoring
+        case renamed to the source spelling; other text is unchanged.
+    """
+    names = {match.group(2).lower(): match.group(2) for match in _TAG.finditer(source)}
+
+    def rename(match: regex.Match[str]) -> str:
+        closing, name, self_closing = match.groups()
+        original = names.get(name.lower(), name)
+        return f"<{closing}{original}{self_closing}>"
+
+    return _TAG.sub(rename, translation)
+
+
 def placeholder_error(source: str, translation: str) -> str | None:
     """Check that a translation keeps the placeholders of its source.
 
