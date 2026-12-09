@@ -1,0 +1,55 @@
+"""Placeholder checks of a translated text against its source."""
+
+from collections import Counter
+
+import regex
+
+_TAG = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
+_PAIRED_NAME = regex.compile(r"^m\d+$")
+
+
+def tag_tokens(text: str) -> Counter[str]:
+    """Count every tag-shaped token of a text.
+
+    Args:
+        text: Text with placeholders.
+
+    Returns:
+        Multiset of tag tokens such as ``<m1>``, ``</m1>`` and ``<x2/>``.
+    """
+    return Counter(match.group(0) for match in _TAG.finditer(text))
+
+
+def placeholder_error(source: str, translation: str) -> str | None:
+    """Check that a translation keeps the placeholders of its source.
+
+    The translation must contain exactly the tag tokens of the source, and its paired
+    ``<mN>`` tags must be balanced and properly nested.
+
+    Args:
+        source: Source text.
+        translation: Translated text.
+
+    Returns:
+        Description of the first problem found, or ``None`` when the placeholders match.
+    """
+    if source.strip() and not translation.strip():
+        return "empty translation"
+    expected = tag_tokens(source)
+    found = tag_tokens(translation)
+    if expected != found:
+        missing = sorted((expected - found).elements())
+        extra = sorted((found - expected).elements())
+        return f"placeholder mismatch: missing {missing}, unexpected {extra}"
+    stack: list[str] = []
+    for match in _TAG.finditer(translation):
+        closing, name, self_closing = match.groups()
+        if self_closing or not _PAIRED_NAME.match(name):
+            continue
+        if not closing:
+            stack.append(name)
+        elif not stack or stack.pop() != name:
+            return f"tag </{name}> closes out of order"
+    if stack:
+        return f"unclosed tags: {stack}"
+    return None

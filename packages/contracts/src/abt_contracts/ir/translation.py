@@ -1,0 +1,193 @@
+"""Translation settings and render IR schemas."""
+
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from abt_contracts.ir.book import Block, BlockType, ExtractorInfo
+from abt_contracts.ir.common import NonNegativeInt, PageNumber, SourceInfo, StrictModel
+
+RENDER_SCHEMA_VERSION = "1.0"
+
+PositiveInt = Annotated[int, Field(ge=1)]
+PositiveFloat = Annotated[float, Field(gt=0.0)]
+
+
+class Genre(StrEnum):
+    """Book genre selecting the translation prompt."""
+
+    TECHNICAL = "technical"
+    LITERARY = "literary"
+
+
+class ProviderSettings(StrictModel):
+    """OpenAI-compatible chat completions endpoint and sampling settings.
+
+    Attributes:
+        base_url: API base URL ending before ``/chat/completions``.
+        model: Model identifier.
+        temperature: Sampling temperature.
+        reasoning_effort: Reasoning effort sent to the server.
+        timeout_s: HTTP timeout per request in seconds.
+        max_output_tokens: Maximum completion tokens per request.
+        context_window: Context length of the served model in tokens; a request whose
+            prompt plus completion reaches it is rejected as possibly truncated.
+    """
+
+    base_url: str
+    model: str
+    temperature: Annotated[float, Field(ge=0.0, le=2.0)]
+    reasoning_effort: Literal["none", "low", "medium", "high"]
+    timeout_s: PositiveFloat
+    max_output_tokens: PositiveInt
+    context_window: PositiveInt
+
+
+class BatchingSettings(StrictModel):
+    """Limits for grouping consecutive blocks into one request.
+
+    Attributes:
+        max_source_chars: Maximum total source characters per batch.
+        max_items: Maximum items per batch.
+        context_blocks: Number of preceding source blocks sent as reference context.
+    """
+
+    max_source_chars: PositiveInt
+    max_items: PositiveInt
+    context_blocks: NonNegativeInt
+
+
+class ReviewThresholds(StrictModel):
+    """Thresholds that flag a translation for review.
+
+    Attributes:
+        min_length_ratio: Minimum translated/source character length ratio.
+        max_length_ratio: Maximum translated/source character length ratio.
+        min_chars_for_ratio: Minimum source length for the ratio check to apply.
+    """
+
+    min_length_ratio: PositiveFloat
+    max_length_ratio: PositiveFloat
+    min_chars_for_ratio: PositiveInt
+
+
+class GenrePrompt(StrictModel):
+    """Prompt set of one genre.
+
+    Attributes:
+        system_prompt: System message; ``{source_lang}`` and ``{target_lang}`` are
+            substituted.
+    """
+
+    system_prompt: str
+
+
+class TranslationSettings(StrictModel):
+    """Settings of the translation step.
+
+    Attributes:
+        source_lang: Source language name used in prompts.
+        target_lang: Target language name used in prompts.
+        target_lang_code: BCP 47 code of the target language.
+        prompt_version: Version label included in cache keys.
+        translate_types: Block types whose text is translated.
+        max_attempts: Attempts per batch and per single item before giving up.
+        provider: Model endpoint settings.
+        batching: Batch limits.
+        review: Review thresholds.
+        user_prompt: User message template; ``{context}`` and ``{items}`` are
+            substituted.
+        genres: Prompt set per genre.
+    """
+
+    source_lang: str
+    target_lang: str
+    target_lang_code: str
+    prompt_version: str
+    translate_types: Annotated[list[Annotated[BlockType, Field(strict=False)]], Field(min_length=1)]
+    max_attempts: PositiveInt
+    provider: ProviderSettings
+    batching: BatchingSettings
+    review: ReviewThresholds
+    user_prompt: str
+    genres: dict[Annotated[Genre, Field(strict=False)], GenrePrompt]
+
+
+class TranslationStatus(StrEnum):
+    """Outcome of translating one block."""
+
+    TRANSLATED = "translated"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class BlockTranslation(StrictModel):
+    """Translation of one block.
+
+    Attributes:
+        status: Outcome; ``skipped`` for block types that are not translated.
+        text: Translated text with the source placeholders, or ``None`` when not
+            translated.
+        cells: Translated table cell texts in source row/cell order, for tables.
+        review: Reasons the translation needs human review.
+        error: Last validation error for failed blocks.
+    """
+
+    status: TranslationStatus
+    text: str | None
+    cells: list[list[str]] | None = None
+    review: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class RenderBlock(Block):
+    """Source block with its translation.
+
+    Attributes:
+        translation: Translation of the block.
+    """
+
+    translation: BlockTranslation
+
+
+class TranslationInfo(StrictModel):
+    """Parameters of the translation run.
+
+    Attributes:
+        source_lang: Source language name.
+        target_lang: Target language name.
+        target_lang_code: BCP 47 code of the target language.
+        genre: Book genre.
+        model: Model identifier.
+        prompt_version: Prompt version label.
+    """
+
+    source_lang: str
+    target_lang: str
+    target_lang_code: str
+    genre: Genre
+    model: str
+    prompt_version: str
+
+
+class RenderDocument(StrictModel):
+    """Source structure plus the chosen translation of every block.
+
+    Attributes:
+        schema_version: Render IR schema version.
+        source_schema_version: Schema version of the source IR.
+        source: Identity of the source PDF.
+        page_count: Number of pages in the source PDF.
+        extractor: Extraction backend that produced the source IR.
+        translation: Translation run parameters.
+        blocks: Blocks in reading order with translations.
+    """
+
+    schema_version: str
+    source_schema_version: str
+    source: SourceInfo
+    page_count: PageNumber
+    extractor: ExtractorInfo
+    translation: TranslationInfo
+    blocks: list[RenderBlock]
