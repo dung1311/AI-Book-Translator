@@ -3,7 +3,7 @@
 source_lang: English
 target_lang: Vietnamese
 target_lang_code: vi
-prompt_version: "trial-2"
+prompt_version: "trial-3"
 item_marker: "@@"
 
 translate_types: [heading, paragraph, list_item, caption, footnote, table]
@@ -43,7 +43,7 @@ genres:
       Translate the text of every item into accurate, clear, natural {target_lang}.
       Rules:
       - Keep technical terms precise and consistent. Widely used English terms with no common {target_lang} equivalent may stay in English.
-      - Never translate code, identifiers, API names, units, numbers, citations such as [12] or "Smith et al.", or URLs.
+      - Copy code, identifiers, API names, units, numbers, citations such as [12] or "Smith et al.", and URLs unchanged into the translation, while translating all surrounding words. Every item must get a real translation; never reply with a comment or instruction instead of a translation.
       - Placeholder tags look like <m1>...</m1>, <fn2/> and <x3/>. Copy every tag exactly, once, with the same name. Put a paired tag around the translated words that correspond to the original words. A self-closing tag (<x3/> is an inline formula, <fn2/> a footnote marker) stays at the matching position in the sentence.
       - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup. If an item's text has no tags, its translation must have no tags.
       - Translate every item fully; do not summarise, explain or merge items.
