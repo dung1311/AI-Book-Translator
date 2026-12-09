@@ -75,28 +75,28 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Provider
 - [ ] Interface `TranslationProvider`
-- [ ] Provider `openai_compatible` dùng chung cho Ollama, vLLM, cloud
+- [x] Provider `openai_compatible` dùng chung cho Ollama, vLLM, cloud (bản thử, Feature 2.1)
 - [ ] Chuẩn hóa lỗi: `RateLimited`, `Timeout`, `ContextTooLong`, `InvalidOutput`, `ProviderDown`
-- [ ] Coi `finish_reason = length` là lỗi
+- [x] Coi `finish_reason = length` là lỗi
 - [ ] Ghi token vào, token ra, latency cho mỗi lần gọi
 - [ ] Provider giả (trả bản dịch cố định, giả lập lỗi) cho test
 
 ### Dịch
-- [ ] Chia segment theo section, gom vài đoạn liền nhau thành một batch
+- [ ] Chia segment theo section, gom vài đoạn liền nhau thành một batch (bản thử: gom đoạn liền nhau theo giới hạn ký tự, chưa theo section)
 - [ ] Kiểm tra ngân sách token trước khi gửi
 - [ ] Prompt template có version, lưu trong `prompt_templates`
-- [ ] Đầu ra JSON có ràng buộc schema
+- [ ] Đầu ra JSON có ràng buộc schema (bản thử dùng khối `@@ <id>`, xem DECISIONS)
 - [ ] Tính `cache_key`, bỏ qua đoạn đã dịch, ghi bằng `ON CONFLICT DO NOTHING`
 
 ### Validation
-- [ ] Đủ ID, không thừa, không trùng
-- [ ] Placeholder khớp với nguồn
-- [ ] Tỷ lệ độ dài bản dịch so với nguồn
+- [x] Đủ ID, không thừa, không trùng
+- [x] Placeholder khớp với nguồn
+- [x] Tỷ lệ độ dài bản dịch so với nguồn
 - [ ] Phát hiện câu còn sót ngôn ngữ nguồn
-- [ ] Retry theo loại lỗi, tách nhỏ batch khi lỗi lặp lại
+- [x] Retry theo loại lỗi, tách nhỏ batch khi lỗi lặp lại
 
 ### Script
-- [ ] Script dịch một chương từ `source.ir.json`, không cần Temporal
+- [x] Script dịch một chương từ `source.ir.json`, không cần Temporal (`abt-translate`, `scripts/translate-book.sh`)
 
 **Điều kiện qua:** một chương dịch đủ đoạn, placeholder khớp 100%.
 
@@ -105,8 +105,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 3 — Render
 
 - [ ] Prototype WeasyPrint và Typst trên cùng fixture, chọn một, viết ADR
-- [ ] Sinh `render.ir.json` từ nguồn + bản dịch đã chọn
-- [ ] Dàn trang: heading, đoạn, list, bảng, hình + caption, code
+- [x] Sinh `render.ir.json` từ nguồn + bản dịch đã chọn
+- [x] Dàn trang: heading, đoạn, list, bảng, hình + caption, code (bản thử WeasyPrint, Feature 3.1)
 - [ ] Footnote cuối trang
 - [ ] Mục lục, header, footer, số trang
 - [ ] Hạn chế widow/orphan, giữ heading cùng đoạn sau
