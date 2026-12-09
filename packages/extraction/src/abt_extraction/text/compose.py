@@ -9,6 +9,7 @@ from abt_contracts.ir.book import Box, FootnoteRefMark, LinkMark, Mark, MathMark
 from abt_extraction.text.spans import LinkTarget, Span, SpanKind
 
 _HYPHEN = "-"
+_SOFT_HYPHEN = "\u00ad"
 _SPACE = " "
 _WHITESPACE_RUN = regex.compile(r"\s+")
 _WHITESPACE_SPLIT = regex.compile(r"(\s+)")
@@ -98,6 +99,10 @@ def _line_tokens(spans: Sequence[Span], page: int) -> list[_Token]:
 def _join_lines(lines: list[list[_Token]], dehyphenate: list[bool]) -> list[_Token]:
     """Concatenate line tokens, joining hyphenated words where allowed.
 
+    A line ending in a soft hyphen is always joined to the next line without the soft
+    hyphen, also across boxes; a line ending in a letter and ``-`` is joined when
+    allowed and the next line starts with a lowercase letter.
+
     Args:
         lines: Tokens of each line.
         dehyphenate: For each line after the first, whether a hyphenated word may be
@@ -119,6 +124,13 @@ def _join_lines(lines: list[list[_Token]], dehyphenate: list[bool]) -> list[_Tok
                 else None
             )
             if (
+                isinstance(previous, _Text)
+                and isinstance(first, _Text)
+                and previous.text.rstrip().endswith(_SOFT_HYPHEN)
+            ):
+                previous.text = previous.text.rstrip()[: -len(_SOFT_HYPHEN)]
+                first.text = first.text.lstrip()
+            elif (
                 dehyphenate[index - 1]
                 and match is not None
                 and isinstance(previous, _Text)
@@ -260,7 +272,8 @@ def _emit(tokens: list[_Token]) -> ComposedText:
         tokens: Segmented tokens.
 
     Returns:
-        Composed text with whitespace collapsed and trimmed.
+        Composed text with whitespace collapsed and trimmed, and soft hyphens removed
+        except one ending the text.
     """
     out: list[str] = []
     marks: dict[str, Mark] = {}
@@ -305,7 +318,10 @@ def _emit(tokens: list[_Token]) -> ComposedText:
         marks[name] = FootnoteRefMark(kind="footnote_ref", label=token.label)
         out.append(f"<{name}/>")
     close_to(0)
-    return ComposedText(text=_WHITESPACE_RUN.sub(_SPACE, "".join(out)).strip(), marks=marks)
+    text = _WHITESPACE_RUN.sub(_SPACE, "".join(out)).strip()
+    trailing = _SOFT_HYPHEN if text.endswith(_SOFT_HYPHEN) else ""
+    body = text[: len(text) - len(trailing)].replace(_SOFT_HYPHEN, "")
+    return ComposedText(text=body + trailing, marks=marks)
 
 
 def compose(boxes: list[tuple[int, list[list[Span]]]]) -> ComposedText:

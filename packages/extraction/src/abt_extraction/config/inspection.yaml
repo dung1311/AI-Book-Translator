@@ -107,3 +107,11 @@ text:
   ambiguous_fonts: ["^CMR\\d", "^CMBX\\d", "^CMTI\\d", "^CMSS\\d"]
   math_join_gap_pt: 1.5
   footnote_marker_pattern: "^[0-9*†‡§¶]+$"
+  min_vertical_overlap: 0.3
+
+merge:
+  paragraph_types: [paragraph]
+  skip_types: [page_header, page_footer, figure, caption, footnote, table]
+  ignorable_pattern: "^[0-9]{1,4}$"
+  continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad-]$"
+  continue_start_pattern: "^\\p{Ll}"
