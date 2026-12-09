@@ -127,3 +127,35 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Nối dòng trong một vùng: dòng trước kết thúc bằng chữ cái + `-` và dòng sau bắt đầu bằng chữ thường thì nối liền; giữ `-` nếu từ đã chứa `-` khác (từ ghép), ngược lại bỏ `-`; các dòng khác nối bằng dấu cách. Nối qua ranh giới vùng thuộc feature "Ghép đoạn". (`TEXT_DEHYPHENATE` của PyMuPDF không tác dụng trên file mẫu) | Tra từ điển; để nguyên gạch nối |
 | Duyệt thiết kế (27/11/2026) kèm các chi tiết: gán span theo tâm, chọn box nhỏ nhất, loại span trong vùng bảng/hình/công thức; block không có span thì `text = ""`; lồng thẻ link > đậm > nghiêng; một bộ đếm chung cho `m`/`fn`/`x`; bỏ qua link không phải URI/nội bộ; danh sách font mặc định như thiết kế | — |
 | Điều chỉnh khi triển khai (27/11/2026, báo trong Production Readiness Report): (1) số đầu của block `footnote` được nhận theo mẫu ký tự ngay cả khi không có cờ superscript (số đầu footnote trong file mẫu chỉ cao hơn 2 pt, PyMuPDF không gắn cờ); (2) đọc span với cờ tách chữ ghép (bỏ `TEXT_PRESERVE_LIGATURES`), vì `ﬁ`/`ﬂ` làm YOLO chỉ khớp 98.4% với chữ cũ; (3) link được gộp theo đích (URL hoặc trang + điểm), không theo ô link | — |
+
+## Bản dùng thử end-to-end — Feature 2.1 Dịch thử, 3.1 Render thử (10/12/2026)
+
+**Chờ người dùng duyệt.** Người dùng giao việc qua đêm ("sáng mai có bản dùng thử, kiếm vài sách kỹ thuật và văn học dịch thử") nên không phỏng vấn được. Các quyết định dưới đây do AI chọn theo hướng thận trọng; người dùng có thể đổi bất kỳ mục nào.
+
+| Quyết định (AI chọn) | Phương án bị loại |
+| --- | --- |
+| Làm bản thử chạy bằng 3 lệnh CLI nối nhau (`abt-extract extract` → `abt-translate` → `abt-render`), chưa có Temporal/Postgres/UI | Dựng ngay workflow Temporal; làm UI trước |
+| Model dịch `qwen3.5:9b` qua Ollama, thinking tắt. Thử cùng 3 đoạn: `qwen3.5:9b` 9 giây, `gpt-oss:20b` 64 giây (không vừa 12 GB VRAM) và dịch sai "corpus" thành "korpus" | `gpt-oss:20b`; `gemma4` (đã bịa chữ ở Feature 1.4) |
+| Không dùng ràng buộc JSON schema của Ollama: với `qwen3.5:9b`, `response_format` bị bỏ qua khi tắt thinking, còn khi bật thinking thì model sinh rác ("The 1990s was…") sau 123 giây. Thay bằng yêu cầu JSON trong prompt + kiểm tra chặt + retry. Chấp nhận JSON nằm trong đúng một khối ```` ```json ```` (model hay bọc như vậy) | `response_format: json_schema`; API riêng `/api/chat` với `format` (cũng bị bỏ qua khi `think: false`) |
+| Batch: các item liền nhau, tối đa 2.500 ký tự hoặc 12 item; context = 2 đoạn nguồn trước đó | Batch theo section (chưa có cấu trúc chương/mục); mỗi đoạn một lần gọi |
+| Ollama đang chạy với `num_ctx` = 4096 (API OpenAI-compatible không đặt được `num_ctx` theo request). Thêm `provider.context_window: 4096`: lời gọi có prompt + đầu ra chạm ngưỡng thì coi là lỗi đầu ra (retry, tách batch). Không tự sửa cấu hình Ollama của máy | Đặt `OLLAMA_CONTEXT_LENGTH` cho service; bỏ qua |
+| Retry: batch lỗi định dạng/id → gửi lại tối đa 3 lần rồi dịch từng item; item sai placeholder → dịch lại riêng tối đa 3 lần | Tách đôi batch dần dần |
+| Item vẫn lỗi sau mọi lần thử: ghi `status: failed`, `text: null`, kèm lỗi; lệnh chạy tiếp các block khác. Lỗi gọi API (mạng, HTTP, timeout) thì dừng lệnh ngay | Dừng cả lệnh khi một block lỗi (một đoạn khó làm hỏng cả đêm chạy) |
+| **Fallback hiển thị, cần xác nhận:** block `failed` được render bằng nội dung gốc trong khung đỏ có nhãn "Chưa dịch được" (không giấu lỗi). Nếu không đồng ý, có thể đổi thành: renderer từ chối render khi còn block lỗi | Renderer từ chối render; bỏ trống block |
+| Đánh dấu "cần xem lại" (không retry): tỷ lệ độ dài ngoài `[0.5, 3.0]` (nguồn ≥ 40 ký tự) hoặc bản dịch giống hệt nguồn. Chưa phát hiện câu còn sót tiếng Anh | Thêm thư viện phát hiện ngôn ngữ |
+| Ô bảng: dịch từng ô có chữ (từ ≥ 2 chữ cái), ô số/ký hiệu giữ nguyên. Một ô lỗi → cả bảng `failed` | Dịch cả bảng dạng HTML một lần |
+| Cache: file `translation-cache.jsonl` cạnh `render.ir.json`; key gồm chữ nguồn, system prompt, user template, model, context; chỉ ghi bản dịch đã qua kiểm tra | Không cache; SQLite |
+| Render IR mới `RenderDocument` `1.0` (`abt_contracts/ir/translation.py`): IR nguồn + `translation` cho từng block (`status`, `text`, `cells`, `review`, `error`) | Ghi bản dịch vào file riêng, renderer đọc 2 file |
+| Render bằng WeasyPrint 70 (HTML + CSS Paged Media), xuất cả `book.html`, `book.pdf` và trang đối chiếu `review.html`. Chưa prototype Typst | Typst; chỉ xuất HTML |
+| Hình, công thức hiển thị và công thức inline được cắt thành ảnh từ PDF gốc (chưa có feature "Công thức") | Ghi chữ gốc của công thức; bỏ trống |
+| Font: dùng font có sẵn trên máy có đủ dấu tiếng Việt (DejaVu Serif, Ubuntu Sans, DejaVu Sans Mono), khai báo trong YAML; chưa tải Noto như spec | Tải Noto Serif/Sans vào `packages/rendering/fonts` |
+| Footnote đặt tại chỗ, chưa đưa xuống cuối trang; bỏ `page_header`/`page_footer` | Footnote cuối trang bằng `float: footnote` (chưa nối được dấu chú thích với footnote) |
+| Sách thử (public domain hoặc mở, lưu ở `data/downloads/`, đã gitignore): *The Strange Case of Dr Jekyll and Mr Hyde* (Planet eBook, 96 trang, văn học); *Attention Is All You Need* (arXiv 1706.03762v7, 15 trang, kỹ thuật); cộng 3 file mẫu sẵn có | Wikisource export (máy chủ không trả lời); Project Gutenberg (không có PDF) |
+
+### Sửa extraction khi chạy thử (10/12/2026, chờ duyệt)
+
+| Quyết định (AI chọn) | Phương án bị loại |
+| --- | --- |
+| Gán span vào box theo khoảng ngang chứa tâm span + độ chồng dọc lớn nhất (≥ `text.min_vertical_overlap` = 0.3 tính theo chiều cao nhỏ hơn); hòa thì box nhỏ nhất. Lý do: PDF xuất từ Word có box Docling thấp hơn span nhiều, nên quy tắc "tâm nằm trong box" làm mất dòng đầu mọi đoạn (truyện mất 910 từ). YOLO và NLP không đổi chữ | Nới box thêm một khoảng cố định; dùng điểm baseline của span |
+| Gạch nối mềm U+00AD: luôn nối liền dòng (kể cả qua box), xóa gạch mềm còn lại trong chữ | Giữ nguyên U+00AD trong `text` |
+| Làm bản tối thiểu của "Ghép đoạn": nối đoạn bị ngắt trang/vùng khi đoạn trước kết thúc bằng chữ cái/số/`,`/`;`/gạch nối và đoạn sau bắt đầu bằng chữ thường, bỏ qua header/footer/hình/caption/footnote/bảng và số trang lạc ở giữa; cấu hình ở mục `merge` của `inspection.yaml`. Thiết kế: `docs/design/phase-1/06-paragraph-merge.md` | Chờ làm đủ feature "Ghép đoạn"; danh sách ký tự kết thúc câu (`terminal_chars`, lần thử đầu nối sai dòng kết thúc bằng URL ở YOLO) |

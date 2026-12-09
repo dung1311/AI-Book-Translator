@@ -144,6 +144,31 @@ uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
 
 Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm trong `packages/extraction/src/abt_extraction/config/inspection.yaml` (`layout.device` mặc định là `cuda`; đổi sang `cpu` nếu máy không có GPU NVIDIA).
 
+### Dịch thử cả cuốn (bản dùng thử, CLI)
+
+Cần Ollama đang chạy với `qwen3.5:9b`, và model layout đã tải như trên.
+
+```bash
+# Một lệnh: extract -> dịch -> render
+scripts/translate-book.sh book.pdf literary ./output/book     # hoặc technical
+
+# Hoặc từng bước
+uv run abt-extract extract book.pdf --out ./output/book
+uv run abt-translate ./output/book/source.ir.json --genre literary -o ./output/book
+uv run abt-render ./output/book/render.ir.json --pdf book.pdf -o ./output/book
+```
+
+Kết quả trong thư mục đầu ra:
+
+| File | Nội dung |
+| --- | --- |
+| `book.pdf`, `book.html` | Bản dịch tiếng Việt |
+| `review.html` | Đối chiếu từng đoạn gốc và bản dịch; đoạn lỗi tô đỏ, đoạn cần xem lại tô vàng |
+| `render.ir.json` | IR nguồn kèm bản dịch từng block |
+| `translation-cache.jsonl` | Cache: chạy lại lệnh dịch chỉ gọi model cho đoạn chưa dịch |
+
+Cấu hình dịch (model, batch, prompt theo thể loại): `packages/translation/src/abt_translation/config/translation.yaml`. Cấu hình render (font, khổ giấy, cỡ chữ): `packages/rendering/src/abt_rendering/config/render.yaml`.
+
 ### Toàn hệ thống
 
 ```bash

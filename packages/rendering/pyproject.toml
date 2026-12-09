@@ -5,6 +5,10 @@ description = "Render IR to Vietnamese PDF and run render QA."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abt-contracts",
+    "pymupdf>=1.28.2,<1.29",
+    "pyyaml>=6.0.3,<7",
+    "regex>=2026.11.15",
+    "weasyprint>=70.0,<71",
 ]
 
 [build-system]
@@ -13,3 +17,6 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 abt-contracts = { workspace = true }
+
+[project.scripts]
+abt-render = "abt_rendering.cli:main"
