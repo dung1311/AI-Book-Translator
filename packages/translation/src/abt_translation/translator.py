@@ -151,7 +151,7 @@ class Translator:
                 f"prompt and reply use {result.tokens_in + result.tokens_out} tokens, "
                 f"reaching the context window of {window}"
             )
-        return parse_reply(result.text, [item.id for item in items])
+        return parse_reply(result.text, self._settings.item_marker, [item.id for item in items])
 
     def _translate(self, items: list[Item], context: list[str]) -> _Outcome:
         """Translate items, retrying the batch and then each failing item alone.

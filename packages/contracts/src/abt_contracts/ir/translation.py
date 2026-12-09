@@ -76,8 +76,8 @@ class GenrePrompt(StrictModel):
     """Prompt set of one genre.
 
     Attributes:
-        system_prompt: System message; ``{source_lang}`` and ``{target_lang}`` are
-            substituted.
+        system_prompt: System message; ``{source_lang}``, ``{target_lang}`` and
+            ``{item_marker}`` are substituted.
     """
 
     system_prompt: str
@@ -91,6 +91,7 @@ class TranslationSettings(StrictModel):
         target_lang: Target language name used in prompts.
         target_lang_code: BCP 47 code of the target language.
         prompt_version: Version label included in cache keys.
+        item_marker: Marker starting the id line of each item in prompts and replies.
         translate_types: Block types whose text is translated.
         max_attempts: Attempts per batch and per single item before giving up.
         provider: Model endpoint settings.
@@ -105,6 +106,7 @@ class TranslationSettings(StrictModel):
     target_lang: str
     target_lang_code: str
     prompt_version: str
+    item_marker: Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
     translate_types: Annotated[list[Annotated[BlockType, Field(strict=False)]], Field(min_length=1)]
     max_attempts: PositiveInt
     provider: ProviderSettings

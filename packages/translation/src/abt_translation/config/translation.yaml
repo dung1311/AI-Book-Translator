@@ -3,7 +3,8 @@
 source_lang: English
 target_lang: Vietnamese
 target_lang_code: vi
-prompt_version: "trial-1"
+prompt_version: "trial-2"
+item_marker: "@@"
 
 translate_types: [heading, paragraph, list_item, caption, footnote, table]
 
@@ -32,7 +33,7 @@ user_prompt: |
   Context (preceding text, for reference only, do not translate):
   {context}
 
-  Items to translate (JSON):
+  Items to translate:
   {items}
 
 genres:
@@ -44,9 +45,9 @@ genres:
       - Keep technical terms precise and consistent. Widely used English terms with no common {target_lang} equivalent may stay in English.
       - Never translate code, identifiers, API names, units, numbers, citations such as [12] or "Smith et al.", or URLs.
       - Placeholder tags look like <m1>...</m1>, <fn2/> and <x3/>. Copy every tag exactly, once, with the same name. Put a paired tag around the translated words that correspond to the original words. A self-closing tag (<x3/> is an inline formula, <fn2/> a footnote marker) stays at the matching position in the sentence.
-      - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup.
+      - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup. If an item's text has no tags, its translation must have no tags.
       - Translate every item fully; do not summarise, explain or merge items.
-      Reply with only a JSON object of the form {{"translations": [{{"id": "<item id>", "text": "<translation>"}}]}} containing every item id exactly once, with no other text.
+      Each item starts with a line "{item_marker} <item id>" followed by its text. Reply in exactly the same format: for every item, in the same order, a line "{item_marker} <item id>" followed by its translation. Write nothing else.
   literary:
     system_prompt: |
       You are a professional literary translator from {source_lang} into {target_lang}.
@@ -55,6 +56,6 @@ genres:
       - Choose {target_lang} pronouns and forms of address that fit the speakers' age, relationship and the period of the story, and keep them consistent.
       - Keep personal names and place names in their original spelling.
       - Placeholder tags look like <m1>...</m1>, <fn2/> and <x3/>. Copy every tag exactly, once, with the same name. Put a paired tag around the translated words that correspond to the original words. A self-closing tag stays at the matching position in the sentence.
-      - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup.
+      - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup. If an item's text has no tags, its translation must have no tags.
       - Translate every item fully; do not summarise, explain or merge items.
-      Reply with only a JSON object of the form {{"translations": [{{"id": "<item id>", "text": "<translation>"}}]}} containing every item id exactly once, with no other text.
+      Each item starts with a line "{item_marker} <item id>" followed by its text. Reply in exactly the same format: for every item, in the same order, a line "{item_marker} <item id>" followed by its translation. Write nothing else.

@@ -1,55 +1,57 @@
 """Parsing of a model reply into translations per item id."""
 
-import json
-
 import regex
 
 from abt_translation.errors import InvalidOutputError
 
-_FENCED_JSON = regex.compile(r"^```(?:json)?\s*\n(.*)\n```$", regex.DOTALL)
+_FENCE = "```"
+_WHITESPACE_RUN = regex.compile(r"\s+")
 
 
-def parse_reply(reply: str, expected_ids: list[str]) -> dict[str, str]:
-    """Parse a ``{"translations": [{"id", "text"}]}`` reply.
+def parse_reply(reply: str, marker: str, expected_ids: list[str]) -> dict[str, str]:
+    """Parse a reply made of ``<marker> <id>`` lines each followed by a translation.
 
-    The reply must be the JSON object alone, optionally wrapped in one Markdown code
-    fence.
+    One Markdown code fence around the whole reply is accepted. Whitespace inside a
+    translation, including line breaks, is collapsed to single spaces.
 
     Args:
         reply: Reply text of the model.
+        marker: Item marker.
         expected_ids: Item ids sent in the request.
 
     Returns:
         Translated text per item id.
 
     Raises:
-        InvalidOutputError: If the reply is not valid JSON of the expected shape, or its
-            ids are missing, duplicated or unexpected.
+        InvalidOutputError: If text precedes the first id line, an id is missing,
+            duplicated or unexpected, or a translation is empty.
     """
-    body = reply.strip()
-    fenced = _FENCED_JSON.match(body)
-    if fenced:
-        body = fenced.group(1)
-    try:
-        data = json.loads(body)
-    except json.JSONDecodeError as exc:
-        raise InvalidOutputError(f"reply is not valid JSON: {exc}") from exc
-    items = data.get("translations") if isinstance(data, dict) else None
-    if not isinstance(items, list):
-        raise InvalidOutputError("reply lacks a 'translations' list")
-    result: dict[str, str] = {}
-    for item in items:
-        if not isinstance(item, dict):
-            raise InvalidOutputError("translation entry is not an object")
-        item_id, text = item.get("id"), item.get("text")
-        if not isinstance(item_id, str) or not isinstance(text, str):
-            raise InvalidOutputError("translation entry lacks string 'id' or 'text'")
-        if item_id in result:
-            raise InvalidOutputError(f"duplicate id {item_id!r}")
-        result[item_id] = text
+    lines = reply.strip().splitlines()
+    if len(lines) >= 2 and lines[0].startswith(_FENCE) and lines[-1].strip() == _FENCE:
+        lines = lines[1:-1]
+    id_line = regex.compile(rf"^{regex.escape(marker)}\s+(\S+)\s*$")
+    parts: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in lines:
+        match = id_line.match(line.strip())
+        if match:
+            item_id = match.group(1)
+            if item_id in parts:
+                raise InvalidOutputError(f"duplicate id {item_id!r}")
+            current = parts[item_id] = []
+        elif current is not None:
+            current.append(line)
+        elif line.strip():
+            raise InvalidOutputError(f"text before the first id line: {line[:80]!r}")
     expected = set(expected_ids)
-    if set(result) != expected:
-        missing = sorted(expected - set(result))
-        extra = sorted(set(result) - expected)
+    if set(parts) != expected:
+        missing = sorted(expected - set(parts))
+        extra = sorted(set(parts) - expected)
         raise InvalidOutputError(f"id mismatch: missing {missing}, unexpected {extra}")
+    result: dict[str, str] = {}
+    for item_id, text_lines in parts.items():
+        text = _WHITESPACE_RUN.sub(" ", " ".join(text_lines)).strip()
+        if not text:
+            raise InvalidOutputError(f"empty translation for {item_id!r}")
+        result[item_id] = text
     return result

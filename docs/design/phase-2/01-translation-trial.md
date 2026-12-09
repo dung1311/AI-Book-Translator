@@ -26,13 +26,13 @@ Không thuộc phạm vi bản thử: glossary, bảng xưng hô, tóm tắt sá
 - Gom item liền nhau tới `max_source_chars` ký tự hoặc `max_items` item.
 - Context: chữ nguồn của `context_blocks` item trước batch, chỉ để tham khảo.
 - System prompt theo thể loại (kỹ thuật/văn học) và user prompt nằm trong `config/translation.yaml`.
-- Model trả `{"translations": [{"id", "text"}]}`. Chấp nhận JSON trần hoặc JSON trong đúng một khối ```` ```json ````.
+- Item được gửi và nhận ở dạng khối có đánh dấu: dòng `@@ <id>` rồi đến chữ (`item_marker` trong YAML). Chấp nhận một khối code fence bao ngoài; xuống dòng trong bản dịch được gộp thành dấu cách. (Lần chạy đầu dùng JSON `{"translations": [...]}` nhưng hỏng khi model viết `"` thẳng trong lời thoại.)
 
 ## 4. Kiểm tra và retry
 
 | Kiểm tra | Khi sai |
 | --- | --- |
-| JSON đúng dạng, đủ id, không thừa, không trùng | Gửi lại cả batch, tối đa `max_attempts` lần; vẫn sai thì dịch từng item riêng |
+| Đúng định dạng (không có chữ trước dòng id đầu, không có bản dịch rỗng), đủ id, không thừa, không trùng | Gửi lại cả batch, tối đa `max_attempts` lần; vẫn sai thì dịch từng item riêng |
 | Bị cắt (`finish_reason = length`) hoặc prompt + đầu ra chạm `context_window` | Như trên |
 | Placeholder: multiset thẻ giống hệt nguồn, thẻ `<mN>` cân bằng và lồng đúng | Dịch lại riêng item đó, tối đa `max_attempts` lần |
 | Item vẫn sai sau mọi lần thử | Block có `status: failed`, `text: null`, `error` ghi lỗi cuối |
