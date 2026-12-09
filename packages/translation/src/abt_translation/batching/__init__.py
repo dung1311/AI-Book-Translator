@@ -8,6 +8,9 @@ from abt_contracts.ir.book import Block, BlockType
 from abt_contracts.ir.translation import BatchingSettings
 
 _HAS_WORD = regex.compile(r"\p{L}{2,}")
+_INLINE_LATEX = regex.compile(r"\$[^$]+\$")
+_MASK_PREFIX = "x"
+_PLACEHOLDER_FREE = regex.compile(r"<x\d+/>")
 
 
 @dataclass(frozen=True)
@@ -19,13 +22,47 @@ class Item:
             table cell.
         block_id: Id of the owning block.
         cell: ``(row, cell)`` indexes for a table cell, otherwise ``None``.
-        text: Source text.
+        text: Source text sent to the model; inline LaTeX of table cells is replaced by
+            ``<xN/>`` placeholders.
+        masked: LaTeX segments replaced by ``<x1/>``, ``<x2/>``, ... in order.
     """
 
     id: str
     block_id: str
     cell: tuple[int, int] | None
     text: str
+    masked: tuple[str, ...] = ()
+
+    def unmask(self, translation: str) -> str:
+        """Put the masked LaTeX segments back into a translation.
+
+        Args:
+            translation: Translation containing the item's ``<xN/>`` placeholders.
+
+        Returns:
+            Translation with every placeholder replaced by its LaTeX segment.
+        """
+        for number, segment in enumerate(self.masked, start=1):
+            translation = translation.replace(f"<{_MASK_PREFIX}{number}/>", segment)
+        return translation
+
+
+def mask_latex(text: str) -> tuple[str, tuple[str, ...]]:
+    """Replace inline ``$...$`` LaTeX segments with numbered placeholders.
+
+    Args:
+        text: Table cell text.
+
+    Returns:
+        Text with ``<x1/>``, ``<x2/>``, ... and the replaced segments in order.
+    """
+    segments: list[str] = []
+
+    def replace(match: regex.Match[str]) -> str:
+        segments.append(match.group(0))
+        return f"<{_MASK_PREFIX}{len(segments)}/>"
+
+    return _INLINE_LATEX.sub(replace, text), tuple(segments)
 
 
 @dataclass(frozen=True)
@@ -45,7 +82,8 @@ def collect_items(blocks: list[Block], translate_types: set[BlockType]) -> list[
     """List the texts to translate in reading order.
 
     Text blocks yield one item when their text is not empty. Tables yield one item per
-    cell whose text contains a word of at least two letters.
+    cell whose text, outside inline LaTeX, contains a word of at least two letters;
+    inline LaTeX of such cells is masked.
 
     Args:
         blocks: Source blocks in reading order.
@@ -63,13 +101,15 @@ def collect_items(blocks: list[Block], translate_types: set[BlockType]) -> list[
                 continue
             for row_index, row in enumerate(block.table.rows):
                 for cell_index, cell in enumerate(row):
-                    if _HAS_WORD.search(cell.text):
+                    masked_text, segments = mask_latex(cell.text)
+                    if _HAS_WORD.search(_PLACEHOLDER_FREE.sub(" ", masked_text)):
                         items.append(
                             Item(
                                 id=f"{block.id}.r{row_index}c{cell_index}",
                                 block_id=block.id,
                                 cell=(row_index, cell_index),
-                                text=cell.text,
+                                text=masked_text,
+                                masked=segments,
                             )
                         )
             continue

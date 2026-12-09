@@ -243,12 +243,15 @@ class Translator:
                 reasons.append(f"length ratio {ratio:.2f}")
         return reasons
 
-    def _block_translation(self, block: Block, outcome: _Outcome) -> BlockTranslation:
+    def _block_translation(
+        self, block: Block, outcome: _Outcome, items: dict[str, Item]
+    ) -> BlockTranslation:
         """Build the translation record of a block from item outcomes.
 
         Args:
             block: Source block.
             outcome: Translations and errors of all items.
+            items: Items per item id, used to restore masked table cell LaTeX.
 
         Returns:
             Translation of the block.
@@ -269,7 +272,9 @@ class Translator:
                     if item_id in outcome.errors:
                         errors.append(f"{item_id}: {outcome.errors[item_id]}")
                     translated = outcome.texts.get(item_id)
-                    texts.append(cell.text if translated is None else translated)
+                    texts.append(
+                        cell.text if translated is None else items[item_id].unmask(translated)
+                    )
                 cells.append(texts)
             if errors:
                 return BlockTranslation(
@@ -300,6 +305,7 @@ class Translator:
             ProviderError: If the model endpoint fails.
         """
         items = collect_items(document.blocks, set(self._settings.translate_types))
+        by_id = {item.id: item for item in items}
         batches = make_batches(items, self._settings.batching)
         _log.info("%d items in %d batches", len(items), len(batches))
         outcome = _Outcome()
@@ -318,7 +324,9 @@ class Translator:
                 self.stats.tokens_out,
             )
         blocks = [
-            RenderBlock(**block.model_dump(), translation=self._block_translation(block, outcome))
+            RenderBlock(
+                **block.model_dump(), translation=self._block_translation(block, outcome, by_id)
+            )
             for block in document.blocks
         ]
         info = TranslationInfo(
