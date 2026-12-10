@@ -12,7 +12,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 ## Trạng thái hiện tại (10/12/2026, chiều)
 
-- **Đã có ứng dụng web chạy trên máy** (Feature 4.1, nhánh `feature/4.1-web-app`, chờ duyệt): `uv run abt-app` → http://127.0.0.1:8765. Đủ 6 màn theo Figma v2: Thư viện, Thêm sách, Duyệt bản dịch, bảng Thuật ngữ, Xuất PDF, Cài đặt. Thiết kế: `docs/design/phase-4/01-web-app.md`; quyết định: `docs/DECISIONS.md`, mục "Feature 4.1".
+- **Đã có ứng dụng web chạy trên máy** (Feature 4.1, đã merge vào `main` theo quyền người dùng cho, các quyết định còn chờ duyệt): `uv run abt-app` → http://127.0.0.1:8765. Đủ 6 màn theo Figma v2: Thư viện, Thêm sách, Duyệt bản dịch, bảng Thuật ngữ, Xuất PDF, Cài đặt. Thiết kế: `docs/design/phase-4/01-web-app.md`; quyết định: `docs/DECISIONS.md`, mục "Feature 4.1".
   - Backend: FastAPI + SQLite + một luồng nền chạy extract → dịch → render; tạm dừng, tiếp tục, hủy, đổi model, chạy tiếp sau khi khởi động lại.
   - Không dùng Temporal/Postgres/Redis/Kafka vì WSL chưa bật Docker.
   - Dữ liệu: `data/app/` (gitignore).
@@ -32,7 +32,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 ## Việc tiếp theo
 
-1. Người dùng dùng thử ứng dụng web, duyệt hoặc sửa các quyết định của Feature 4.1, rồi merge `feature/4.1-web-app`.
+1. Người dùng dùng thử ứng dụng web, duyệt hoặc sửa các quyết định của Feature 4.1.
 2. Feature "Công thức" (LaTeX bằng VLM), thay ảnh công thức cắt từ PDF.
 3. Giai đoạn 2 đầy đủ: glossary tự sinh, bảng xưng hô, tóm tắt chương (sẽ hiện thêm tab Xưng hô, Văn phong).
 
