@@ -7,6 +7,15 @@ dependencies = [
     "abt-contracts",
     "abt-storage",
     "abt-orchestration",
+    "fastapi>=0.166.0",
+    "uvicorn[standard]>=0.56.0",
+    "python-multipart>=0.0.34",
+    "pyyaml>=6.0.4",
+    "httpx>=0.28.1",
+    "pymupdf>=1.28.2",
+    "abt-translation",
+    "abt-rendering",
+    "abt-extraction",
 ]
 
 [build-system]
@@ -17,3 +26,9 @@ build-backend = "hatchling.build"
 abt-contracts = { workspace = true }
 abt-storage = { workspace = true }
 abt-orchestration = { workspace = true }
+abt-translation = { workspace = true }
+abt-rendering = { workspace = true }
+abt-extraction = { workspace = true }
+
+[project.scripts]
+abt-app = "abt_api.main:main"

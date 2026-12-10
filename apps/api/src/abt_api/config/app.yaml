@@ -1,0 +1,73 @@
+# Web application settings. Every key is required; there are no code defaults.
+# Relative paths are resolved against the working directory of the server.
+
+server:
+  host: 127.0.0.1
+  port: 8765
+
+data_dir: data/app
+database_file: library.db
+web_dist: apps/web/dist
+
+upload:
+  max_bytes: 524288000
+  thumbnail_width_px: 120
+  text_probe_pages: 5
+  language_probe_pages: 5
+
+events:
+  poll_interval_s: 1.0
+
+extraction:
+  env:
+    HF_HUB_OFFLINE: "1"
+
+# Source languages offered when adding a book. `letters` is a regex class of the
+# language's script. Languages are checked in order: the first non-Latin one whose
+# letters reach min_script_share of all letters on the probed pages is chosen;
+# otherwise the language with the most stopword hits is chosen.
+languages:
+  default: English
+  min_script_share: 0.3
+  options:
+    - {name: English, label: Tiếng Anh, letters: '[\p{Latin}]', stopwords: [the, and, of, to, is, that, with, for]}
+    - {name: French, label: Tiếng Pháp, letters: '[\p{Latin}]', stopwords: [le, la, les, et, des, est, une, que]}
+    - {name: German, label: Tiếng Đức, letters: '[\p{Latin}]', stopwords: [der, die, und, das, ist, nicht, ein, zu]}
+    - {name: Spanish, label: Tiếng Tây Ban Nha, letters: '[\p{Latin}]', stopwords: [el, los, las, que, del, por, una, es]}
+    - {name: Russian, label: Tiếng Nga, letters: '[\p{Cyrillic}]', stopwords: []}
+    - {name: Japanese, label: Tiếng Nhật, letters: '[\p{Hiragana}\p{Katakana}]', stopwords: []}
+    - {name: Chinese, label: Tiếng Trung, letters: '[\p{Han}]', stopwords: []}
+    - {name: Korean, label: Tiếng Hàn, letters: '[\p{Hangul}]', stopwords: []}
+
+# Model profiles used until the user saves the Settings page.
+profiles:
+  default_profile: local
+  local:
+    runtime: ollama
+    runtimes:
+      ollama: {base_url: "http://localhost:11434/v1", model: "qwen3.5:9b"}
+      vllm: {base_url: "http://localhost:8000/v1", model: ""}
+  cloud:
+    base_url: ""
+    model: ""
+  # Provider settings that replace translation.yaml values for cloud models.
+  cloud_provider:
+    reasoning_effort: null
+    context_window: 128000
+    max_output_tokens: 8192
+  models_timeout_s: 10
+
+# Layout choices of the Export PDF dialog.
+render:
+  default_profile: balanced
+  default_paper: A4
+  profiles:
+    compact: {label: Gọn, font_size_pt: 10, line_height: 1.35, margin: "15mm 14mm 17mm 14mm"}
+    balanced: {label: Cân bằng, font_size_pt: 11, line_height: 1.5, margin: "22mm 20mm 24mm 20mm"}
+    comfortable: {label: Thoáng, font_size_pt: 12, line_height: 1.7, margin: "26mm 24mm 28mm 24mm"}
+  paper_sizes:
+    A4: {label: "A4 (210 × 297 mm)", css: A4}
+    A5: {label: "A5 (148 × 210 mm)", css: A5}
+    B5: {label: "B5 (176 × 250 mm)", css: B5}
+    Letter: {label: "Letter (216 × 279 mm)", css: letter}
+  body_fonts: ["DejaVu Serif", "Ubuntu Sans", "DejaVu Sans"]

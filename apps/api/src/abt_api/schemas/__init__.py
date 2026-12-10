@@ -1,1 +1,302 @@
 """API-local request and response models."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel
+
+ProfileKey = Literal["local", "cloud"]
+
+
+class UploadOut(BaseModel):
+    """Facts about an uploaded PDF."""
+
+    upload_id: str
+    file_name: str
+    size_bytes: int
+    page_count: int
+    has_text_layer: bool
+    title: str
+    author: str
+    detected_lang: str | None
+
+
+class BookCreate(BaseModel):
+    """Request to create a book from an upload and start its job."""
+
+    upload_id: str
+    title: str
+    author: str
+    genre: Literal["technical", "literary"]
+    source_lang: str
+    profile: ProfileKey
+    model: str
+
+
+class BookUpdate(BaseModel):
+    """Request to change a book's model; a running job restarts with the new model."""
+
+    profile: ProfileKey
+    model: str
+
+
+class BookOut(BaseModel):
+    """Book with the state of its job."""
+
+    id: str
+    title: str
+    author: str
+    file_name: str
+    page_count: int
+    genre: str
+    source_lang: str
+    profile: str
+    profile_label: str
+    model: str
+    status: str
+    step: str | None
+    progress_done: int
+    progress_total: int
+    eta_s: int | None
+    message: str
+    translated_count: int
+    failed_count: int
+    review_count: int
+    has_translation: bool
+    has_output: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class LanguageOut(BaseModel):
+    """Offered source language."""
+
+    name: str
+    label: str
+
+
+class ModelChoice(BaseModel):
+    """Model offered when adding a book."""
+
+    profile: ProfileKey
+    label: str
+    model: str
+
+
+class OptionsOut(BaseModel):
+    """Choices of the Add book dialog."""
+
+    languages: list[LanguageOut]
+    default_language: str
+    models: list[ModelChoice]
+    default_profile: ProfileKey
+
+
+class MarkOut(BaseModel):
+    """Inline mark of a block."""
+
+    kind: str
+    label: str | None = None
+    href: str | None = None
+
+
+class CellOut(BaseModel):
+    """Source table cell."""
+
+    text: str
+    header: bool
+    row_span: int
+    col_span: int
+
+
+class BoxOut(BaseModel):
+    """Block region on a source page."""
+
+    page: int
+    bbox: tuple[float, float, float, float]
+
+
+class BlockOut(BaseModel):
+    """Source and translation of a block."""
+
+    id: str
+    type: str
+    boxes: list[BoxOut]
+    source: str
+    source_cells: list[list[CellOut]] | None
+    marks: dict[str, MarkOut]
+    footnote_label: str | None
+    status: str
+    translation: str | None
+    cells: list[list[str]] | None
+    review: list[str]
+    error: str | None
+    manual: bool
+
+
+class DocumentOut(BaseModel):
+    """Blocks of a translated book."""
+
+    book: BookOut
+    page_count: int
+    blocks: list[BlockOut]
+
+
+class BlockEdit(BaseModel):
+    """Manual translation of a block."""
+
+    text: str
+
+
+class BlockTranslationOut(BaseModel):
+    """Current translation of a block."""
+
+    status: str
+    translation: str | None
+    cells: list[list[str]] | None
+    review: list[str]
+    error: str | None
+    manual: bool
+
+
+class RevisionOut(BaseModel):
+    """Change of a block translation."""
+
+    id: int
+    kind: str
+    previous_text: str | None
+    text: str | None
+    note: str
+    created_at: datetime
+
+
+class TermOut(BaseModel):
+    """Glossary term with the number of blocks containing it."""
+
+    id: int
+    source: str
+    target: str
+    block_count: int
+
+
+class TermIn(BaseModel):
+    """Glossary term to save."""
+
+    source: str
+    target: str
+
+
+class TermSave(TermIn):
+    """Glossary term to save, optionally retranslating the affected blocks."""
+
+    retranslate: bool
+
+
+class AffectedOut(BaseModel):
+    """Block affected by a glossary term."""
+
+    block_id: str
+    page: int
+    source: str
+    translation: str | None
+    manual: bool
+
+
+class PreviewOut(BaseModel):
+    """Blocks affected by a glossary term."""
+
+    total: int
+    manual: int
+    blocks: list[AffectedOut]
+
+
+class QaOut(BaseModel):
+    """Quality checks of a rendered book."""
+
+    missing_glyphs: list[str]
+    blank_pages: list[int]
+    expected_blocks: int
+    rendered_blocks: int
+    failed_blocks: int
+    review_blocks: int
+    page_count: int
+
+
+class ChoiceOut(BaseModel):
+    """Keyed choice with a display label."""
+
+    key: str
+    label: str
+
+
+class ExportInfo(BaseModel):
+    """Choices of the Export PDF dialog and the last quality report."""
+
+    profiles: list[ChoiceOut]
+    paper_sizes: list[ChoiceOut]
+    body_fonts: list[str]
+    default_profile: str
+    default_paper: str
+    profile_metrics: dict[str, dict[str, float | str]]
+    review_count: int
+    failed_count: int
+    qa: QaOut | None
+    has_output: bool
+
+
+class ExportIn(BaseModel):
+    """Layout chosen in the Export PDF dialog."""
+
+    profile: str
+    paper: str
+    body_font: str
+    font_size_pt: float | None
+    margin: str | None
+
+
+class EndpointIo(BaseModel):
+    """OpenAI-compatible endpoint and model."""
+
+    base_url: str
+    model: str
+
+
+class LocalIo(BaseModel):
+    """Local runtime profile."""
+
+    runtime: Literal["ollama", "vllm"]
+    runtimes: dict[Literal["ollama", "vllm"], EndpointIo]
+
+
+class SettingsOut(BaseModel):
+    """Saved model profiles."""
+
+    default_profile: ProfileKey
+    local: LocalIo
+    cloud: EndpointIo
+    has_api_key: bool
+
+
+class SettingsIn(BaseModel):
+    """Model profiles to save; ``api_key`` ``None`` keeps the saved key."""
+
+    default_profile: ProfileKey
+    local: LocalIo
+    cloud: EndpointIo
+    api_key: str | None
+
+
+class ConnectionTest(BaseModel):
+    """Endpoint to test; ``api_key`` ``None`` uses the saved key for cloud."""
+
+    profile: ProfileKey
+    base_url: str
+    api_key: str | None
+
+
+class ConnectionResult(BaseModel):
+    """Result of a connection test."""
+
+    ok: bool
+    models: list[str]
+    error: str | None
