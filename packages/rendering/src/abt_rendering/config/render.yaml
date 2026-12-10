@@ -11,7 +11,7 @@ page:
 
 fonts:
   body: ["DejaVu Serif"]
-  heading: ["Ubuntu Sans", "DejaVu Sans"]
+  heading: ["Noto Sans", "DejaVu Sans"]
   mono: ["DejaVu Sans Mono"]
 
 text:

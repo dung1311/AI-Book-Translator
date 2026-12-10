@@ -190,3 +190,27 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Routing bằng hash (`#/books/<id>`), không thêm thư viện router; icon `lucide-react`; pdf.js bản `legacy` (bản thường dùng `Map.getOrInsertComputed`, Chromium hiện tại chưa có) | react-router; tự vẽ icon SVG; pdf.js bản thường |
 | Màn duyệt tải lười (code-split) để trang Thư viện không phải tải pdf.js | Một bundle duy nhất |
 | Prompt lên `app-1` (thêm `{glossary}`), cache của bản thử không dùng lại | Giữ nguyên template, ghép glossary vào system prompt |
+
+## Feature 4.2 — Backend phân tán: Postgres, S3, Temporal, Redis (10/12/2026)
+
+**AI tự quyết theo quyền người dùng cho** ("bật docker rồi, tự quyết và làm ra sản phẩm hoàn chỉnh nhất"). Thiết kế: `docs/design/phase-4/02-distributed-backend.md`.
+
+| Quyết định (AI chọn) | Phương án bị loại |
+| --- | --- |
+| Chạy toàn bộ bằng `docker compose`: postgres (pgvector pg18), temporal 1.32 + temporal-ui + job tạo schema/namespace, redis 8, s3, migrate, api, worker-cpu/gpu/io, ollama | Giữ bản một tiến trình + SQLite (Feature 4.1); chạy API/worker trên máy, chỉ infra trong Docker |
+| S3 bằng SeaweedFS (`weed server -s3`), path-style, access key lấy từ `.env` | MinIO (image cộng đồng ngừng phát hành); Garage; lưu file trên volume chung |
+| Ollama chạy trong container (profile `gpu-ollama`, mount thư mục model có sẵn của máy, `OLLAMA_CONTEXT_LENGTH=8192`, `OLLAMA_NUM_PARALLEL=2`); `context_window` của profile local lên 8192 | Gọi Ollama của máy qua `host.docker.internal` (Ollama của máy chỉ nghe 127.0.0.1); đổi cấu hình systemd của Ollama máy |
+| Package mới `packages/library` (`abt_library`): domain dùng chung cho API và worker (settings, services, activities, worker runner). API và worker chỉ còn lớp mỏng | Để services trong `apps/api` và worker import từ API; mỗi worker tự chép code |
+| `abt_orchestration` chỉ chứa workflow, enum, dataclass input; activity gọi theo tên (`Activity` StrEnum), không import code thực thi | Workflow import trực tiếp hàm activity (kéo theo docling/torch vào sandbox workflow) |
+| Hàng đợi Temporal: `io` (workflow, trạng thái, lập kế hoạch, ghép bản dịch, dịch qua cloud), `gpu` (dịch qua model local), `cpu` (trích xuất, render). worker-cpu được cấp GPU vì docling dùng CUDA | Một hàng đợi cho tất cả; worker-gpu chạy docling |
+| Input workflow chỉ mang ID và tùy chọn; dữ liệu lớn nằm trong Postgres/S3 | Truyền IR qua payload Temporal |
+| Tạm dừng = signal; khi đang trích xuất thì hủy activity (chờ tiến trình con dừng) và chạy lại sau khi tiếp tục; khi đang dịch thì không bắt đầu batch mới. Hủy = cancel workflow. Đổi model = signal `set_profile`, batch chưa chạy dùng model mới | Terminate workflow khi tạm dừng rồi tạo workflow mới; chờ trích xuất xong mới dừng |
+| Giữ tên bảng `books`, thêm cột khóa S3 (`source_ir_key`, `render_ir_key`, `render_id`, `workflow_id`, `source_sha256`); thêm bảng `jobs`, `translations` (cache), `batch_failures`, `renders`. Migration bằng Alembic (`abt-migrate`) | Đổi tên/tách bảng theo spec (`documents`, `document_versions`); `create_all` |
+| Render IR lưu thành snapshot bất biến trên S3 (mỗi lần ghi một khóa mới), con trỏ `books.render_ir_key` đổi dưới `SELECT … FOR UPDATE` | Chuẩn hóa block/bản dịch thành bảng (đổi cả renderer); ghi đè một khóa S3 |
+| Cache bản dịch chuyển vào bảng Postgres `translations` (`INSERT … ON CONFLICT DO NOTHING`) | Cache file trên S3; Redis |
+| Redis: một stream `library-events` để SSE đẩy thư viện khi có thay đổi (thay polling DB), hỗ trợ `Last-Event-ID`; token bucket RPM/TPM (Lua) cho cloud API | Stream tiến độ riêng cho từng job như spec; polling DB như 4.1 |
+| "Dịch lại đoạn này" và "Xuất PDF" chạy thành workflow, API chờ kết quả (giới hạn `wait_timeout_s`) | Gọi model/render ngay trong tiến trình API; trả job id rồi để UI tự theo dõi |
+| Cấu hình infra qua biến môi trường `${VAR}` trong `app.yaml`; thiếu biến thì báo lỗi khi khởi động | Giá trị mặc định trong code; file cấu hình riêng cho Docker |
+| Không chuyển dữ liệu SQLite cũ (`data/app/`) sang hệ mới | Viết script migrate dữ liệu 4.1 |
+| Một image chung `ai-book-translator-app` (ubuntu 24.04, Python 3.12 qua uv, web build sẵn, phông DejaVu/Noto, pango) cho api, migrate và các worker | Image riêng cho từng service |
+| Phông: bỏ "Ubuntu Sans" (bản 0.869 thiếu chữ Việt dựng sẵn như "ạ", "ệ"; QA của hộp thoại Xuất PDF báo 42 ký tự thiếu). Tiêu đề dùng "Noto Sans", lựa chọn thân bài thêm "Noto Serif", "Noto Sans"; image cài `fonts-noto-core` | Giữ Ubuntu Sans và để WeasyPrint tự lấy ký tự từ phông khác (tiêu đề lẫn hai phông) |

@@ -3,6 +3,7 @@
 import time
 from dataclasses import dataclass
 from types import TracebackType
+from typing import Protocol
 
 import httpx
 
@@ -68,17 +69,36 @@ class CompletionResult:
     finish_reason: str
 
 
+class RequestLimiter(Protocol):
+    """Rate limit applied before each request."""
+
+    def acquire(self, prompt_chars: int, max_output_tokens: int) -> int:
+        """Wait until a request may be sent and return the tokens reserved for it."""
+        ...
+
+    def settle(self, reserved: int, used: int) -> None:
+        """Correct the reservation of a sent request with its actual token use."""
+        ...
+
+
 class OpenAICompatibleProvider:
     """Send chat messages to an OpenAI-compatible endpoint."""
 
-    def __init__(self, settings: ProviderSettings, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        settings: ProviderSettings,
+        api_key: str | None = None,
+        limiter: RequestLimiter | None = None,
+    ) -> None:
         """Create a provider.
 
         Args:
             settings: Endpoint, model and sampling settings.
             api_key: Bearer token, or ``None`` for endpoints without authentication.
+            limiter: Rate limit applied before each request, or ``None`` for none.
         """
         self._settings = settings
+        self._limiter = limiter
         self._http = httpx.Client(timeout=settings.timeout_s, headers=_headers(api_key))
 
     def __enter__(self) -> "OpenAICompatibleProvider":
@@ -122,6 +142,11 @@ class OpenAICompatibleProvider:
         if settings.reasoning_effort is not None:
             payload["reasoning_effort"] = settings.reasoning_effort
         url = settings.base_url.rstrip("/") + _CHAT_PATH
+        reserved = (
+            self._limiter.acquire(len(system) + len(user), settings.max_output_tokens)
+            if self._limiter is not None
+            else 0
+        )
         started = time.monotonic()
         try:
             response = self._http.post(url, json=payload)
@@ -144,6 +169,8 @@ class OpenAICompatibleProvider:
             raise ProviderError(f"Request to {url} failed: {exc}") from exc
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError(f"Malformed response from {url}: {exc}") from exc
+        if self._limiter is not None:
+            self._limiter.settle(reserved, tokens_in + tokens_out)
         if not isinstance(text, str) or not isinstance(finish_reason, str):
             raise ProviderError(f"Response from {url} has no text content or finish reason")
         if finish_reason == _FINISH_LENGTH:

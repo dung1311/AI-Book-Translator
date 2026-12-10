@@ -1,0 +1,398 @@
+"""Temporal activity implementations of the translation pipeline."""
+
+import contextvars
+import dataclasses
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import yaml
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from temporalio import activity
+from temporalio.exceptions import CancelledError
+
+from abt_contracts.ir.book import BookDocument
+from abt_contracts.ir.translation import RenderDocument
+from abt_library import keys
+from abt_library.errors import AppError
+from abt_library.infrastructure import Infrastructure
+from abt_library.services.documents import (
+    BookStore,
+    manual_texts,
+    manual_translation,
+    now,
+    replace_translations,
+)
+from abt_library.services.export import ExportService
+from abt_library.services.review import apply_retranslations
+from abt_library.services.translation import TranslatorFactory
+from abt_library.settings import AppSettings
+from abt_orchestration import (
+    Activity,
+    ApplyInput,
+    BatchInput,
+    BlockInput,
+    JobRef,
+    JobStatus,
+    Plan,
+    PlanInput,
+    RenderInput,
+    StatusUpdate,
+)
+from abt_storage.models import BatchFailure, Book, Job, Render
+from abt_translation.translator import BatchOutcome, Translator
+
+_EXTRACT_PACKAGE = "abt_extraction"
+_EXTRACT_MODULE = "abt_extraction.cli"
+_EXTRACT_CONFIG = "config/inspection.yaml"
+_SOURCE_IR_NAME = "source.ir.json"
+_EXTRACT_LOG = "extract.log"
+_PROCESS_POLL_S = 1.0
+_LOG_TAIL_CHARS = 600
+_NOT_TRANSLATED = "not translated"
+_FINAL = frozenset({JobStatus.DONE, JobStatus.FAILED, JobStatus.CANCELLED})
+
+_log = logging.getLogger(__name__)
+
+
+@contextmanager
+def _heartbeating(interval_s: float) -> Iterator[None]:
+    """Send activity heartbeats from a background thread while the block runs."""
+    stop = threading.Event()
+    context = contextvars.copy_context()
+
+    def beat() -> None:
+        while not stop.wait(interval_s):
+            context.run(activity.heartbeat)
+
+    thread = threading.Thread(target=beat, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
+
+
+class Activities:
+    """Activities bound to the services of one worker process."""
+
+    def __init__(
+        self,
+        settings: AppSettings,
+        infra: Infrastructure,
+        books: BookStore,
+        translators: TranslatorFactory,
+        exporter: ExportService,
+    ) -> None:
+        """Create the activities.
+
+        Args:
+            settings: Application settings.
+            infra: Backing service clients.
+            books: Book store.
+            translators: Translator factory.
+            exporter: Export service.
+        """
+        self._settings = settings
+        self._infra = infra
+        self._books = books
+        self._translators = translators
+        self._exporter = exporter
+        self._work = settings.infrastructure.work_dir
+
+    @activity.defn(name=Activity.SET_STATUS)
+    def set_status(self, data: StatusUpdate) -> None:
+        """Record the status of a job on its book and job rows."""
+        fields: dict[str, object] = {"status": data.status, "message": data.message}
+        if data.status in _FINAL or data.status == JobStatus.PAUSED:
+            fields["step"] = None
+        elif data.step is not None:
+            fields["step"] = data.step
+        if data.total is not None:
+            fields |= {"progress_done": 0, "progress_total": data.total, "step_started_at": now()}
+        self._books.update(data.job.book_id, **fields)
+        with self._infra.sessions.begin() as session:
+            job = session.get(Job, data.job.job_id)
+            if job is not None:
+                job.status = data.status
+                job.finished_at = now() if data.status in _FINAL else None
+
+    @activity.defn(name=Activity.EXTRACT)
+    def extract(self, job: JobRef) -> None:
+        """Extract the source IR of a book in a subprocess and store it.
+
+        Skips books that already have a source IR. The subprocess is terminated when the
+        activity is cancelled.
+
+        Raises:
+            AppError: If extraction exits with an error.
+        """
+        book = self._books.get(job.book_id)
+        if book.source_ir_key is not None:
+            return
+        pdf = self._books.source_pdf(book.id)
+        out_dir = Path(tempfile.mkdtemp(dir=self._ensure_work("extract")))
+        try:
+            self._run_extraction(pdf, out_dir)
+            document = BookDocument.model_validate_json(
+                (out_dir / _SOURCE_IR_NAME).read_text(encoding="utf-8")
+            )
+            key = keys.source_ir(book.id, job.job_id)
+            self._infra.store.put_file(key, out_dir / _SOURCE_IR_NAME, keys.JSON_TYPE)
+            self._books.update(
+                book.id, source_ir_key=key, extractor_version=document.extractor.version
+            )
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
+
+    def _extraction_config(self, out_dir: Path) -> Path:
+        """Write the packaged extraction settings with the configured table VLM URL.
+
+        Returns:
+            Path of the written settings file.
+        """
+        packaged = resources.files(_EXTRACT_PACKAGE) / _EXTRACT_CONFIG
+        config = yaml.safe_load(packaged.read_text(encoding="utf-8"))
+        config["table"]["vlm"]["base_url"] = self._settings.extraction.table_vlm_url
+        path = out_dir / Path(_EXTRACT_CONFIG).name
+        path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+        return path
+
+    def _run_extraction(self, pdf: Path, out_dir: Path) -> None:
+        """Run the extraction CLI with heartbeats; terminate it when interrupted."""
+        command = [
+            sys.executable,
+            "-m",
+            _EXTRACT_MODULE,
+            "extract",
+            str(pdf),
+            "--out",
+            str(out_dir),
+            "--config",
+            str(self._extraction_config(out_dir)),
+        ]
+        env = {**os.environ, **self._settings.extraction.env}
+        log_path = out_dir / _EXTRACT_LOG
+        with log_path.open("wb") as log:
+            process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
+            try:
+                while True:
+                    try:
+                        code = process.wait(timeout=_PROCESS_POLL_S)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if activity.is_cancelled():
+                            raise CancelledError("Extraction cancelled") from None
+                        activity.heartbeat()
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait()
+        if code != 0:
+            tail = log_path.read_text(encoding="utf-8", errors="replace")
+            raise AppError(f"Extraction failed: {tail[-_LOG_TAIL_CHARS:]}")
+
+    @activity.defn(name=Activity.PLAN_TRANSLATION)
+    def plan_translation(self, data: PlanInput) -> Plan:
+        """Return the number of batches and items of a job."""
+        book = self._books.get(data.job.book_id)
+        document = self._books.source_document(book)
+        with self._translators.open(book) as translator:
+            batches = translator.plan(document, data.block_ids)
+        return Plan(batch_count=len(batches), item_count=sum(len(batch.items) for batch in batches))
+
+    @activity.defn(name=Activity.TRANSLATE_BATCH)
+    def translate_batch(self, data: BatchInput) -> None:
+        """Translate one planned batch, store failures and advance the book's progress."""
+        book = self._books.get(data.job.book_id)
+        document = self._books.source_document(book)
+        with (
+            _heartbeating(self._settings.jobs.heartbeat_interval_s),
+            self._translators.open(book) as translator,
+        ):
+            batch = translator.plan(document, data.block_ids)[data.index]
+            outcome = translator.translate_batch(batch, use_cache=True)
+            stats = translator.stats
+        with self._infra.sessions.begin() as session:
+            if outcome.texts:
+                session.execute(
+                    delete(BatchFailure).where(
+                        BatchFailure.job_id == data.job.job_id,
+                        BatchFailure.item_id.in_(list(outcome.texts)),
+                    )
+                )
+            for item_id, error in outcome.errors.items():
+                session.execute(
+                    insert(BatchFailure)
+                    .values(job_id=data.job.job_id, item_id=item_id, error=error)
+                    .on_conflict_do_update(
+                        index_elements=[BatchFailure.job_id, BatchFailure.item_id],
+                        set_={"error": error},
+                    )
+                )
+            session.execute(
+                update(Book)
+                .where(Book.id == book.id)
+                .values(
+                    progress_done=func.least(
+                        Book.progress_done + len(batch.items), Book.progress_total
+                    ),
+                    updated_at=now(),
+                )
+            )
+            session.execute(
+                update(Job)
+                .where(Job.id == data.job.job_id)
+                .values(
+                    requests=Job.requests + stats.requests,
+                    tokens_in=Job.tokens_in + stats.tokens_in,
+                    tokens_out=Job.tokens_out + stats.tokens_out,
+                )
+            )
+        self._infra.events.publish(book.id)
+
+    def _outcome(
+        self,
+        translator: Translator,
+        document: BookDocument,
+        job_id: str,
+        block_ids: list[str] | None,
+    ) -> BatchOutcome:
+        """Collect cached translations and stored failures of every planned item."""
+        with self._infra.sessions() as session:
+            failures = {
+                row.item_id: row.error
+                for row in session.scalars(
+                    select(BatchFailure).where(BatchFailure.job_id == job_id)
+                )
+            }
+        outcome = BatchOutcome()
+        for batch in translator.plan(document, block_ids):
+            cached = translator.cached_outcome(batch)
+            outcome.texts.update(cached.texts)
+            for item in batch.items:
+                if item.id not in cached.texts:
+                    outcome.errors[item.id] = failures.get(item.id, _NOT_TRANSLATED)
+        return outcome
+
+    @activity.defn(name=Activity.ASSEMBLE_TRANSLATION)
+    def assemble_translation(self, job: JobRef) -> None:
+        """Build the render IR of a book from the cache and keep its manual edits."""
+        book = self._books.get(job.book_id)
+        document = self._books.source_document(book)
+        with self._translators.open(book) as translator:
+            rendered = translator.render_document(
+                document, self._outcome(translator, document, job.job_id, None)
+            )
+        with self._infra.sessions() as session:
+            edits = manual_texts(session, book.id)
+        rendered = replace_translations(
+            rendered, {block_id: manual_translation(text) for block_id, text in edits.items()}
+        )
+
+        def replace(_current: RenderDocument | None) -> RenderDocument:
+            return rendered
+
+        self._books.write_render(book.id, replace, [])
+
+    @activity.defn(name=Activity.APPLY_REVISION)
+    def apply_revision(self, data: ApplyInput) -> None:
+        """Write the translations of a revision's blocks into the render IR."""
+        book = self._books.get(data.job.book_id)
+        document = self._books.source_document(book)
+        with self._translators.open(book) as translator:
+            outcome = self._outcome(translator, document, data.job.job_id, data.block_ids)
+            results = translator.block_translations(document, data.block_ids, outcome)
+        apply_retranslations(self._books, book.id, results, data.note)
+
+    @activity.defn(name=Activity.RETRANSLATE_BLOCK)
+    def retranslate_block(self, data: BlockInput) -> None:
+        """Translate one block again without the cache and write it into the render IR."""
+        book = self._books.get(data.job.book_id)
+        document = self._books.source_document(book)
+        with (
+            _heartbeating(self._settings.jobs.heartbeat_interval_s),
+            self._translators.open(book) as translator,
+        ):
+            results = translator.translate_blocks(document, [data.block_id], use_cache=False)
+        apply_retranslations(self._books, book.id, results, data.note)
+
+    @activity.defn(name=Activity.RENDER)
+    def render(self, data: RenderInput) -> None:
+        """Render the current translation of a book and store the outputs and QA report.
+
+        A missing render record is created with the default export options.
+        """
+        book = self._books.get(data.job.book_id)
+        if book.render_ir_key is None:
+            raise AppError(f"Book {book.id} has no translation to render")
+        with self._infra.sessions.begin() as session:
+            record = session.get(Render, data.render_id)
+            if record is None:
+                record = Render(
+                    id=data.render_id,
+                    book_id=book.id,
+                    options=dataclasses.asdict(self._exporter.default_options()),
+                    render_ir_key=book.render_ir_key,
+                    qa_report=None,
+                    created_at=now(),
+                )
+                session.add(record)
+            else:
+                record.render_ir_key = book.render_ir_key
+            options = self._exporter.options(record.options)
+        document = self._books.render_document(book)
+        out_dir = Path(tempfile.mkdtemp(dir=self._ensure_work("render")))
+        try:
+            with _heartbeating(self._settings.jobs.heartbeat_interval_s):
+                outputs, report = self._exporter.export(
+                    document, self._books.source_pdf(book.id), out_dir, options
+                )
+            for path, content_type in (
+                (outputs.book_pdf, keys.SOURCE_PDF_TYPE),
+                (outputs.book_html, keys.HTML_TYPE),
+                (outputs.review_html, keys.HTML_TYPE),
+            ):
+                self._infra.store.put_file(
+                    keys.render_output(book.id, data.render_id, path.name), path, content_type
+                )
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
+        with self._infra.sessions.begin() as session:
+            record = session.get(Render, data.render_id)
+            if record is not None:
+                record.qa_report = dataclasses.asdict(report)
+        self._books.update(book.id, render_id=data.render_id)
+
+    def _ensure_work(self, name: str) -> Path:
+        """Return a subdirectory of the work directory, creating it."""
+        path = self._work / name
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def for_queue(self, queue: str) -> list[Callable[..., Any]]:
+        """Return the activity methods served on a task queue."""
+        by_queue: dict[str, list[Callable[..., Any]]] = {
+            "cpu": [self.extract, self.render],
+            "gpu": [self.translate_batch, self.retranslate_block],
+            "io": [
+                self.set_status,
+                self.plan_translation,
+                self.translate_batch,
+                self.assemble_translation,
+                self.apply_revision,
+                self.retranslate_block,
+            ],
+        }
+        return by_queue[queue]

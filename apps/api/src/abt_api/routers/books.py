@@ -1,21 +1,19 @@
 """Library, upload and job control endpoints."""
 
-import asyncio
 import json
-import shutil
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+import redis.asyncio as aioredis
+from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import select
 
 from abt_api.container import Services, services
-from abt_api.errors import ConflictError, InvalidRequestError, NotFoundError
-from abt_api.jobs import ACTIVE_STATUSES, JobStatus, Task, TaskKind
+from abt_api.jobs import ACTIVE_STATUSES
 from abt_api.schemas import (
     BookCreate,
     BookOut,
@@ -25,23 +23,25 @@ from abt_api.schemas import (
     OptionsOut,
     UploadOut,
 )
-from abt_api.services.documents import now
 from abt_contracts.ir.translation import Genre
+from abt_library import keys
+from abt_library.errors import ConflictError, InvalidRequestError, NotFoundError
+from abt_library.services.documents import now
+from abt_orchestration import JobStatus
 from abt_storage.models import Book
 
 router = APIRouter(prefix="/api")
-
 ServicesDep = Annotated[Services, Depends(services)]
 
 _OUTPUT_FILES = {"book.pdf", "book.html", "review.html"}
 _PDF_MEDIA = "application/pdf"
-_KEEPALIVE_S = 15.0
+_PNG_MEDIA = "image/png"
 _RESUMABLE = frozenset({JobStatus.PAUSED, JobStatus.CANCELLED, JobStatus.FAILED, JobStatus.DONE})
 
 
 def _list_books(app: Services) -> list[BookOut]:
     """Return all books, newest first."""
-    with app.sessions() as session:
+    with app.infra.sessions() as session:
         books = session.scalars(select(Book).order_by(Book.created_at.desc())).all()
     stamp = now()
     return [app.book_out(book, stamp) for book in books]
@@ -73,7 +73,7 @@ def options(app: ServicesDep) -> OptionsOut:
 def upload(app: ServicesDep, file: Annotated[UploadFile, File()]) -> UploadOut:
     """Store an uploaded PDF and return its facts."""
     info = app.uploads.store(file.file, file.filename or "book.pdf")
-    return UploadOut(**info.__dict__)
+    return UploadOut.model_validate(info, from_attributes=True)
 
 
 @router.get("/books")
@@ -83,17 +83,16 @@ def list_books(app: ServicesDep) -> list[BookOut]:
 
 
 @router.post("/books")
-def create_book(app: ServicesDep, request: BookCreate) -> BookOut:
-    """Create a book from an upload and queue its translation."""
+async def create_book(app: ServicesDep, request: BookCreate) -> BookOut:
+    """Create a book from an upload and start its translation."""
     names = {option.name for option in app.settings.languages.options}
     if request.source_lang not in names:
         raise InvalidRequestError(f"Unknown source language {request.source_lang}")
     if not request.model.strip():
         raise InvalidRequestError("Choose a model in Settings first")
-    info = app.uploads.info(request.upload_id)
+    info = await run_in_threadpool(app.uploads.info, request.upload_id)
     book_id = uuid.uuid4().hex
-    files = app.layout.book(book_id)
-    app.uploads.adopt(request.upload_id, files.source_pdf, files.thumbnail)
+    await run_in_threadpool(app.uploads.adopt, request.upload_id, book_id)
     stamp = now()
     book = Book(
         id=book_id,
@@ -101,6 +100,7 @@ def create_book(app: ServicesDep, request: BookCreate) -> BookOut:
         author=request.author.strip(),
         file_name=info.file_name,
         size_bytes=info.size_bytes,
+        source_sha256=info.sha256,
         page_count=info.page_count,
         has_text_layer=info.has_text_layer,
         genre=Genre(request.genre).value,
@@ -116,12 +116,17 @@ def create_book(app: ServicesDep, request: BookCreate) -> BookOut:
         translated_count=0,
         failed_count=0,
         review_count=0,
+        source_ir_key=None,
+        extractor_version=None,
+        render_ir_key=None,
+        render_id=None,
+        workflow_id=None,
         created_at=stamp,
         updated_at=stamp,
     )
-    with app.sessions.begin() as session:
+    with app.infra.sessions.begin() as session:
         session.add(book)
-    app.runner.submit(Task(book_id, TaskKind.PIPELINE))
+    await app.jobs.start_book(book)
     return app.book_out(app.book(book_id), now())
 
 
@@ -132,110 +137,131 @@ def get_book(app: ServicesDep, book_id: str) -> BookOut:
 
 
 @router.patch("/books/{book_id}")
-def change_model(app: ServicesDep, book_id: str, request: BookUpdate) -> BookOut:
-    """Change the model of a book; a running or queued job restarts with it."""
+async def change_model(app: ServicesDep, book_id: str, request: BookUpdate) -> BookOut:
+    """Change the model of a book; batches of a running job not yet started use it."""
     if not request.model.strip():
         raise InvalidRequestError("Model must not be empty")
-    with app.sessions.begin() as session:
-        book = session.get(Book, book_id)
-        if book is None:
-            raise NotFoundError(f"Book {book_id} not found")
-        book.profile = request.profile
-        book.model = request.model.strip()
-        book.updated_at = now()
-        active = book.status in ACTIVE_STATUSES
-    if active:
-        app.runner.restart(book_id)
+    app.book(book_id)
+    app.books.update(book_id, profile=request.profile, model=request.model.strip())
+    await app.jobs.set_profile(app.book(book_id))
     return app.book_out(app.book(book_id), now())
 
 
 @router.delete("/books/{book_id}", status_code=204)
-def delete_book(app: ServicesDep, book_id: str) -> None:
+async def delete_book(app: ServicesDep, book_id: str) -> None:
     """Stop the job of a book and delete the book with its files."""
-    app.book(book_id)
-    app.runner.remove(book_id)
-    with app.sessions.begin() as session:
-        book = session.get(Book, book_id)
-        if book is not None:
-            session.delete(book)
-    shutil.rmtree(app.layout.book(book_id).root, ignore_errors=True)
+    book = app.book(book_id)
+    await app.jobs.terminate(book)
+    with app.infra.sessions.begin() as session:
+        row = session.get(Book, book_id)
+        if row is not None:
+            session.delete(row)
+    await run_in_threadpool(app.infra.store.delete_prefix, keys.book_prefix(book_id))
+    app.infra.events.publish(book_id)
 
 
 @router.post("/books/{book_id}/pause")
-def pause(app: ServicesDep, book_id: str) -> BookOut:
+async def pause(app: ServicesDep, book_id: str) -> BookOut:
     """Pause the job of a book."""
     book = app.book(book_id)
     if book.status not in ACTIVE_STATUSES:
         raise ConflictError("The job is not running")
-    app.runner.pause(book_id)
+    await app.jobs.pause(book)
     return app.book_out(app.book(book_id), now())
 
 
 @router.post("/books/{book_id}/cancel")
-def cancel(app: ServicesDep, book_id: str) -> BookOut:
+async def cancel(app: ServicesDep, book_id: str) -> BookOut:
     """Cancel the job of a book."""
     book = app.book(book_id)
     if book.status not in ACTIVE_STATUSES:
         raise ConflictError("The job is not running")
-    app.runner.cancel(book_id)
+    await app.jobs.cancel(book)
     return app.book_out(app.book(book_id), now())
 
 
 @router.post("/books/{book_id}/resume")
-def resume(app: ServicesDep, book_id: str) -> BookOut:
-    """Queue the pipeline of a paused, cancelled, failed or finished book again."""
+async def resume(app: ServicesDep, book_id: str) -> BookOut:
+    """Resume a paused job, or run the pipeline of a stopped or finished book again."""
     book = app.book(book_id)
-    if book.status not in _RESUMABLE or app.runner.is_busy(book_id):
+    if book.status not in _RESUMABLE:
         raise ConflictError("The job is already queued or running")
-    app.runner.submit(Task(book_id, TaskKind.PIPELINE))
+    await app.jobs.resume(book)
     return app.book_out(app.book(book_id), now())
 
 
+def _object_file(
+    app: Services, key: str, media_type: str, filename: str | None = None
+) -> FileResponse:
+    """Return a response serving the local copy of an immutable object."""
+    return FileResponse(app.infra.objects.path(key), media_type=media_type, filename=filename)
+
+
 @router.get("/books/{book_id}/source.pdf")
-def source_pdf(app: ServicesDep, book_id: str) -> FileResponse:
+async def source_pdf(app: ServicesDep, book_id: str) -> FileResponse:
     """Return the uploaded PDF of a book."""
     app.book(book_id)
-    return FileResponse(app.layout.book(book_id).source_pdf, media_type=_PDF_MEDIA)
+    return await run_in_threadpool(_object_file, app, keys.source_pdf(book_id), _PDF_MEDIA)
 
 
 @router.get("/books/{book_id}/thumbnail.png")
-def thumbnail(app: ServicesDep, book_id: str) -> FileResponse:
+async def thumbnail(app: ServicesDep, book_id: str) -> FileResponse:
     """Return the cover thumbnail of a book."""
     app.book(book_id)
-    return FileResponse(app.layout.book(book_id).thumbnail, media_type="image/png")
+    return await run_in_threadpool(_object_file, app, keys.thumbnail(book_id), _PNG_MEDIA)
 
 
 @router.get("/books/{book_id}/output/{name}")
-def output_file(app: ServicesDep, book_id: str, name: str, download: bool = False) -> FileResponse:
-    """Return a rendered output file of a book."""
+async def output_file(
+    app: ServicesDep, book_id: str, name: str, download: bool = False
+) -> FileResponse:
+    """Return an output file of the current render of a book."""
     book = app.book(book_id)
-    path = app.layout.book(book_id).export_dir / name
-    if name not in _OUTPUT_FILES or not path.exists():
+    if name not in _OUTPUT_FILES or book.render_id is None:
         raise NotFoundError(f"{name} not found")
-    filename = f"{book.title} (tiếng Việt){path.suffix}" if download else None
-    return FileResponse(path, filename=filename)
+    key = keys.render_output(book_id, book.render_id, name)
+    filename = f"{book.title} (tiếng Việt){Path(name).suffix}" if download else None
+    media = _PDF_MEDIA if name.endswith(".pdf") else "text/html"
+    return await run_in_threadpool(_object_file, app, key, media, filename)
 
 
 @router.get("/events")
-async def events(app: ServicesDep, request: Request) -> StreamingResponse:
-    """Stream the library as server-sent events whenever it changes."""
+async def events(
+    app: ServicesDep,
+    request: Request,
+    last_event_id: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    """Stream the library as server-sent events after every change notification.
+
+    The first event is the current library. Later events follow the entries of the
+    Redis library stream; a reconnecting client resumes after ``Last-Event-ID``.
+    """
+    settings = app.settings.events
+    client = aioredis.Redis.from_url(app.settings.infrastructure.redis_url, decode_responses=True)
+
+    async def snapshot(entry_id: str) -> str:
+        books = await run_in_threadpool(_list_books, app)
+        payload = json.dumps([book.model_dump(mode="json") for book in books])
+        return f"id: {entry_id}\nevent: books\ndata: {payload}\n\n"
 
     async def stream() -> AsyncIterator[str]:
-        last = ""
-        idle = 0.0
-        interval = app.settings.events.poll_interval_s
-        while not await request.is_disconnected():
-            books = await run_in_threadpool(_list_books, app)
-            payload = json.dumps([book.model_dump(mode="json") for book in books])
-            if payload != last:
-                last = payload
-                idle = 0.0
-                yield f"event: books\ndata: {payload}\n\n"
-            elif idle >= _KEEPALIVE_S:
-                idle = 0.0
-                yield ": keepalive\n\n"
-            await asyncio.sleep(interval)
-            idle += interval
+        try:
+            newest = cast("list[Any]", await client.xrevrange(settings.stream, count=1))
+            cursor: str = last_event_id or (str(newest[0][0]) if newest else "0-0")
+            yield await snapshot(cursor)
+            while not await request.is_disconnected():
+                reply = cast(
+                    "list[Any] | None",
+                    await client.xread({settings.stream: cursor}, block=settings.block_ms),
+                )
+                entries = [entry for _name, items in reply or [] for entry in items]
+                if not entries:
+                    yield ": keepalive\n\n"
+                    continue
+                cursor = str(entries[-1][0])
+                yield await snapshot(cursor)
+        finally:
+            await client.aclose()
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}

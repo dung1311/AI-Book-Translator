@@ -113,7 +113,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Ba profile: `compact`, `balanced`, `comfortable` (Feature 4.1)
 - [ ] Xử lý bảng quá rộng (thu nhỏ hoặc xoay ngang)
 - [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang (Feature 4.1: glyph thiếu, trang trống, số đoạn)
-- [ ] Lưu kết quả QA vào `renders.qa_report` (Feature 4.1 lưu `export/qa.json`)
+- [x] Lưu kết quả QA vào `renders.qa_report` (Feature 4.2)
 
 **Điều kiện qua:** PDF chương mẫu không có lỗi QA.
 
@@ -122,17 +122,17 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 4 — Temporal, Redis, UI
 
 ### Workflow
-- [ ] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render
+- [ ] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render (Feature 4.2: extract → dịch theo batch → render, chưa có bước chuẩn bị và chia chương)
 - [ ] `ExtractionWorkflow`: extract theo lô 20 trang rồi gộp
 - [ ] `PreparationWorkflow`: nghiên cứu web, tóm tắt sách và chương, sinh glossary và bảng xưng hô, tự duyệt (chỉ chờ duyệt khi bật tùy chọn)
 - [ ] `ChapterTranslationWorkflow`: child workflow, giới hạn số chương chạy cùng lúc
-- [ ] `RenderWorkflow`: render lại được với profile khác
-- [ ] `ApplyRevisionWorkflow`: dịch lại có chọn lọc các đoạn bị ảnh hưởng sau khi sửa toàn cục
-- [ ] Ba task queue `cpu`, `gpu`, `io` với worker riêng
-- [ ] Heartbeat cho activity gọi model
-- [ ] Retry policy theo loại lỗi
+- [x] `RenderWorkflow`: render lại được với profile khác (Feature 4.2)
+- [x] `ApplyRevisionWorkflow`: dịch lại có chọn lọc các đoạn bị ảnh hưởng sau khi sửa toàn cục (Feature 4.2: `RevisionWorkflow`)
+- [x] Ba task queue `cpu`, `gpu`, `io` với worker riêng (Feature 4.2)
+- [x] Heartbeat cho activity gọi model (Feature 4.2)
+- [x] Retry policy theo loại lỗi (Feature 4.2)
 - [ ] Continue-as-new cho workflow chương
-- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.1 có pause/resume/cancel/đổi model bằng job runner tự viết, chưa qua Temporal)
+- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.2: pause, resume, cancel, đổi provider qua Temporal; chưa có duyệt glossary)
 
 ### Nghiên cứu sách trên web
 - [ ] SearXNG tự host trong Docker Compose
@@ -167,8 +167,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] QA xưng hô sau mỗi chương bằng LLM, đánh dấu "cần xem lại"
 
 ### Redis
-- [ ] Token bucket RPM/TPM bằng Lua cho mỗi cloud provider
-- [ ] Ghi tiến độ vào Redis Stream `progress:{job_id}`
+- [x] Token bucket RPM/TPM bằng Lua cho mỗi cloud provider (Feature 4.2)
+- [ ] Ghi tiến độ vào Redis Stream `progress:{job_id}` (Feature 4.2 dùng một stream `library-events` cho cả thư viện)
 - [ ] Cache glossary và tóm tắt chương
 
 ### API
@@ -182,7 +182,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Trả `layout.boxes` của block để frontend vẽ khung trên PDF gốc (Feature 4.1)
 - [ ] Sửa toàn cục: tạo revision, liệt kê đoạn bị ảnh hưởng, trả diff, chấp nhận hoặc bỏ
 - [ ] Xem book brief và nguồn
-- [ ] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối (Feature 4.1: SSE gửi lại toàn bộ thư viện khi thay đổi, chưa có ID)
+- [x] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối (Feature 4.2: Redis stream + `Last-Event-ID`)
 - [x] Tải PDF kết quả và báo cáo QA (Feature 4.1)
 
 ### Web UI (React) — theo thiết kế Figma page v2

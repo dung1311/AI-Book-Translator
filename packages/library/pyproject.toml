@@ -1,0 +1,32 @@
+[project]
+name = "abt-library"
+version = "0.1.0"
+description = "Application domain shared by the API and the workers: settings, books, translation, export, review and Temporal activities."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "abt-contracts",
+    "abt-storage",
+    "abt-orchestration",
+    "abt-translation",
+    "abt-rendering",
+    "pyyaml>=6.0.4",
+    "regex>=2026.11.15",
+    "pymupdf>=1.28.2",
+    "httpx>=0.28.1",
+    "fonttools>=4.60",
+    "temporalio>=1.36.1,<1.37",
+]
+
+[project.scripts]
+abt-migrate = "abt_library.migrate:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+abt-contracts = { workspace = true }
+abt-storage = { workspace = true }
+abt-orchestration = { workspace = true }
+abt-translation = { workspace = true }
+abt-rendering = { workspace = true }

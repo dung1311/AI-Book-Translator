@@ -4,12 +4,9 @@ version = "0.1.0"
 description = "Temporal workflow definitions, activity interfaces and task queue names."
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "abt-contracts",
+    "temporalio>=1.36.1,<1.37",
 ]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
-
-[tool.uv.sources]
-abt-contracts = { workspace = true }

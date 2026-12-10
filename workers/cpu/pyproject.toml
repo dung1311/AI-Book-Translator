@@ -4,20 +4,19 @@ version = "0.1.0"
 description = "Temporal worker for the cpu task queue: extraction, rendering, QA, embedding."
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "abt-contracts",
-    "abt-storage",
+    "abt-library",
     "abt-orchestration",
     "abt-extraction",
-    "abt-rendering",
 ]
+
+[project.scripts]
+abt-worker-cpu = "abt_worker_cpu.main:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.uv.sources]
-abt-contracts = { workspace = true }
-abt-storage = { workspace = true }
+abt-library = { workspace = true }
 abt-orchestration = { workspace = true }
 abt-extraction = { workspace = true }
-abt-rendering = { workspace = true }

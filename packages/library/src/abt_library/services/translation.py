@@ -1,0 +1,107 @@
+"""Construction of translators for stored books."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from abt_contracts.ir.translation import Genre, GlossaryEntry, TranslationSettings
+from abt_library.services.profiles import ProfileStore, profile_key
+from abt_library.settings import RateLimitSettings
+from abt_storage.cache import PostgresTranslationCache
+from abt_storage.models import Book, GlossaryTerm
+from abt_storage.streams import TokenBuckets
+from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
+from abt_translation.translator import Translator
+
+_CLOUD = "cloud"
+
+
+class BucketLimiter:
+    """Request limiter of the provider backed by Redis token buckets."""
+
+    def __init__(self, buckets: TokenBuckets, chars_per_token: float) -> None:
+        """Create the limiter.
+
+        Args:
+            buckets: RPM and TPM buckets.
+            chars_per_token: Characters per token used to estimate prompt tokens.
+        """
+        self._buckets = buckets
+        self._chars_per_token = chars_per_token
+
+    def acquire(self, prompt_chars: int, max_output_tokens: int) -> int:
+        """Wait for one request and the estimated tokens; return the reserved tokens."""
+        reserved = round(prompt_chars / self._chars_per_token) + max_output_tokens
+        self._buckets.acquire(reserved)
+        return reserved
+
+    def settle(self, reserved: int, used: int) -> None:
+        """Return unused reserved tokens to the TPM bucket."""
+        self._buckets.settle(reserved, used)
+
+
+class TranslatorFactory:
+    """Create translators configured with a book's profile, language and glossary."""
+
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        profiles: ProfileStore,
+        base_settings: TranslationSettings,
+        cloud_buckets: TokenBuckets,
+        rate_limit: RateLimitSettings,
+    ) -> None:
+        """Create the factory.
+
+        Args:
+            sessions: Database session factory.
+            profiles: Model profile store.
+            base_settings: Settings loaded from ``translation.yaml``.
+            cloud_buckets: Token buckets applied to cloud requests.
+            rate_limit: Rate limit settings.
+        """
+        self._sessions = sessions
+        self._profiles = profiles
+        self._base = base_settings
+        self._cloud_limiter = BucketLimiter(cloud_buckets, rate_limit.chars_per_token)
+
+    @property
+    def base_settings(self) -> TranslationSettings:
+        """Settings loaded from ``translation.yaml``."""
+        return self._base
+
+    def glossary(self, book_id: str) -> list[GlossaryEntry]:
+        """Return the glossary entries of a book ordered by source term."""
+        with self._sessions() as session:
+            terms = session.scalars(
+                select(GlossaryTerm)
+                .where(GlossaryTerm.book_id == book_id)
+                .order_by(GlossaryTerm.source)
+            ).all()
+        return [GlossaryEntry(source=term.source, target=term.target) for term in terms]
+
+    @contextmanager
+    def open(self, book: Book) -> Iterator[Translator]:
+        """Open a translator for a book.
+
+        Args:
+            book: Book to translate.
+
+        Yields:
+            Translator using the shared Postgres translation cache.
+
+        Raises:
+            InvalidRequestError: If the book's profile has no address or model.
+        """
+        profile = profile_key(book.profile)
+        settings, api_key = self._profiles.translation_settings(
+            self._base, profile, book.model, book.source_lang
+        )
+        cache = PostgresTranslationCache(
+            self._sessions, settings.provider.model, settings.prompt_version
+        )
+        limiter = self._cloud_limiter if profile == _CLOUD else None
+        with OpenAICompatibleProvider(settings.provider, api_key, limiter) as provider:
+            yield Translator(settings, Genre(book.genre), provider, cache, self.glossary(book.id))

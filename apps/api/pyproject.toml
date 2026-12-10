@@ -7,6 +7,7 @@ dependencies = [
     "abt-contracts",
     "abt-storage",
     "abt-orchestration",
+    "abt-library",
     "fastapi>=0.166.0",
     "uvicorn[standard]>=0.56.0",
     "python-multipart>=0.0.34",
@@ -15,7 +16,6 @@ dependencies = [
     "pymupdf>=1.28.2",
     "abt-translation",
     "abt-rendering",
-    "abt-extraction",
 ]
 
 [build-system]
@@ -28,7 +28,7 @@ abt-storage = { workspace = true }
 abt-orchestration = { workspace = true }
 abt-translation = { workspace = true }
 abt-rendering = { workspace = true }
-abt-extraction = { workspace = true }
+abt-library = { workspace = true }
 
 [project.scripts]
 abt-app = "abt_api.main:main"
