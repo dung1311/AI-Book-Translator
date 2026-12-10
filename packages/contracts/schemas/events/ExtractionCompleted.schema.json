@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "description": "The source IR of a book was stored.",
+  "properties": {
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "extractor_version": {
+      "title": "Extractor Version",
+      "type": "string"
+    },
+    "block_count": {
+      "title": "Block Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "job_id",
+    "extractor_version",
+    "block_count"
+  ],
+  "title": "ExtractionCompleted",
+  "type": "object"
+}

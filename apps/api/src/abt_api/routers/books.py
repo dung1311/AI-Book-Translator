@@ -23,12 +23,14 @@ from abt_api.schemas import (
     OptionsOut,
     UploadOut,
 )
+from abt_contracts.events import API_ORIGIN, DocumentUploaded, make_event
 from abt_contracts.ir.translation import Genre
 from abt_library import keys
 from abt_library.errors import ConflictError, InvalidRequestError, NotFoundError
 from abt_library.services.documents import now
 from abt_orchestration import JobStatus
 from abt_storage.models import Book
+from abt_storage.outbox import add_events
 
 router = APIRouter(prefix="/api")
 ServicesDep = Annotated[Services, Depends(services)]
@@ -121,11 +123,23 @@ async def create_book(app: ServicesDep, request: BookCreate) -> BookOut:
         render_ir_key=None,
         render_id=None,
         workflow_id=None,
+        web_research=request.web_research,
+        review_glossary=request.review_glossary,
+        prepared_at=None,
         created_at=stamp,
         updated_at=stamp,
     )
+    uploaded = DocumentUploaded(
+        title=book.title,
+        author=book.author,
+        file_name=book.file_name,
+        page_count=book.page_count,
+        genre=book.genre,
+        source_lang=book.source_lang,
+    )
     with app.infra.sessions.begin() as session:
         session.add(book)
+        add_events(session, [make_event(uploaded, book_id, API_ORIGIN)])
     await app.jobs.start_book(book)
     return app.book_out(app.book(book_id), now())
 
@@ -237,7 +251,11 @@ async def events(
     Redis library stream; a reconnecting client resumes after ``Last-Event-ID``.
     """
     settings = app.settings.events
-    client = aioredis.Redis.from_url(app.settings.infrastructure.redis_url, decode_responses=True)
+    client = aioredis.Redis.from_url(
+        app.settings.infrastructure.redis_url,
+        decode_responses=True,
+        socket_timeout=settings.read_timeout_s,
+    )
 
     async def snapshot(entry_id: str) -> str:
         books = await run_in_threadpool(_list_books, app)

@@ -27,6 +27,7 @@ class JobStep(StrEnum):
     """Pipeline step of a running job."""
 
     EXTRACT = "extract"
+    PREPARE = "prepare"
     TRANSLATE = "translate"
     RENDER = "render"
     RETRANSLATE = "retranslate"
@@ -46,6 +47,7 @@ class Activity(StrEnum):
 
     SET_STATUS = "set_status"
     EXTRACT = "extract"
+    PREPARE_BOOK = "prepare_book"
     PLAN_TRANSLATION = "plan_translation"
     TRANSLATE_BATCH = "translate_batch"
     ASSEMBLE_TRANSLATION = "assemble_translation"
@@ -87,6 +89,8 @@ class JobOptions:
         short_timeout_s: Longest bookkeeping activity.
         heartbeat_timeout_s: Time without heartbeat after which an activity is retried.
         retry: Retry policy of activities.
+        prepare_timeout_s: Longest preparation activity; 0 in inputs of runs started
+            before preparation existed.
     """
 
     batch_concurrency: dict[str, int]
@@ -96,6 +100,7 @@ class JobOptions:
     short_timeout_s: float
     heartbeat_timeout_s: float
     retry: RetryOptions
+    prepare_timeout_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -119,11 +124,14 @@ class BookJobInput:
         job: Book and job.
         profile: Model profile key at start.
         options: Timeouts and limits.
+        review_notes: Whether the run pauses for the user after a new preparation;
+            ``False`` in inputs of runs started before preparation existed.
     """
 
     job: JobRef
     profile: str
     options: JobOptions
+    review_notes: bool = False
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,7 @@ from abt_library.errors import AppConfigError
 from abt_library.infrastructure import connect
 from abt_library.services.documents import BookStore
 from abt_library.services.export import ExportService
+from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore
 from abt_library.services.translation import TranslatorFactory
 from abt_library.settings import AppSettings, load_app_settings
@@ -54,6 +55,7 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
         BookStore(infra),
         translators,
         ExportService(load_render_settings(None), settings.render),
+        NotesStore(infra.sessions),
     )
     concurrency = settings.jobs.worker_concurrency[queue.value]
     throttle = timedelta(seconds=settings.jobs.heartbeat_throttle_s)

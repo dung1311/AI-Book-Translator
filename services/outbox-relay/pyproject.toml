@@ -5,8 +5,13 @@ description = "Relay that publishes Postgres outbox rows to Kafka."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abt-contracts",
+    "abt-library",
     "abt-storage",
+    "confluent-kafka>=2.16.2,<2.17",
 ]
+
+[project.scripts]
+abt-outbox-relay = "abt_outbox_relay.main:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -14,4 +19,5 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 abt-contracts = { workspace = true }
+abt-library = { workspace = true }
 abt-storage = { workspace = true }

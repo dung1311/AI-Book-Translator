@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "description": "One translation batch of a job finished.",
+  "properties": {
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "batch_index": {
+      "title": "Batch Index",
+      "type": "integer"
+    },
+    "item_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Item Ids",
+      "type": "array"
+    },
+    "failed_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Failed Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "job_id",
+    "batch_index",
+    "item_ids",
+    "failed_ids"
+  ],
+  "title": "BatchTranslated",
+  "type": "object"
+}

@@ -84,6 +84,29 @@ class GenrePrompt(StrictModel):
     system_prompt: str
 
 
+class NotesPrompt(StrictModel):
+    """Templates of the book notes section of a user message.
+
+    Attributes:
+        section: Notes section template; ``{parts}`` is substituted. The section
+            replaces ``{notes}`` when a batch has notes, otherwise ``{notes}`` is
+            replaced by an empty string.
+        summary: Book summary part; ``{text}`` is substituted.
+        style: Style guide part; ``{text}`` is substituted.
+        address: Forms of address part; ``{entries}`` is substituted.
+        address_entry: One form of address line; ``{speaker}``, ``{listener}``,
+            ``{self_term}`` and ``{other_term}`` are substituted.
+        max_address_entries: Most forms of address sent with one batch.
+    """
+
+    section: str
+    summary: str
+    style: str
+    address: str
+    address_entry: str
+    max_address_entries: PositiveInt
+
+
 class TranslationSettings(StrictModel):
     """Settings of the translation step.
 
@@ -98,13 +121,14 @@ class TranslationSettings(StrictModel):
         provider: Model endpoint settings.
         batching: Batch limits.
         review: Review thresholds.
-        user_prompt: User message template; ``{context}``, ``{glossary}`` and
-            ``{items}`` are substituted.
+        user_prompt: User message template; ``{context}``, ``{notes}``, ``{glossary}``
+            and ``{items}`` are substituted.
         glossary_prompt: Glossary section template; ``{entries}`` is substituted. The
             section replaces ``{glossary}`` when a batch contains glossary terms,
             otherwise ``{glossary}`` is replaced by an empty string.
         glossary_entry: Template of one glossary line; ``{source}`` and ``{target}``
             are substituted.
+        notes: Templates of the book notes section.
         genres: Prompt set per genre.
     """
 
@@ -121,6 +145,7 @@ class TranslationSettings(StrictModel):
     user_prompt: str
     glossary_prompt: str
     glossary_entry: str
+    notes: NotesPrompt
     genres: dict[Annotated[Genre, Field(strict=False)], GenrePrompt]
 
 
@@ -134,6 +159,36 @@ class GlossaryEntry(StrictModel):
 
     source: Annotated[str, Field(min_length=1)]
     target: Annotated[str, Field(min_length=1)]
+
+
+class AddressEntry(StrictModel):
+    """How one character refers to themself and to another in dialogue.
+
+    Attributes:
+        speaker: Name of the speaking character.
+        listener: Name of the character spoken to.
+        self_term: Word the speaker uses for themself.
+        other_term: Word the speaker uses for the listener.
+    """
+
+    speaker: Annotated[str, Field(min_length=1)]
+    listener: Annotated[str, Field(min_length=1)]
+    self_term: Annotated[str, Field(min_length=1)]
+    other_term: Annotated[str, Field(min_length=1)]
+
+
+class BookNotes(StrictModel):
+    """Book-level guidance sent with translation batches.
+
+    Attributes:
+        summary: Short summary of the book; empty when unknown.
+        style: Style guide of the translation; empty when unset.
+        address: Forms of address between characters.
+    """
+
+    summary: str
+    style: str
+    address: list[AddressEntry]
 
 
 class TranslationStatus(StrEnum):

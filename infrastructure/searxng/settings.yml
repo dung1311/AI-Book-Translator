@@ -1,0 +1,20 @@
+# SearXNG overlay on the default settings: JSON API for the preparation step,
+# reachable only on the compose network.
+use_default_settings: true
+
+general:
+  instance_name: abt-search
+
+server:
+  limiter: false
+  image_proxy: false
+  public_instance: false
+
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true

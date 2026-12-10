@@ -11,6 +11,7 @@ from abt_library.infrastructure import Infrastructure
 from abt_library.services.documents import BookStore
 from abt_library.services.export import ExportService
 from abt_library.services.glossary import GlossaryService
+from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore, profile_key
 from abt_library.services.review import ReviewService
 from abt_library.services.uploads import UploadService
@@ -34,6 +35,7 @@ class Services:
         exporter: Export option validation.
         review: Review service.
         glossary: Glossary service.
+        notes: Translation notes store.
         jobs: Workflow control.
     """
 
@@ -45,6 +47,7 @@ class Services:
     exporter: ExportService
     review: ReviewService
     glossary: GlossaryService
+    notes: NotesStore
     jobs: JobService
 
     def book(self, book_id: str) -> Book:
@@ -96,6 +99,9 @@ class Services:
             review_count=book.review_count,
             has_translation=book.render_ir_key is not None,
             has_output=book.render_id is not None,
+            web_research=book.web_research,
+            review_glossary=book.review_glossary,
+            prepared=book.prepared_at is not None,
             created_at=book.created_at,
             updated_at=book.updated_at,
         )

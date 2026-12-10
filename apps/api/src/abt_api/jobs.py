@@ -1,19 +1,23 @@
 """Start, signal and await Temporal workflows of books."""
 
+import asyncio
+import contextlib
 import dataclasses
 import uuid
 from collections.abc import Coroutine
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 from temporalio.client import Client, WorkflowExecutionStatus, WorkflowFailureError, WorkflowHandle
 from temporalio.service import RPCError
 
+from abt_contracts.events import API_ORIGIN, Envelope, GlossaryApproved, make_event
 from abt_library.errors import ConflictError
 from abt_library.services.documents import BookStore, now
 from abt_library.services.export import ExportOptions
-from abt_library.settings import JobSettings
+from abt_library.settings import AppSettings, JobSettings
 from abt_orchestration import (
     WORKFLOW_QUEUE,
     BlockInput,
@@ -22,6 +26,7 @@ from abt_orchestration import (
     JobOptions,
     JobRef,
     JobStatus,
+    JobStep,
     RenderInput,
     RetryOptions,
     RevisionInput,
@@ -33,17 +38,18 @@ from abt_orchestration.workflows import (
     RetranslateBlockWorkflow,
     RevisionWorkflow,
 )
-from abt_storage.models import Book, Job, Render
+from abt_storage.models import AddressTerm, Book, GlossaryTerm, Job, Render
 
 ACTIVE_STATUSES = frozenset({JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.PAUSED})
 
 
-def job_options(settings: JobSettings) -> JobOptions:
+def job_options(settings: JobSettings, prepare_timeout_s: float) -> JobOptions:
     """Convert the job settings into workflow options."""
     retry = settings.retry
     return JobOptions(
         batch_concurrency={str(key): value for key, value in settings.batch_concurrency.items()},
         extract_timeout_s=settings.extract_timeout_s,
+        prepare_timeout_s=prepare_timeout_s,
         batch_timeout_s=settings.batch_timeout_s,
         render_timeout_s=settings.render_timeout_s,
         short_timeout_s=settings.short_timeout_s,
@@ -65,7 +71,7 @@ class JobService:
         client: Client,
         sessions: sessionmaker[Session],
         books: BookStore,
-        settings: JobSettings,
+        settings: AppSettings,
     ) -> None:
         """Create the service.
 
@@ -73,13 +79,13 @@ class JobService:
             client: Connected Temporal client.
             sessions: Database session factory.
             books: Book store.
-            settings: Job settings.
+            settings: Application settings.
         """
         self._client = client
         self._sessions = sessions
         self._books = books
-        self._options = job_options(settings)
-        self._wait = timedelta(seconds=settings.wait_timeout_s)
+        self._options = job_options(settings.jobs, settings.preparation.timeout_s)
+        self._wait = timedelta(seconds=settings.jobs.wait_timeout_s)
 
     def _new_job(self, book: Book, kind: JobKind, config: dict[str, Any]) -> JobRef:
         """Record a new job of a book and return its reference."""
@@ -161,10 +167,35 @@ class JobService:
         )
         await self._client.start_workflow(
             BookJobWorkflow.run,
-            BookJobInput(job=job, profile=book.profile, options=self._options),
+            BookJobInput(
+                job=job,
+                profile=book.profile,
+                review_notes=book.review_glossary,
+                options=self._options,
+            ),
             id=wid,
             task_queue=WORKFLOW_QUEUE,
         )
+
+    async def prepare_again(self, book: Book) -> None:
+        """Clear a book's preparation and run its pipeline again.
+
+        A pipeline waiting for the review of its notes is cancelled first.
+
+        Raises:
+            ConflictError: If another job of the book is active.
+            TimeoutError: If the waiting pipeline does not stop within the wait timeout.
+        """
+        if book.status == JobStatus.PAUSED and book.step == JobStep.PREPARE:
+            if await self.is_running(book):
+                handle = await self._running_handle(book)
+                await handle.cancel()
+                with contextlib.suppress(WorkflowFailureError):
+                    await asyncio.wait_for(handle.result(), self._wait.total_seconds())
+            book = self._books.get(book.id)
+        await self._ensure_idle(book)
+        self._books.update(book.id, prepared_at=None)
+        await self.start_book(self._books.get(book.id))
 
     async def pause(self, book: Book) -> None:
         """Ask the running pipeline of a book to pause.
@@ -181,9 +212,31 @@ class JobService:
         if await self.is_running(book):
             handle = await self._running_handle(book)
             await handle.signal(BookJobWorkflow.resume)
-            self._books.update(book.id, status=JobStatus.RUNNING)
+            events = (
+                self._approval_events(book)
+                if book.status == JobStatus.PAUSED and book.step == JobStep.PREPARE
+                else []
+            )
+            self._books.update(book.id, events=events, status=JobStatus.RUNNING)
             return
         await self.start_book(book)
+
+    def _approval_events(self, book: Book) -> list[Envelope]:
+        """Return the ``GlossaryApproved`` event of a book waiting for notes review."""
+        with self._sessions() as session:
+            job_id = session.scalar(select(Job.id).where(Job.workflow_id == book.workflow_id))
+            terms = session.scalar(
+                select(func.count())
+                .select_from(GlossaryTerm)
+                .where(GlossaryTerm.book_id == book.id)
+            )
+            address = session.scalar(
+                select(func.count()).select_from(AddressTerm).where(AddressTerm.book_id == book.id)
+            )
+        approved = GlossaryApproved(
+            job_id=job_id or "", term_count=terms or 0, address_count=address or 0
+        )
+        return [make_event(approved, book.id, book.workflow_id or API_ORIGIN)]
 
     async def cancel(self, book: Book) -> None:
         """Cancel the running pipeline of a book.

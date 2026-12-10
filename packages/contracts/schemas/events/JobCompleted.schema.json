@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "description": "A workflow run of a book finished successfully.",
+  "properties": {
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "kind",
+    "title"
+  ],
+  "title": "JobCompleted",
+  "type": "object"
+}

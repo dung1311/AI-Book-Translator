@@ -1,0 +1,802 @@
+"""Preparation of a book before translation: brief, glossary, address and style."""
+
+import hashlib
+import logging
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from itertools import combinations
+from urllib.parse import urlparse
+
+import httpx
+import regex
+import trafilatura
+
+from abt_contracts.ir.book import BlockType, BookDocument
+from abt_contracts.ir.translation import Genre
+from abt_library.settings import PreparationSettings, ResearchSettings
+from abt_translation.errors import OutputTruncatedError
+from abt_translation.prompts import plain_text, term_pattern
+
+_TEXT_TYPES = frozenset(
+    {
+        BlockType.HEADING,
+        BlockType.PARAGRAPH,
+        BlockType.LIST_ITEM,
+        BlockType.CAPTION,
+        BlockType.FOOTNOTE,
+    }
+)
+_KINDS = ("person", "place", "organization", "term")
+_NAME_KINDS = frozenset({"person"})
+_NONE_REPLY = "NONE"
+_SUMMARY_PREFIX = "SUMMARY:"
+_CHARACTER_PREFIX = "CHARACTER:"
+_FIELD_SEPARATOR = "|"
+_TERM_SEPARATOR = "=>"
+_PAIR_SEPARATOR = "->"
+_LIST_BULLET = regex.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+_WHITESPACE = regex.compile(r"\s+")
+_TERM_QUOTES = " \"'\u201c\u201d\u2018\u2019"
+_MIN_TERM_CHARS = 2
+_MAX_TERM_WORDS = 6
+_NO_PAGES = "(none)"
+_UNKNOWN = "unknown"
+_GENDERS = {
+    "male": "male",
+    "m": "male",
+    "nam": "male",
+    "female": "female",
+    "f": "female",
+    "nữ": "female",
+    "nu": "female",
+}
+_ARROWS = regex.compile(r"\s*(?:\u2192|=>|\u2014>|\u2013>)\s*")
+_HAN = regex.compile(r"\p{Han}")
+_NAME_TOKEN = regex.compile(r"[\p{L}\p{M}'\u2019-]+")
+_BLANK = "?"
+_LABEL = regex.compile(r"^[\p{L} ]{1,20}[:=]\s*")
+
+_log = logging.getLogger(__name__)
+
+Complete = Callable[[str, str], str]
+Progress = Callable[[int, int], None]
+
+
+@dataclass(frozen=True)
+class Character:
+    """A character found by the brief.
+
+    Attributes:
+        name: Name as written in the book.
+        gender: ``male``, ``female`` or ``unknown``.
+        role: Short role description.
+    """
+
+    name: str
+    gender: str
+    role: str
+
+
+@dataclass(frozen=True)
+class Source:
+    """A web page used by the brief.
+
+    Attributes:
+        title: Page title.
+        url: Page URL.
+    """
+
+    title: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Brief:
+    """Summary and characters of a book.
+
+    Attributes:
+        summary: Summary in the target language.
+        characters: Important characters.
+        sources: Web pages used.
+    """
+
+    summary: str
+    characters: list[Character]
+    sources: list[Source]
+
+
+@dataclass(frozen=True)
+class Research:
+    """Outcome of the web research.
+
+    Attributes:
+        pages: Text of each page read, with its source.
+        message: Human-readable outcome.
+    """
+
+    pages: list[tuple[Source, str]]
+    message: str
+
+
+@dataclass(frozen=True)
+class CharacterGroup:
+    """Names that refer to one character.
+
+    Attributes:
+        name: Display name.
+        aliases: Every name of the character, including ``name``.
+    """
+
+    name: str
+    aliases: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Term:
+    """A generated glossary term.
+
+    Attributes:
+        source: Term as written in the book.
+        kind: Term kind.
+        count: Occurrences in the book.
+        target: Translation.
+    """
+
+    source: str
+    kind: str
+    count: int
+    target: str
+
+
+@dataclass(frozen=True)
+class Address:
+    """A generated form of address.
+
+    Attributes:
+        speaker: Speaking character.
+        listener: Character spoken to.
+        self_term: Word for the speaker.
+        other_term: Word for the listener.
+    """
+
+    speaker: str
+    listener: str
+    self_term: str
+    other_term: str
+
+
+@dataclass
+class Preparation:
+    """Everything produced by the preparation step.
+
+    Attributes:
+        brief: Summary, characters and sources.
+        terms: Generated glossary terms.
+        address: Generated forms of address.
+        style: Style guide.
+        research_message: Outcome of the web research, empty when not run.
+        skipped_requests: Requests whose reply was cut off and ignored.
+    """
+
+    brief: Brief
+    terms: list[Term] = field(default_factory=list)
+    address: list[Address] = field(default_factory=list)
+    style: str = ""
+    research_message: str = ""
+    skipped_requests: int = 0
+
+
+def book_identity(title: str, author: str) -> str:
+    """Return the cache identity of a book from its title and author."""
+    normalized = "|".join(_WHITESPACE.sub(" ", text).strip().casefold() for text in (title, author))
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def text_blocks(document: BookDocument) -> list[str]:
+    """Return the plain text of every prose block in reading order."""
+    return [
+        plain_text(block.text).strip()
+        for block in document.blocks
+        if block.type in _TEXT_TYPES and plain_text(block.text).strip()
+    ]
+
+
+def _chunks(blocks: list[str], size: int, limit: int) -> list[str]:
+    """Group blocks into chunks of about ``size`` characters, sampling at most ``limit``."""
+    chunks: list[str] = []
+    current: list[str] = []
+    length = 0
+    for text in blocks:
+        if current and length + len(text) > size:
+            chunks.append("\n\n".join(current))
+            current, length = [], 0
+        current.append(text)
+        length += len(text)
+    if current:
+        chunks.append("\n\n".join(current))
+    if len(chunks) <= limit:
+        return chunks
+    step = len(chunks) / limit
+    return [chunks[int(index * step)] for index in range(limit)]
+
+
+def _excerpt(blocks: list[str], size: int) -> str:
+    """Return the first ``size`` characters of the book text."""
+    return "\n\n".join(blocks)[:size]
+
+
+def _lines(reply: str) -> list[str]:
+    """Return the non-empty lines of a reply without list bullets."""
+    lines = []
+    for line in reply.splitlines():
+        cleaned = _LIST_BULLET.sub("", line).strip()
+        if cleaned and cleaned.upper() != _NONE_REPLY:
+            lines.append(cleaned)
+    return lines
+
+
+def name_core(name: str, titles: frozenset[str]) -> frozenset[str]:
+    """Return the folded words of a name without leading titles such as ``Mr.``."""
+    words = [word.casefold() for word in _NAME_TOKEN.findall(name)]
+    while words and words[0] in titles:
+        words.pop(0)
+    return frozenset(words)
+
+
+def group_names(
+    names: list[str], preferred: list[str], titles: frozenset[str]
+) -> list[CharacterGroup]:
+    """Group the names of the same character, keeping the order of first appearance.
+
+    A name joins a group when its words, without titles, contain or are contained in
+    the words of every name already in the group.
+
+    Args:
+        names: Character names, most frequent first.
+        preferred: Names used for display when they are in a group.
+        titles: Folded titles ignored when comparing names.
+
+    Returns:
+        Groups in the order of their first name.
+    """
+    groups: list[list[str]] = []
+    cores: list[list[frozenset[str]]] = []
+    for name in names:
+        core = name_core(name, titles)
+        if not core:
+            continue
+        for members, member_cores in zip(groups, cores, strict=True):
+            if name in members:
+                break
+            if all(core <= other or other <= core for other in member_cores):
+                members.append(name)
+                member_cores.append(core)
+                break
+        else:
+            groups.append([name])
+            cores.append([core])
+    result = []
+    for members in groups:
+        display = next((name for name in preferred if name in members), members[0])
+        result.append(CharacterGroup(display, tuple(members)))
+    return result
+
+
+def parse_brief(reply: str, summary_chars: int) -> tuple[str, list[Character]]:
+    """Parse a brief reply into its summary and characters."""
+    summary = ""
+    characters: list[Character] = []
+    for line in _lines(reply):
+        if line.upper().startswith(_SUMMARY_PREFIX):
+            summary = line[len(_SUMMARY_PREFIX) :].strip()[:summary_chars]
+        elif line.upper().startswith(_CHARACTER_PREFIX):
+            fields = [
+                part.strip() for part in line[len(_CHARACTER_PREFIX) :].split(_FIELD_SEPARATOR)
+            ]
+            if fields and fields[0]:
+                characters.append(
+                    Character(
+                        name=fields[0],
+                        gender=_GENDERS.get(fields[1].casefold(), _UNKNOWN)
+                        if len(fields) > 1
+                        else _UNKNOWN,
+                        role=fields[2] if len(fields) > 2 else "",
+                    )
+                )
+    return summary, characters
+
+
+def parse_terms(reply: str) -> list[tuple[str, str]]:
+    """Parse ``<kind> | <term>`` lines into ``(term, kind)`` pairs."""
+    found = []
+    for line in _lines(reply):
+        if _FIELD_SEPARATOR not in line:
+            continue
+        kind, term = (part.strip() for part in line.split(_FIELD_SEPARATOR, 1))
+        kind = kind.casefold()
+        term = term.strip(_TERM_QUOTES)
+        if kind in _KINDS and len(term) >= _MIN_TERM_CHARS and len(term.split()) <= _MAX_TERM_WORDS:
+            found.append((term, kind))
+    return found
+
+
+def parse_translations(reply: str) -> dict[str, str]:
+    """Parse ``<term> => <translation>`` lines keyed by the folded term."""
+    found = {}
+    for line in _lines(reply):
+        if _TERM_SEPARATOR not in line:
+            continue
+        term, target = (part.strip().strip(_TERM_QUOTES) for part in line.split(_TERM_SEPARATOR, 1))
+        if term and target:
+            found[term.casefold()] = target
+    return found
+
+
+def parse_address(reply: str) -> list[Address]:
+    """Parse ``<speaker> -> <listener> | <self> | <other>`` lines."""
+    found = []
+    for line in _lines(reply):
+        fields = [
+            _LABEL.sub("", part.strip()).strip()
+            for part in _ARROWS.sub(f" {_PAIR_SEPARATOR} ", line).split(_FIELD_SEPARATOR)
+        ]
+        if len(fields) != 3 or _PAIR_SEPARATOR not in fields[0] or _BLANK in fields[1:]:
+            continue
+        speaker, listener = (part.strip() for part in fields[0].split(_PAIR_SEPARATOR, 1))
+        if speaker and listener and fields[1] and fields[2]:
+            found.append(Address(speaker, listener, fields[1], fields[2]))
+    return found
+
+
+class WebResearcher:
+    """Find and read web pages about a book through SearXNG."""
+
+    def __init__(self, settings: ResearchSettings) -> None:
+        """Create the researcher.
+
+        Args:
+            settings: Research settings.
+        """
+        self._settings = settings
+
+    def _rank(self, url: str) -> int:
+        """Return the preference rank of a URL's domain; lower is read first."""
+        host = urlparse(url).hostname or ""
+        for index, domain in enumerate(self._settings.preferred_domains):
+            if host == domain or host.endswith(f".{domain}"):
+                return index
+        return len(self._settings.preferred_domains)
+
+    def run(self, title: str, author: str) -> Research:
+        """Search the web for a book and read the best pages.
+
+        Network failures and pages that cannot be read are reported in the message.
+
+        Args:
+            title: Book title.
+            author: Book author, may be empty.
+
+        Returns:
+            Page texts with their sources and an outcome message.
+        """
+        settings = self._settings
+        query = settings.query.format(title=title, author=author).strip()
+        with httpx.Client(timeout=settings.timeout_s, follow_redirects=True) as client:
+            try:
+                response = client.get(
+                    f"{settings.searxng_url.rstrip('/')}/search",
+                    params={"q": query, "format": "json"},
+                )
+                response.raise_for_status()
+                results = response.json().get("results", [])
+            except (httpx.HTTPError, ValueError) as exc:
+                return Research([], f"Không tra cứu được web: {exc}")
+            candidates = [
+                result
+                for result in results[: settings.max_results]
+                if isinstance(result, dict) and str(result.get("url", "")).startswith("http")
+            ]
+            candidates.sort(key=lambda result: self._rank(result["url"]))
+            pages: list[tuple[Source, str]] = []
+            for result in candidates:
+                if len(pages) >= settings.max_pages:
+                    break
+                text = self._read(client, result["url"])
+                if text:
+                    pages.append((Source(str(result.get("title", "")), result["url"]), text))
+        if not pages:
+            return Research([], "Không tìm thấy trang web nào về cuốn sách")
+        return Research(pages, f"Đã đọc {len(pages)} trang web")
+
+    def _read(self, client: httpx.Client, url: str) -> str:
+        """Download a page and return its main text, empty when it cannot be read."""
+        try:
+            with client.stream("GET", url) as response:
+                response.raise_for_status()
+                body = b""
+                for chunk in response.iter_bytes():
+                    body += chunk
+                    if len(body) > self._settings.max_page_bytes:
+                        return ""
+        except httpx.HTTPError as exc:
+            _log.info("Skipping %s: %s", url, exc)
+            return ""
+        text = trafilatura.extract(body.decode("utf-8", errors="replace")) or ""
+        return text[: self._settings.page_chars]
+
+
+class Preparer:
+    """Produce the brief, glossary, forms of address and style guide of a book."""
+
+    def __init__(self, settings: PreparationSettings, source_lang: str, target_lang: str) -> None:
+        """Create the preparer.
+
+        Args:
+            settings: Preparation settings.
+            source_lang: Source language name.
+            target_lang: Target language name.
+        """
+        self._settings = settings
+        self._prompts = settings.prompts
+        self._source_lang = source_lang
+        self._target_lang = target_lang
+        self._skipped = 0
+        self._stop_words = frozenset(word.casefold() for word in settings.term_stop_words)
+        self._titles = frozenset(title.casefold() for title in settings.name_titles)
+
+    def _is_stop_term(self, term: str, genre: Genre) -> bool:
+        """Return whether a generated term is dropped.
+
+        Placeholder words, descriptive phrases and, for genres that keep only
+        capitalized terms, common nouns are dropped.
+        """
+        folded = term.casefold()
+        return (
+            folded in self._stop_words
+            or term.startswith(self._settings.term_stop_prefixes)
+            or (genre.value in self._settings.capitalized_term_genres and not term[:1].isupper())
+        )
+
+    def _ask(self, complete: Complete, system: str, user: str) -> str:
+        """Send one request; a reply cut off at the output limit counts as empty."""
+        try:
+            return complete(system, user)
+        except OutputTruncatedError as exc:
+            _log.warning("Ignoring truncated preparation reply: %s", exc)
+            self._skipped += 1
+            return ""
+
+    def brief(
+        self,
+        complete: Complete,
+        title: str,
+        author: str,
+        blocks: list[str],
+        research: Research | None,
+    ) -> Brief:
+        """Write the summary and character list of a book.
+
+        Args:
+            complete: Chat completion function.
+            title: Book title.
+            author: Book author.
+            blocks: Prose blocks of the book.
+            research: Web pages, or ``None`` when research is off.
+
+        Returns:
+            Brief of the book.
+        """
+        pages = research.pages if research else []
+        page_text = (
+            "\n\n".join(
+                f"[{index}] {source.title} ({source.url})\n<<<\n{text}\n>>>"
+                for index, (source, text) in enumerate(pages, start=1)
+            )
+            or _NO_PAGES
+        )
+        excerpt = _excerpt(blocks, self._settings.excerpt_chars)
+        user = self._prompts.brief_user.format(
+            title=title,
+            author=author or _UNKNOWN,
+            source_lang=self._source_lang,
+            excerpt=excerpt,
+            pages=page_text,
+        )
+        reply = self._ask(complete, self._prompts.brief_system, user)
+        summary, characters = parse_brief(reply, self._settings.summary_chars)
+        if _HAN.search(summary) and not _HAN.search(excerpt):
+            reply = self._ask(
+                complete, self._prompts.brief_system, f"{user}\n\n{self._prompts.brief_retry}"
+            )
+            summary, characters = parse_brief(reply, self._settings.summary_chars)
+        return Brief(summary, characters, [source for source, _text in pages])
+
+    def terms(
+        self,
+        complete: Complete,
+        genre: Genre,
+        blocks: list[str],
+        summary: str,
+        excluded: set[str],
+        progress: Callable[[], None],
+    ) -> list[Term]:
+        """Extract, count and translate the glossary terms of a book.
+
+        Args:
+            complete: Chat completion function.
+            genre: Book genre.
+            blocks: Prose blocks of the book.
+            summary: Book summary sent with the translation requests.
+            excluded: Folded source terms that already have a translation.
+            progress: Called after each request.
+
+        Returns:
+            Terms kept after counting, most frequent first.
+        """
+        settings = self._settings
+        kinds: dict[str, Counter[str]] = {}
+        spelling: dict[str, str] = {}
+        system = self._prompts.terms_system.format(
+            genre_rules=self._prompts.terms_rules[genre.value]
+        )
+        for chunk in self.chunks(blocks):
+            reply = self._ask(complete, system, self._prompts.terms_user.format(text=chunk))
+            for term, kind in parse_terms(reply):
+                folded = term.casefold()
+                if folded in excluded or self._is_stop_term(term, genre):
+                    continue
+                kinds.setdefault(folded, Counter())[kind] += 1
+                spelling.setdefault(folded, term)
+            progress()
+        full_text = "\n".join(blocks)
+        counted: list[tuple[str, str, int]] = []
+        for folded, votes in kinds.items():
+            source = spelling[folded]
+            count = len(term_pattern(source).findall(full_text))
+            if count >= settings.min_term_count:
+                counted.append((source, votes.most_common(1)[0][0], count))
+        counted.sort(key=lambda row: -row[2])
+        counted = counted[: settings.max_terms]
+        translations: dict[str, str] = {}
+        system = self._prompts.translate_system.format(
+            source_lang=self._source_lang, target_lang=self._target_lang
+        )
+        for start in range(0, len(counted), settings.term_batch):
+            batch = counted[start : start + settings.term_batch]
+            lines = "\n".join(
+                f"- {kind} | {source} | {self._example(full_text, source)}"
+                for source, kind, _count in batch
+            )
+            reply = self._ask(
+                complete, system, self._prompts.translate_user.format(summary=summary, terms=lines)
+            )
+            translations.update(parse_translations(reply))
+            progress()
+        return [
+            Term(source, kind, count, translations[source.casefold()])
+            for source, kind, count in counted
+            if source.casefold() in translations
+        ]
+
+    def chunks(self, blocks: list[str]) -> list[str]:
+        """Return the term extraction chunks of a book."""
+        return _chunks(blocks, self._settings.chunk_chars, self._settings.max_chunks)
+
+    def _example(self, text: str, term: str) -> str:
+        """Return the sentence of the first occurrence of a term, shortened."""
+        match = term_pattern(term).search(text)
+        if match is None:
+            return ""
+        start = max(0, match.start() - self._settings.term_context_chars // 2)
+        snippet = text[start : start + self._settings.term_context_chars]
+        return _WHITESPACE.sub(" ", snippet).strip()
+
+    def characters(self, brief: Brief, terms: list[Term]) -> list[CharacterGroup]:
+        """Return the most frequent characters from the glossary and the brief.
+
+        Names of one character are grouped; brief names are preferred for display.
+        """
+        names = [
+            term.source for term in terms if term.kind in _NAME_KINDS and term.source[:1].isupper()
+        ]
+        brief_names = [character.name for character in brief.characters]
+        names.extend(name for name in brief_names if name not in names)
+        groups = group_names(names, brief_names, self._titles)
+        return groups[: self._settings.max_characters]
+
+    def pairs(
+        self, blocks: list[str], groups: list[CharacterGroup]
+    ) -> list[tuple[str, str, list[str]]]:
+        """Find character pairs that appear together near dialogue, with excerpts.
+
+        Args:
+            blocks: Prose blocks of the book.
+            groups: Characters with their names.
+
+        Returns:
+            ``(first, second, excerpts)`` display names for the most frequent pairs.
+        """
+        settings = self._settings
+        patterns = {
+            group.name: [term_pattern(alias) for alias in group.aliases] for group in groups
+        }
+
+        def mentioned(text: str) -> set[str]:
+            return {
+                name
+                for name, alias_patterns in patterns.items()
+                if any(pattern.search(text) for pattern in alias_patterns)
+            }
+
+        marks = set(settings.dialogue_marks)
+        counts: Counter[tuple[str, str]] = Counter()
+        evidence: dict[tuple[str, str], list[str]] = {}
+        for start in range(len(blocks)):
+            window = " ".join(blocks[start : start + settings.pair_window_blocks])
+            if not marks.intersection(window):
+                continue
+            present = mentioned(blocks[start])
+            if not present:
+                continue
+            for first, second in combinations(sorted(present | mentioned(window)), 2):
+                key = (first, second)
+                counts[key] += 1
+                excerpts = evidence.setdefault(key, [])
+                if len(excerpts) < settings.evidence_per_pair:
+                    excerpts.append(window[: settings.evidence_chars])
+        return [
+            (first, second, evidence[(first, second)])
+            for (first, second), _count in counts.most_common(settings.max_pairs)
+        ]
+
+    def address(
+        self,
+        complete: Complete,
+        brief: Brief,
+        groups: list[CharacterGroup],
+        pairs: list[tuple[str, str, list[str]]],
+        progress: Callable[[], None],
+    ) -> list[Address]:
+        """Decide the forms of address of character pairs in both directions.
+
+        Args:
+            complete: Chat completion function.
+            brief: Book brief.
+            groups: Characters with their names.
+            pairs: Character pairs with excerpts.
+            progress: Called after each request.
+
+        Returns:
+            Forms of address between known characters, keyed by display names.
+        """
+        roles = {
+            alias: character
+            for character in brief.characters
+            for group in groups
+            if character.name in group.aliases
+            for alias in group.aliases
+        }
+        characters = "\n".join(
+            f"- {group.name}"
+            + (
+                f" ({roles[group.name].gender}, {roles[group.name].role})"
+                if group.name in roles
+                else ""
+            )
+            for group in groups
+        )
+        known = {alias.casefold(): group.name for group in groups for alias in group.aliases}
+        found: dict[tuple[str, str], Address] = {}
+        for start in range(0, len(pairs), self._settings.pair_batch):
+            batch = pairs[start : start + self._settings.pair_batch]
+            excerpts = "\n\n".join(
+                f"{first} / {second}:\n"
+                + "\n".join(f"<<<\n{excerpt}\n>>>" for excerpt in pair_excerpts)
+                for first, second, pair_excerpts in batch
+            )
+            lines = "\n".join(
+                self._prompts.address_line.format(speaker=speaker, listener=listener, blank=_BLANK)
+                for first, second, _excerpts in batch
+                for speaker, listener in ((first, second), (second, first))
+            )
+            reply = self._ask(
+                complete,
+                self._prompts.address_system,
+                self._prompts.address_user.format(
+                    summary=brief.summary, characters=characters, pairs=excerpts, lines=lines
+                ),
+            )
+            for entry in parse_address(reply):
+                speaker = known.get(entry.speaker.casefold())
+                listener = known.get(entry.listener.casefold())
+                if speaker and listener and speaker != listener:
+                    found[(speaker, listener)] = Address(
+                        speaker, listener, entry.self_term, entry.other_term
+                    )
+            progress()
+        return list(found.values())
+
+    def style(self, complete: Complete, genre: Genre, blocks: list[str], summary: str) -> str:
+        """Write the style guide of a book from evenly spaced excerpts."""
+        settings = self._settings
+        long_blocks = [text for text in blocks if len(text) >= settings.evidence_chars // 2]
+        pool = long_blocks or blocks
+        count = min(settings.style_samples, len(pool))
+        samples = [pool[int(index * len(pool) / count)] for index in range(count)] if count else []
+        text = "\n\n".join(f"<<<\n{sample[: settings.evidence_chars]}\n>>>" for sample in samples)
+        reply = self._ask(
+            complete,
+            self._prompts.style_system,
+            self._prompts.style_user.format(genre=genre.value, summary=summary, samples=text),
+        )
+        return "\n".join(_lines_keep_bullets(reply))[: settings.style_chars]
+
+    def run(
+        self,
+        complete: Complete,
+        document: BookDocument,
+        title: str,
+        author: str,
+        genre: Genre,
+        research: Research | None,
+        cached_brief: Brief | None,
+        excluded: set[str],
+        progress: Progress,
+    ) -> Preparation:
+        """Run every preparation step of a book.
+
+        Args:
+            complete: Chat completion function.
+            document: Source IR of the book.
+            title: Book title.
+            author: Book author.
+            genre: Book genre.
+            research: Web research result, or ``None`` when research is off.
+            cached_brief: Brief from an earlier research of the same book, used instead
+                of writing a new one.
+            excluded: Folded source terms that already have a manual translation.
+            progress: Called with the finished and total requests after each request.
+
+        Returns:
+            Brief, terms, forms of address and style guide.
+        """
+        settings = self._settings
+        blocks = text_blocks(document)
+        chunk_count = len(self.chunks(blocks))
+        term_batches = -(-settings.max_terms // settings.term_batch)
+        pair_batches = (
+            -(-settings.max_pairs // settings.pair_batch) if genre == Genre.LITERARY else 0
+        )
+        total = 2 + chunk_count + term_batches + pair_batches
+        done = 0
+
+        def step() -> None:
+            nonlocal done
+            done = min(done + 1, total)
+            progress(done, total)
+
+        brief = cached_brief or self.brief(complete, title, author, blocks, research)
+        step()
+        terms = self.terms(complete, genre, blocks, brief.summary, excluded, step)
+        address: list[Address] = []
+        if genre == Genre.LITERARY:
+            groups = self.characters(brief, terms)
+            address = self.address(complete, brief, groups, self.pairs(blocks, groups), step)
+        style = self.style(complete, genre, blocks, brief.summary)
+        progress(total, total)
+        return Preparation(
+            brief=brief,
+            terms=terms,
+            address=address,
+            style=style,
+            research_message=research.message if research else "",
+            skipped_requests=self._skipped,
+        )
+
+
+def _lines_keep_bullets(reply: str) -> list[str]:
+    """Return the non-empty lines of a reply, each starting with ``- ``."""
+    return [
+        f"- {_LIST_BULLET.sub('', line).strip()}" for line in reply.splitlines() if line.strip()
+    ]

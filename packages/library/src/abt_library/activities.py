@@ -21,8 +21,17 @@ from sqlalchemy.dialects.postgresql import insert
 from temporalio import activity
 from temporalio.exceptions import CancelledError
 
+from abt_contracts.events import (
+    BatchTranslated,
+    ExtractionCompleted,
+    InferenceCompleted,
+    JobCompleted,
+    JobFailed,
+    RenderCompleted,
+    make_event,
+)
 from abt_contracts.ir.book import BookDocument
-from abt_contracts.ir.translation import RenderDocument
+from abt_contracts.ir.translation import Genre, RenderDocument
 from abt_library import keys
 from abt_library.errors import AppError
 from abt_library.infrastructure import Infrastructure
@@ -34,6 +43,8 @@ from abt_library.services.documents import (
     replace_translations,
 )
 from abt_library.services.export import ExportService
+from abt_library.services.notes import NotesStore
+from abt_library.services.preparation import Preparer, WebResearcher, book_identity
 from abt_library.services.review import apply_retranslations
 from abt_library.services.translation import TranslatorFactory
 from abt_library.settings import AppSettings
@@ -50,7 +61,8 @@ from abt_orchestration import (
     StatusUpdate,
 )
 from abt_storage.models import BatchFailure, Book, Job, Render
-from abt_translation.translator import BatchOutcome, Translator
+from abt_storage.outbox import add_events
+from abt_translation.translator import BatchOutcome, RunStats, Translator
 
 _EXTRACT_PACKAGE = "abt_extraction"
 _EXTRACT_MODULE = "abt_extraction.cli"
@@ -60,7 +72,10 @@ _EXTRACT_LOG = "extract.log"
 _PROCESS_POLL_S = 1.0
 _LOG_TAIL_CHARS = 600
 _NOT_TRANSLATED = "not translated"
+_CACHED_RESEARCH = "Dùng kết quả tra cứu web đã lưu"
 _FINAL = frozenset({JobStatus.DONE, JobStatus.FAILED, JobStatus.CANCELLED})
+_TRANSLATE_PURPOSE = "translate"
+_PREPARE_PURPOSE = "prepare"
 
 _log = logging.getLogger(__name__)
 
@@ -84,6 +99,30 @@ def _heartbeating(interval_s: float) -> Iterator[None]:
         thread.join()
 
 
+def _workflow_id() -> str:
+    """Return the workflow id of the running activity."""
+    return activity.info().workflow_id or ""
+
+
+def _usage_event(
+    job: JobRef, book: Book, purpose: str, requests: int, tokens_in: int, tokens_out: int
+) -> list[Any]:
+    """Return an ``InferenceCompleted`` event, or nothing when no request was sent."""
+    if requests == 0:
+        return []
+    usage = InferenceCompleted(
+        job_id=job.job_id,
+        book_id=book.id,
+        purpose=purpose,
+        profile=book.profile,
+        model=book.model,
+        requests=requests,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+    )
+    return [make_event(usage, job.job_id, _workflow_id())]
+
+
 class Activities:
     """Activities bound to the services of one worker process."""
 
@@ -94,6 +133,7 @@ class Activities:
         books: BookStore,
         translators: TranslatorFactory,
         exporter: ExportService,
+        notes: NotesStore,
     ) -> None:
         """Create the activities.
 
@@ -103,30 +143,46 @@ class Activities:
             books: Book store.
             translators: Translator factory.
             exporter: Export service.
+            notes: Translation notes store.
         """
         self._settings = settings
         self._infra = infra
         self._books = books
         self._translators = translators
         self._exporter = exporter
+        self._notes = notes
         self._work = settings.infrastructure.work_dir
 
     @activity.defn(name=Activity.SET_STATUS)
     def set_status(self, data: StatusUpdate) -> None:
         """Record the status of a job on its book and job rows."""
         fields: dict[str, object] = {"status": data.status, "message": data.message}
-        if data.status in _FINAL or data.status == JobStatus.PAUSED:
+        if data.status in _FINAL:
             fields["step"] = None
         elif data.step is not None:
             fields["step"] = data.step
+        elif data.status == JobStatus.PAUSED:
+            fields["step"] = None
         if data.total is not None:
             fields |= {"progress_done": 0, "progress_total": data.total, "step_started_at": now()}
-        self._books.update(data.job.book_id, **fields)
+        self._books.update(data.job.book_id, events=(), **fields)
         with self._infra.sessions.begin() as session:
             job = session.get(Job, data.job.job_id)
-            if job is not None:
-                job.status = data.status
-                job.finished_at = now() if data.status in _FINAL else None
+            if job is None:
+                return
+            job.status = data.status
+            job.finished_at = now() if data.status in _FINAL else None
+            book = session.get(Book, data.job.book_id)
+            title = book.title if book else ""
+            if data.status == JobStatus.DONE:
+                payload: JobCompleted | JobFailed = JobCompleted(
+                    job_id=job.id, kind=job.kind, title=title
+                )
+            elif data.status == JobStatus.FAILED:
+                payload = JobFailed(job_id=job.id, kind=job.kind, title=title, message=data.message)
+            else:
+                return
+            add_events(session, [make_event(payload, data.job.book_id, _workflow_id())])
 
     @activity.defn(name=Activity.EXTRACT)
     def extract(self, job: JobRef) -> None:
@@ -150,8 +206,16 @@ class Activities:
             )
             key = keys.source_ir(book.id, job.job_id)
             self._infra.store.put_file(key, out_dir / _SOURCE_IR_NAME, keys.JSON_TYPE)
+            extracted = ExtractionCompleted(
+                job_id=job.job_id,
+                extractor_version=document.extractor.version,
+                block_count=len(document.blocks),
+            )
             self._books.update(
-                book.id, source_ir_key=key, extractor_version=document.extractor.version
+                book.id,
+                events=[make_event(extracted, book.id, _workflow_id())],
+                source_ir_key=key,
+                extractor_version=document.extractor.version,
             )
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
@@ -202,6 +266,73 @@ class Activities:
         if code != 0:
             tail = log_path.read_text(encoding="utf-8", errors="replace")
             raise AppError(f"Extraction failed: {tail[-_LOG_TAIL_CHARS:]}")
+
+    @activity.defn(name=Activity.PREPARE_BOOK)
+    def prepare_book(self, job: JobRef) -> bool:
+        """Write the brief, glossary, forms of address and style guide of a book.
+
+        Skips books prepared earlier.
+
+        Returns:
+            Whether the book was prepared by this call.
+        """
+        book = self._books.get(job.book_id)
+        if book.prepared_at is not None:
+            return False
+        document = self._books.source_document(book)
+        settings = self._settings.preparation
+        identity = book_identity(book.title, book.author)
+        cached = self._notes.cached_brief(identity) if book.web_research else None
+        research = None
+        if book.web_research and cached is None:
+            research = WebResearcher(settings.research).run(book.title, book.author)
+        usage = [0, 0, 0]
+
+        def progress(done: int, total: int) -> None:
+            self._books.update(book.id, progress_done=done, progress_total=total)
+
+        with (
+            _heartbeating(self._settings.jobs.heartbeat_interval_s),
+            self._translators.provider(book) as (translation, provider),
+        ):
+
+            def complete(system: str, user: str) -> str:
+                result = provider.complete(system, user)
+                usage[0] += 1
+                usage[1] += result.tokens_in
+                usage[2] += result.tokens_out
+                return result.text
+
+            preparer = Preparer(settings, book.source_lang, translation.target_lang)
+            result = preparer.run(
+                complete,
+                document,
+                book.title,
+                book.author,
+                Genre(book.genre),
+                research,
+                cached,
+                self._notes.manual_terms(book.id),
+                progress,
+            )
+        if research is not None and research.pages and result.brief.summary:
+            self._notes.store_brief(identity, result.brief)
+        if cached is not None:
+            result.research_message = _CACHED_RESEARCH
+        self._notes.save_preparation(book.id, result)
+        with self._infra.sessions.begin() as session:
+            session.execute(
+                update(Job)
+                .where(Job.id == job.job_id)
+                .values(
+                    requests=Job.requests + usage[0],
+                    tokens_in=Job.tokens_in + usage[1],
+                    tokens_out=Job.tokens_out + usage[2],
+                )
+            )
+            add_events(session, _usage_event(job, book, _PREPARE_PURPOSE, *usage))
+        self._books.update(book.id, prepared_at=now())
+        return True
 
     @activity.defn(name=Activity.PLAN_TRANSLATION)
     def plan_translation(self, data: PlanInput) -> Plan:
@@ -260,7 +391,26 @@ class Activities:
                     tokens_out=Job.tokens_out + stats.tokens_out,
                 )
             )
+            translated = BatchTranslated(
+                job_id=data.job.job_id,
+                batch_index=data.index,
+                item_ids=sorted(outcome.texts),
+                failed_ids=sorted(outcome.errors),
+            )
+            add_events(
+                session,
+                [
+                    make_event(translated, book.id, _workflow_id()),
+                    *self._stats_event(data.job, book, stats),
+                ],
+            )
         self._infra.events.publish(book.id)
+
+    def _stats_event(self, job: JobRef, book: Book, stats: RunStats) -> list[Any]:
+        """Return the usage event of a translator's requests."""
+        return _usage_event(
+            job, book, _TRANSLATE_PURPOSE, stats.requests, stats.tokens_in, stats.tokens_out
+        )
 
     def _outcome(
         self,
@@ -314,7 +464,7 @@ class Activities:
         with self._translators.open(book) as translator:
             outcome = self._outcome(translator, document, data.job.job_id, data.block_ids)
             results = translator.block_translations(document, data.block_ids, outcome)
-        apply_retranslations(self._books, book.id, results, data.note)
+        apply_retranslations(self._books, book.id, results, data.note, _workflow_id())
 
     @activity.defn(name=Activity.RETRANSLATE_BLOCK)
     def retranslate_block(self, data: BlockInput) -> None:
@@ -326,7 +476,10 @@ class Activities:
             self._translators.open(book) as translator,
         ):
             results = translator.translate_blocks(document, [data.block_id], use_cache=False)
-        apply_retranslations(self._books, book.id, results, data.note)
+            stats = translator.stats
+        apply_retranslations(self._books, book.id, results, data.note, _workflow_id())
+        with self._infra.sessions.begin() as session:
+            add_events(session, self._stats_event(data.job, book, stats))
 
     @activity.defn(name=Activity.RENDER)
     def render(self, data: RenderInput) -> None:
@@ -373,7 +526,16 @@ class Activities:
             record = session.get(Render, data.render_id)
             if record is not None:
                 record.qa_report = dataclasses.asdict(report)
-        self._books.update(book.id, render_id=data.render_id)
+        rendered = RenderCompleted(
+            job_id=data.job.job_id,
+            render_id=data.render_id,
+            warning_count=len(report.missing_glyphs) + len(report.blank_pages),
+        )
+        self._books.update(
+            book.id,
+            events=[make_event(rendered, book.id, _workflow_id())],
+            render_id=data.render_id,
+        )
 
     def _ensure_work(self, name: str) -> Path:
         """Return a subdirectory of the work directory, creating it."""
@@ -385,9 +547,10 @@ class Activities:
         """Return the activity methods served on a task queue."""
         by_queue: dict[str, list[Callable[..., Any]]] = {
             "cpu": [self.extract, self.render],
-            "gpu": [self.translate_batch, self.retranslate_block],
+            "gpu": [self.prepare_book, self.translate_batch, self.retranslate_block],
             "io": [
                 self.set_status,
+                self.prepare_book,
                 self.plan_translation,
                 self.translate_batch,
                 self.assemble_translation,

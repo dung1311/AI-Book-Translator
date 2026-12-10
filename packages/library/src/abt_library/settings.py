@@ -17,6 +17,7 @@ _ENV_REFERENCE = regex.compile(r"\$\{([A-Z0-9_]+)\}")
 
 PositiveInt = Annotated[int, Field(ge=1)]
 PositiveFloat = Annotated[float, Field(gt=0.0)]
+NonNegativeFloat = Annotated[float, Field(ge=0.0)]
 Runtime = Literal["ollama", "vllm"]
 ProfileKey = Literal["local", "cloud"]
 
@@ -104,11 +105,13 @@ class EventSettings(StrictModel):
         stream: Redis stream receiving one entry per library change.
         max_len: Approximate maximum entries kept in the stream.
         block_ms: Longest wait of one stream read in milliseconds.
+        read_timeout_s: Socket timeout of the stream reader; longer than ``block_ms``.
     """
 
     stream: str
     max_len: PositiveInt
     block_ms: PositiveInt
+    read_timeout_s: PositiveFloat
 
 
 class RetrySettings(StrictModel):
@@ -317,6 +320,228 @@ class ExportSettings(StrictModel):
     body_fonts: Annotated[list[str], Field(min_length=1)]
 
 
+class ResearchSettings(StrictModel):
+    """Web research of a book through SearXNG.
+
+    Attributes:
+        searxng_url: Base URL of the SearXNG instance.
+        query: Search query template; ``{title}`` and ``{author}`` are substituted.
+        max_results: Search results considered.
+        max_pages: Pages downloaded and read.
+        page_chars: Characters kept from each page.
+        max_page_bytes: Largest page downloaded.
+        timeout_s: Timeout of each HTTP request.
+        preferred_domains: Domains read first, in order.
+    """
+
+    searxng_url: str
+    query: str
+    max_results: PositiveInt
+    max_pages: PositiveInt
+    page_chars: PositiveInt
+    max_page_bytes: PositiveInt
+    timeout_s: PositiveFloat
+    preferred_domains: list[str]
+
+
+class PreparationPrompts(StrictModel):
+    """Prompt templates of the preparation step.
+
+    Attributes:
+        brief_system: System message of the book brief.
+        brief_user: User message of the book brief; ``{title}``, ``{author}``,
+            ``{source_lang}``, ``{excerpt}`` and ``{pages}`` are substituted.
+        brief_retry: Instruction appended to the brief request when the summary is
+            written in another script.
+        terms_system: System message of term extraction; ``{genre_rules}`` is
+            substituted.
+        terms_user: User message of term extraction; ``{text}`` is substituted.
+        terms_rules: Extraction rules per genre.
+        translate_system: System message of term translation; ``{source_lang}`` and
+            ``{target_lang}`` are substituted.
+        translate_user: User message of term translation; ``{summary}`` and
+            ``{terms}`` are substituted.
+        address_system: System message of forms of address.
+        address_user: User message of forms of address; ``{summary}``,
+            ``{characters}``, ``{pairs}`` (excerpts) and ``{lines}`` (lines to
+            complete) are substituted.
+        address_line: One line to complete; ``{speaker}``, ``{listener}`` and
+            ``{blank}`` are substituted.
+        style_system: System message of the style guide.
+        style_user: User message of the style guide; ``{genre}``, ``{summary}`` and
+            ``{samples}`` are substituted.
+    """
+
+    brief_system: str
+    brief_user: str
+    brief_retry: str
+    terms_system: str
+    terms_user: str
+    terms_rules: dict[str, str]
+    translate_system: str
+    translate_user: str
+    address_system: str
+    address_user: str
+    address_line: str
+    style_system: str
+    style_user: str
+
+
+class PreparationSettings(StrictModel):
+    """Preparation step: brief, glossary, forms of address and style guide.
+
+    Attributes:
+        research: Web research settings.
+        excerpt_chars: Characters of the book opening sent with the brief.
+        summary_chars: Longest summary kept.
+        chunk_chars: Characters of each term extraction chunk.
+        max_chunks: Most chunks read; longer books are sampled evenly.
+        min_term_count: Fewest occurrences of a kept term.
+        max_terms: Most generated terms kept.
+        term_batch: Terms translated per request.
+        term_context_chars: Characters of the example sentence sent with a term.
+        term_stop_words: Generated terms dropped, compared case-insensitively.
+        term_stop_prefixes: Prefixes of generated descriptive phrases that are dropped.
+        name_titles: Words before a name ignored when grouping names, without dots.
+        capitalized_term_genres: Genres whose generated glossary keeps only terms
+            starting with a capital letter.
+        max_characters: Most characters considered for forms of address.
+        max_pairs: Most character pairs sent for forms of address.
+        pair_window_blocks: Consecutive blocks searched for two characters together.
+        pair_batch: Character pairs per request.
+        evidence_per_pair: Excerpts sent per pair.
+        evidence_chars: Characters of each excerpt.
+        dialogue_marks: Characters that mark dialogue.
+        style_samples: Excerpts sent for the style guide.
+        style_chars: Longest style guide kept.
+        timeout_s: Start-to-close timeout of the preparation activity.
+        prompts: Prompt templates.
+    """
+
+    research: ResearchSettings
+    excerpt_chars: PositiveInt
+    summary_chars: PositiveInt
+    chunk_chars: PositiveInt
+    max_chunks: PositiveInt
+    min_term_count: PositiveInt
+    max_terms: PositiveInt
+    term_batch: PositiveInt
+    term_context_chars: PositiveInt
+    term_stop_words: list[str]
+    term_stop_prefixes: tuple[str, ...]
+    name_titles: list[str]
+    capitalized_term_genres: list[str]
+    max_characters: PositiveInt
+    max_pairs: PositiveInt
+    pair_window_blocks: PositiveInt
+    pair_batch: PositiveInt
+    evidence_per_pair: PositiveInt
+    evidence_chars: PositiveInt
+    dialogue_marks: str
+    style_samples: PositiveInt
+    style_chars: PositiveInt
+    timeout_s: PositiveFloat
+    prompts: PreparationPrompts
+
+
+class RelaySettings(StrictModel):
+    """Outbox relay loop.
+
+    Attributes:
+        batch_size: Outbox rows published per transaction.
+        poll_interval_s: Wait after a poll that found no rows.
+        flush_timeout_s: Longest wait for Kafka to acknowledge a batch.
+        retry_delay_s: Wait after a failed batch.
+    """
+
+    batch_size: PositiveInt
+    poll_interval_s: PositiveFloat
+    flush_timeout_s: PositiveFloat
+    retry_delay_s: PositiveFloat
+
+
+class ConsumerSettings(StrictModel):
+    """Behavior shared by the Kafka consumers.
+
+    Attributes:
+        max_attempts: Handling attempts of one message before it goes to the DLQ.
+        retry_backoff_s: Wait before the first retry, doubled after each attempt.
+        poll_timeout_s: Longest wait of one poll.
+        session_timeout_ms: Kafka consumer group session timeout.
+    """
+
+    max_attempts: PositiveInt
+    retry_backoff_s: PositiveFloat
+    poll_timeout_s: PositiveFloat
+    session_timeout_ms: PositiveInt
+
+
+class ModelPrice(StrictModel):
+    """Price of a model in US dollars per million tokens.
+
+    Attributes:
+        input: Price of prompt tokens.
+        output: Price of completion tokens.
+    """
+
+    input: NonNegativeFloat
+    output: NonNegativeFloat
+
+
+class MemorySettings(StrictModel):
+    """Translation memory embeddings.
+
+    Attributes:
+        embedding_url: Base URL of an OpenAI-compatible embeddings API.
+        model: Embedding model identifier; its vectors have 1024 dimensions.
+        timeout_s: Request timeout.
+        max_chars: Longest source text embedded.
+    """
+
+    embedding_url: str
+    model: str
+    timeout_s: PositiveFloat
+    max_chars: PositiveInt
+
+
+class NotifierSettings(StrictModel):
+    """Job notifications.
+
+    Attributes:
+        stream: Redis stream read by the web UI.
+        max_len: Approximate maximum entries kept in the stream.
+        webhook_url: URL receiving a JSON POST per notification; empty disables it.
+        timeout_s: Webhook request timeout.
+    """
+
+    stream: str
+    max_len: PositiveInt
+    webhook_url: str
+    timeout_s: PositiveFloat
+
+
+class KafkaSettings(StrictModel):
+    """Kafka cluster, outbox relay and consumers.
+
+    Attributes:
+        bootstrap_servers: Comma-separated broker addresses.
+        client_id: Client id prefix.
+        relay: Outbox relay settings.
+        consumers: Consumer settings.
+        prices: Model prices by model identifier; unlisted models cost 0.
+        memory: Translation memory settings.
+        notifier: Notification settings.
+    """
+
+    bootstrap_servers: str
+    client_id: str
+    relay: RelaySettings
+    consumers: ConsumerSettings
+    prices: dict[str, ModelPrice]
+    memory: MemorySettings
+    notifier: NotifierSettings
+
+
 class AppSettings(StrictModel):
     """Settings shared by the API and the workers.
 
@@ -332,6 +557,8 @@ class AppSettings(StrictModel):
         languages: Source language choices.
         profiles: Default model profiles.
         render: Export dialog choices.
+        preparation: Preparation step settings.
+        kafka: Event pipeline settings.
     """
 
     server: ServerSettings
@@ -345,6 +572,8 @@ class AppSettings(StrictModel):
     languages: LanguageSettings
     profiles: ProfileSettings
     render: ExportSettings
+    preparation: PreparationSettings
+    kafka: KafkaSettings
 
 
 def expand_env(value: Any) -> Any:

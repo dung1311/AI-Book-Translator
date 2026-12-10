@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "EventType": {
+      "description": "Names of the events, in the past tense.",
+      "enum": [
+        "DocumentUploaded",
+        "ExtractionCompleted",
+        "RenderCompleted",
+        "JobCompleted",
+        "JobFailed",
+        "BatchTranslated",
+        "TranslationEdited",
+        "GlossaryApproved",
+        "InferenceCompleted"
+      ],
+      "title": "EventType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Common wrapper of every event.\n\nAttributes:\n    event_id: Unique event identifier, used for de-duplication.\n    event_type: Event name.\n    schema_version: Version of the payload schema.\n    occurred_at: UTC time of the change.\n    aggregate_id: Book identifier, also the Kafka message key; the job id for\n        ``InferenceCompleted``.\n    correlation_id: Workflow id or request origin, empty when unknown.\n    payload: Event payload as JSON data.",
+  "properties": {
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "$ref": "#/$defs/EventType"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "aggregate_id": {
+      "title": "Aggregate Id",
+      "type": "string"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "aggregate_id",
+    "correlation_id",
+    "payload"
+  ],
+  "title": "Envelope",
+  "type": "object"
+}

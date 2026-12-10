@@ -23,6 +23,8 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
   const [genre, setGenre] = useState<Genre>("technical");
   const [model, setModel] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [webResearch, setWebResearch] = useState(true);
+  const [reviewGlossary, setReviewGlossary] = useState(false);
 
   useEffect(() => {
     api
@@ -76,6 +78,8 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
         source_lang: lang,
         profile: profile as "local" | "cloud",
         model: rest.join("::"),
+        web_research: webResearch,
+        review_glossary: reviewGlossary,
       });
       toast("Đã thêm sách, bắt đầu dịch");
       onClose();
@@ -202,6 +206,20 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
           )}
         </span>
       </label>
+      <div className="option-list">
+        <OptionRow
+          checked={webResearch}
+          onChange={setWebResearch}
+          title="Tra cứu web"
+          hint="Tìm thông tin về cuốn sách (tóm tắt, nhân vật) để dịch đúng ngữ cảnh."
+        />
+        <OptionRow
+          checked={reviewGlossary}
+          onChange={setReviewGlossary}
+          title="Duyệt thuật ngữ trước khi dịch"
+          hint="Dừng sau bước chuẩn bị để bạn xem và sửa thuật ngữ, xưng hô, văn phong."
+        />
+      </div>
       <div className="modal-foot">
         <button className="btn btn-ghost" onClick={onClose}>
           Hủy
@@ -216,5 +234,33 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </Modal>
+  );
+}
+
+function OptionRow({
+  checked,
+  onChange,
+  title,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title: string;
+  hint: string;
+}) {
+  return (
+    <div className="option-row">
+      <div>
+        <div className="option-title">{title}</div>
+        <div className="field-hint">{hint}</div>
+      </div>
+      <button
+        type="button"
+        className={`toggle ${checked ? "on" : ""}`}
+        aria-pressed={checked}
+        aria-label={title}
+        onClick={() => onChange(!checked)}
+      />
+    </div>
   );
 }

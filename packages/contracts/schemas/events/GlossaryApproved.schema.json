@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "description": "The user approved the translation notes of a book.",
+  "properties": {
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "term_count": {
+      "title": "Term Count",
+      "type": "integer"
+    },
+    "address_count": {
+      "title": "Address Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "job_id",
+    "term_count",
+    "address_count"
+  ],
+  "title": "GlossaryApproved",
+  "type": "object"
+}

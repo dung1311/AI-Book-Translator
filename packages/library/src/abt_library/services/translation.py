@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from abt_contracts.ir.translation import Genre, GlossaryEntry, TranslationSettings
+from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore, profile_key
 from abt_library.settings import RateLimitSettings
 from abt_storage.cache import PostgresTranslationCache
@@ -66,6 +67,7 @@ class TranslatorFactory:
         self._profiles = profiles
         self._base = base_settings
         self._cloud_limiter = BucketLimiter(cloud_buckets, rate_limit.chars_per_token)
+        self._notes = NotesStore(sessions)
 
     @property
     def base_settings(self) -> TranslationSettings:
@@ -83,8 +85,31 @@ class TranslatorFactory:
         return [GlossaryEntry(source=term.source, target=term.target) for term in terms]
 
     @contextmanager
+    def provider(
+        self, book: Book
+    ) -> Iterator[tuple[TranslationSettings, OpenAICompatibleProvider]]:
+        """Open the model provider of a book's profile.
+
+        Args:
+            book: Book whose profile and model are used.
+
+        Yields:
+            Effective translation settings and the open provider.
+
+        Raises:
+            InvalidRequestError: If the book's profile has no address or model.
+        """
+        profile = profile_key(book.profile)
+        settings, api_key = self._profiles.translation_settings(
+            self._base, profile, book.model, book.source_lang
+        )
+        limiter = self._cloud_limiter if profile == _CLOUD else None
+        with OpenAICompatibleProvider(settings.provider, api_key, limiter) as provider:
+            yield settings, provider
+
+    @contextmanager
     def open(self, book: Book) -> Iterator[Translator]:
-        """Open a translator for a book.
+        """Open a translator for a book with its glossary and translation notes.
 
         Args:
             book: Book to translate.
@@ -95,13 +120,15 @@ class TranslatorFactory:
         Raises:
             InvalidRequestError: If the book's profile has no address or model.
         """
-        profile = profile_key(book.profile)
-        settings, api_key = self._profiles.translation_settings(
-            self._base, profile, book.model, book.source_lang
-        )
-        cache = PostgresTranslationCache(
-            self._sessions, settings.provider.model, settings.prompt_version
-        )
-        limiter = self._cloud_limiter if profile == _CLOUD else None
-        with OpenAICompatibleProvider(settings.provider, api_key, limiter) as provider:
-            yield Translator(settings, Genre(book.genre), provider, cache, self.glossary(book.id))
+        with self.provider(book) as (settings, provider):
+            cache = PostgresTranslationCache(
+                self._sessions, settings.provider.model, settings.prompt_version
+            )
+            yield Translator(
+                settings,
+                Genre(book.genre),
+                provider,
+                cache,
+                self.glossary(book.id),
+                self._notes.book_notes(book.id),
+            )

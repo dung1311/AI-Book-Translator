@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "description": "The Vietnamese PDF of a book was rendered.",
+  "properties": {
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "render_id": {
+      "title": "Render Id",
+      "type": "string"
+    },
+    "warning_count": {
+      "title": "Warning Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "job_id",
+    "render_id",
+    "warning_count"
+  ],
+  "title": "RenderCompleted",
+  "type": "object"
+}

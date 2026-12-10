@@ -5,8 +5,16 @@ description = "Kafka consumers: cost-meter, tm-indexer, audit-log, notifier."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abt-contracts",
+    "abt-library",
     "abt-storage",
+    "abt-translation",
+    "confluent-kafka>=2.16.2,<2.17",
+    "httpx>=0.28.1",
+    "redis>=8.1,<8.2",
 ]
+
+[project.scripts]
+abt-consumer = "abt_consumers.main:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -14,4 +22,6 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 abt-contracts = { workspace = true }
+abt-library = { workspace = true }
 abt-storage = { workspace = true }
+abt-translation = { workspace = true }

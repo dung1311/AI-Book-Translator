@@ -122,7 +122,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 4 — Temporal, Redis, UI
 
 ### Workflow
-- [ ] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render (Feature 4.2: extract → dịch theo batch → render, chưa có bước chuẩn bị và chia chương)
+- [ ] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render (Feature 4.2: extract → dịch theo batch → render, Feature 2.2 thêm bước chuẩn bị; chưa chia chương)
 - [ ] `ExtractionWorkflow`: extract theo lô 20 trang rồi gộp
 - [ ] `PreparationWorkflow`: nghiên cứu web, tóm tắt sách và chương, sinh glossary và bảng xưng hô, tự duyệt (chỉ chờ duyệt khi bật tùy chọn)
 - [ ] `ChapterTranslationWorkflow`: child workflow, giới hạn số chương chạy cùng lúc
@@ -132,38 +132,38 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Heartbeat cho activity gọi model (Feature 4.2)
 - [x] Retry policy theo loại lỗi (Feature 4.2)
 - [ ] Continue-as-new cho workflow chương
-- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.2: pause, resume, cancel, đổi provider qua Temporal; chưa có duyệt glossary)
+- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.2: pause, resume, cancel, đổi provider qua Temporal; Feature 2.2: duyệt ghi chú dịch bằng resume)
 
 ### Nghiên cứu sách trên web
-- [ ] SearXNG tự host trong Docker Compose
+- [x] SearXNG tự host trong Docker Compose (Feature 2.2)
 - [ ] Định danh sách: ISBN trong metadata và vài trang đầu, tên sách, tác giả; bỏ qua nếu không chắc chắn
 - [ ] Activity `ResearchBook`: tìm kiếm, ưu tiên Wikipedia, fandom wiki, nhà xuất bản, bản dịch tiếng Việt
-- [ ] Đọc nội dung chính bằng trafilatura
+- [x] Đọc nội dung chính bằng trafilatura (Feature 2.2)
 - [ ] Tổng hợp book brief theo JSON schema, kèm URL nguồn cho từng mục
-- [ ] Cache book brief theo định danh sách (`book_briefs`)
-- [ ] Bỏ qua bước này khi lỗi mạng hoặc không có kết quả
+- [x] Cache book brief theo định danh sách (`book_briefs`) (Feature 2.2)
+- [x] Bỏ qua bước này khi lỗi mạng hoặc không có kết quả (Feature 2.2; ghi lý do vào `research_message`)
 - [ ] Test: trang web chứa prompt injection, sách không có thông tin trên web
 
 ### Glossary
-- [ ] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token
+- [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
 - [ ] Tín hiệu từ extraction: font monospace, code, in đậm/nghiêng lần đầu, viết tắt
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
 - [ ] Lọc theo tần suất và số chương, giới hạn khoảng 300 mục
 - [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
 - [ ] Tra từ điển Hán-Việt cho tên tiếng Trung
-- [ ] Tự duyệt glossary; tùy chọn duyệt trước khi dịch
+- [x] Tự duyệt glossary; tùy chọn duyệt trước khi dịch (Feature 2.2)
 
 ### Bảng xưng hô (sách văn học)
 - [ ] Danh sách nhân vật và hồ sơ (giới tính, tuổi tương đối, vai trò)
 - [ ] Tìm cặp nhân vật có hội thoại, giữ 20–40 cặp nhiều nhất
 - [ ] Suy luận xưng hô theo cặp, theo khoảng chương, kèm evidence
 - [ ] Dùng dấu hiệu kính ngữ của ngôn ngữ nguồn
-- [ ] Thiết lập cấp cả cuốn: cách người kể gọi nhân vật, văn phong
+- [x] Thiết lập cấp cả cuốn: cách người kể gọi nhân vật, văn phong (Feature 2.2)
 
 ### Dịch theo thể loại
 - [ ] Prompt và quy tắc QA riêng cho sách kỹ thuật và văn học
 - [ ] Translation memory: tìm đoạn tương tự trong pgvector, đưa vào prompt
-- [ ] Chỉ đưa vào prompt glossary và cặp xưng hô xuất hiện trong batch
+- [x] Chỉ đưa vào prompt glossary và cặp xưng hô xuất hiện trong batch (Feature 2.2)
 - [ ] QA xưng hô sau mỗi chương bằng LLM, đánh dấu "cần xem lại"
 
 ### Redis
@@ -173,15 +173,15 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### API
 - [x] Upload PDF, tạo document (Feature 4.1)
-- [ ] Tạo job: ngôn ngữ nguồn, thể loại, provider, model, profile render, tùy chọn tra cứu web, tùy chọn duyệt trước
+- [x] Tạo job: ngôn ngữ nguồn, thể loại, provider, model, profile render, tùy chọn tra cứu web, tùy chọn duyệt trước (Feature 2.2)
 - [x] Điều khiển job: pause, resume, cancel, đổi provider (Feature 4.1)
-- [ ] Xem và sửa glossary, bảng xưng hô
+- [x] Xem và sửa glossary, bảng xưng hô (Feature 2.2)
 - [x] Xem và sửa bản dịch theo đoạn (Feature 4.1)
 - [x] Dịch lại một đoạn (Feature 4.1)
 - [x] Lịch sử chỉnh sửa của một đoạn (Feature 4.1)
 - [x] Trả `layout.boxes` của block để frontend vẽ khung trên PDF gốc (Feature 4.1)
 - [ ] Sửa toàn cục: tạo revision, liệt kê đoạn bị ảnh hưởng, trả diff, chấp nhận hoặc bỏ
-- [ ] Xem book brief và nguồn
+- [x] Xem book brief và nguồn (Feature 2.2)
 - [x] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối (Feature 4.2: Redis stream + `Last-Event-ID`)
 - [x] Tải PDF kết quả và báo cáo QA (Feature 4.1)
 
@@ -202,7 +202,7 @@ Hộp thoại Thêm sách
 - [x] Kéo thả hoặc chọn PDF, hiện dung lượng, số trang, có lớp văn bản hay không (Feature 4.1)
 - [x] Hiện tên sách và tác giả nhận diện từ metadata (Feature 4.1)
 - [x] Ngôn ngữ nguồn (điền sẵn theo nhận diện), thể loại, model (điền sẵn model mặc định) (Feature 4.1)
-- [ ] Mục "Tùy chọn khác": tra cứu web (bật), duyệt thuật ngữ trước khi dịch (tắt)
+- [x] Mục "Tùy chọn khác": tra cứu web (bật), duyệt thuật ngữ trước khi dịch (tắt) (Feature 2.2)
 
 Duyệt bản dịch
 - [x] Thanh công cụ: quay lại, tên sách, chọn chương, tìm kiếm, nút "Cần xem lại" với điều hướng ‹ ›, mở bảng thuật ngữ, Xuất PDF (Feature 4.1; chọn theo tiêu đề vì chưa có cấu trúc chương)
@@ -237,19 +237,19 @@ Cài đặt
 
 ## Giai đoạn 5 — Kafka
 
-- [ ] Cluster 3 broker KRaft, `replication.factor=3`, `min.insync.replicas=2`
-- [ ] Bảng `outbox`, ghi event cùng transaction với dữ liệu nghiệp vụ
-- [ ] Outbox relay (`FOR UPDATE SKIP LOCKED`)
-- [ ] Topic `book.document.events`, `book.translation.events`, `inference.usage`, `*.dlq`
-- [ ] Event envelope và schema Pydantic có test tương thích ngược
-- [ ] Consumer `cost-meter`: cộng dồn token và chi phí
-- [ ] Consumer `tm-indexer`: tính embedding cho đoạn đã duyệt, ghi pgvector
-- [ ] Consumer `audit-log`: ghi nhật ký thay đổi
-- [ ] Consumer `notifier`: báo job xong hoặc lỗi
-- [ ] Chống trùng bằng `processed_events`, đẩy lỗi quá 5 lần sang DLQ
-- [ ] Kafka UI
+- [x] Cluster 3 broker KRaft, `replication.factor=3`, `min.insync.replicas=2` (Feature 5.1)
+- [x] Bảng `outbox`, ghi event cùng transaction với dữ liệu nghiệp vụ (Feature 5.1)
+- [x] Outbox relay (`FOR UPDATE SKIP LOCKED`) (Feature 5.1)
+- [x] Topic `book.document.events`, `book.translation.events`, `inference.usage`, `*.dlq` (Feature 5.1)
+- [ ] Event envelope và schema Pydantic có test tương thích ngược (Feature 5.1: envelope, schema và xuất JSON Schema; chưa có test tương thích)
+- [x] Consumer `cost-meter`: cộng dồn token và chi phí (Feature 5.1)
+- [x] Consumer `tm-indexer`: tính embedding cho đoạn đã duyệt, ghi pgvector (Feature 5.1)
+- [x] Consumer `audit-log`: ghi nhật ký thay đổi (Feature 5.1)
+- [x] Consumer `notifier`: báo job xong hoặc lỗi (Feature 5.1)
+- [x] Chống trùng bằng `processed_events`, đẩy lỗi quá 5 lần sang DLQ (Feature 5.1)
+- [x] Kafka UI (Feature 5.1)
 
-**Điều kiện qua:** 4 drill Kafka đạt kết quả mong đợi.
+**Điều kiện qua:** 4 drill Kafka đạt kết quả mong đợi. (10/12/2026: đạt 4/4, drill tắt hẳn rút gọn còn 3 phút; `docs/drills/2026-12-10-kafka.md`)
 
 ---
 
@@ -268,9 +268,9 @@ Cài đặt
 
 ### Failure drill
 - [ ] Worker GPU chết giữa chừng
-- [ ] Mất 1 broker Kafka
-- [ ] Mất 2 broker Kafka
-- [ ] Kafka tắt hẳn 30 phút
+- [x] Mất 1 broker Kafka (Feature 5.1)
+- [x] Mất 2 broker Kafka (Feature 5.1)
+- [ ] Kafka tắt hẳn 30 phút (Feature 5.1: đã chạy bản rút gọn 3 phút, đạt; xem `docs/drills/2026-12-10-kafka.md`)
 - [ ] Redis mất dữ liệu
 - [ ] Cloud API trả 429 liên tục
 - [ ] Model trả JSON hỏng
