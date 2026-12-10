@@ -5,7 +5,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from abt_api.container import Services, services
-from abt_api.errors import InvalidRequestError
 from abt_api.schemas import (
     ConnectionResult,
     ConnectionTest,
@@ -14,7 +13,8 @@ from abt_api.schemas import (
     SettingsIn,
     SettingsOut,
 )
-from abt_api.services.profiles import ProfileState
+from abt_library.errors import InvalidRequestError
+from abt_library.services.profiles import ProfileState
 from abt_translation.errors import ProviderError
 from abt_translation.providers.openai_compatible import list_models
 

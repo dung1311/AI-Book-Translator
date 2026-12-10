@@ -1,0 +1,119 @@
+# Application settings shared by the API and the workers. Every key is required; there
+# are no code defaults. ${NAME} is replaced by the environment variable NAME; a missing
+# variable is a configuration error. Secrets and service addresses come from the
+# environment (docker-compose.yml, .env).
+
+server:
+  host: ${ABT_HOST}
+  port: 8765
+
+web_dist: ${ABT_WEB_DIST}
+
+infrastructure:
+  database_url: ${ABT_DATABASE_URL}
+  redis_url: ${ABT_REDIS_URL}
+  work_dir: ${ABT_WORK_DIR}
+  s3:
+    endpoint: ${ABT_S3_ENDPOINT}
+    access_key: ${ABT_S3_ACCESS_KEY}
+    secret_key: ${ABT_S3_SECRET_KEY}
+    bucket: ${ABT_S3_BUCKET}
+    region: us-east-1
+  temporal:
+    address: ${ABT_TEMPORAL_ADDRESS}
+    namespace: ${ABT_TEMPORAL_NAMESPACE}
+
+upload:
+  max_bytes: 524288000
+  thumbnail_width_px: 120
+  text_probe_pages: 5
+  language_probe_pages: 5
+
+# Library change notifications: a Redis stream read by the SSE endpoint.
+events:
+  stream: library-events
+  max_len: 1000
+  block_ms: 15000
+
+extraction:
+  env:
+    HF_HUB_OFFLINE: "1"
+  table_vlm_url: "${ABT_OLLAMA_URL}"
+
+# Temporal workflow and activity settings.
+jobs:
+  # Translation batches running at the same time per profile kind.
+  batch_concurrency: {local: 2, cloud: 4}
+  # Activities running at the same time per worker process and task queue.
+  worker_concurrency: {cpu: 1, gpu: 4, io: 8}
+  extract_timeout_s: 7200
+  batch_timeout_s: 1800
+  render_timeout_s: 1800
+  short_timeout_s: 120
+  heartbeat_interval_s: 20
+  heartbeat_timeout_s: 120
+  heartbeat_throttle_s: 2
+  retry:
+    initial_interval_s: 5
+    backoff: 2.0
+    max_interval_s: 120
+    max_attempts: 5
+  # Seconds the API waits for a single-block retranslation or an export render.
+  wait_timeout_s: 900
+
+# Token buckets for cloud API calls, shared by every worker through Redis.
+rate_limit:
+  requests_per_minute: 60
+  tokens_per_minute: 200000
+  # Characters per token used to estimate the tokens of a request before sending it.
+  chars_per_token: 3.0
+
+# Source languages offered when adding a book. `letters` is a regex class of the
+# language's script. Languages are checked in order: the first non-Latin one whose
+# letters reach min_script_share of all letters on the probed pages is chosen;
+# otherwise the language with the most stopword hits is chosen.
+languages:
+  default: English
+  min_script_share: 0.3
+  options:
+    - {name: English, label: Tiếng Anh, letters: '[\p{Latin}]', stopwords: [the, and, of, to, is, that, with, for]}
+    - {name: French, label: Tiếng Pháp, letters: '[\p{Latin}]', stopwords: [le, la, les, et, des, est, une, que]}
+    - {name: German, label: Tiếng Đức, letters: '[\p{Latin}]', stopwords: [der, die, und, das, ist, nicht, ein, zu]}
+    - {name: Spanish, label: Tiếng Tây Ban Nha, letters: '[\p{Latin}]', stopwords: [el, los, las, que, del, por, una, es]}
+    - {name: Russian, label: Tiếng Nga, letters: '[\p{Cyrillic}]', stopwords: []}
+    - {name: Japanese, label: Tiếng Nhật, letters: '[\p{Hiragana}\p{Katakana}]', stopwords: []}
+    - {name: Chinese, label: Tiếng Trung, letters: '[\p{Han}]', stopwords: []}
+    - {name: Korean, label: Tiếng Hàn, letters: '[\p{Hangul}]', stopwords: []}
+
+# Model profiles used until the user saves the Settings page.
+profiles:
+  default_profile: local
+  local:
+    runtime: ollama
+    runtimes:
+      ollama: {base_url: "${ABT_OLLAMA_URL}", model: "qwen3.5:9b"}
+      vllm: {base_url: "${ABT_VLLM_URL}", model: ""}
+  cloud:
+    base_url: ""
+    model: ""
+  # Provider settings that replace translation.yaml values for cloud models.
+  cloud_provider:
+    reasoning_effort: null
+    context_window: 128000
+    max_output_tokens: 8192
+  models_timeout_s: 10
+
+# Layout choices of the Export PDF dialog.
+render:
+  default_profile: balanced
+  default_paper: A4
+  profiles:
+    compact: {label: Gọn, font_size_pt: 10, line_height: 1.35, margin: "15mm 14mm 17mm 14mm"}
+    balanced: {label: Cân bằng, font_size_pt: 11, line_height: 1.5, margin: "22mm 20mm 24mm 20mm"}
+    comfortable: {label: Thoáng, font_size_pt: 12, line_height: 1.7, margin: "26mm 24mm 28mm 24mm"}
+  paper_sizes:
+    A4: {label: "A4 (210 × 297 mm)", css: A4}
+    A5: {label: "A5 (148 × 210 mm)", css: A5}
+    B5: {label: "B5 (176 × 250 mm)", css: B5}
+    Letter: {label: "Letter (216 × 279 mm)", css: letter}
+  body_fonts: ["DejaVu Serif", "Noto Serif", "Noto Sans", "DejaVu Sans"]

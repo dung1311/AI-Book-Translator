@@ -1,15 +1,13 @@
 """Review, glossary and export endpoints of a translated book."""
 
 import dataclasses
-import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from abt_api.container import Services, services
-from abt_api.errors import ConflictError
-from abt_api.jobs import QA_FILE_NAME, Task, TaskKind
 from abt_api.schemas import (
     AffectedOut,
     BlockEdit,
@@ -29,12 +27,14 @@ from abt_api.schemas import (
     TermOut,
     TermSave,
 )
-from abt_api.services.documents import counts, now
-from abt_api.services.export import ExportOptions
-from abt_api.services.glossary import affected_blocks
-from abt_api.services.review import find_block
 from abt_contracts.ir.book import FootnoteRefMark, LinkMark, Mark
 from abt_contracts.ir.translation import RenderBlock
+from abt_library.errors import ConflictError
+from abt_library.services.documents import counts, now
+from abt_library.services.export import ExportOptions
+from abt_library.services.glossary import affected_blocks
+from abt_library.services.review import find_block
+from abt_storage.models import Render
 
 router = APIRouter(prefix="/api/books/{book_id}")
 
@@ -128,13 +128,12 @@ def edit_block(
 
 
 @router.post("/blocks/{block_id}/retranslate")
-def retranslate_block(app: ServicesDep, book_id: str, block_id: str) -> BlockTranslationOut:
-    """Translate one block again with the model."""
+async def retranslate_block(app: ServicesDep, book_id: str, block_id: str) -> BlockTranslationOut:
+    """Translate one block again with the model and wait for the result."""
     book = app.book(book_id)
-    if app.runner.is_busy(book_id):
-        raise ConflictError("Wait until the running job of this book finishes")
-    app.review.retranslate(book, block_id, _RETRANSLATE_NOTE)
-    return _translation_out(app, book_id, block_id)
+    find_block(app.review.document(book_id), block_id)
+    await app.jobs.retranslate_block(book, block_id, _RETRANSLATE_NOTE)
+    return await run_in_threadpool(_translation_out, app, book_id, block_id)
 
 
 @router.get("/blocks/{block_id}/history")
@@ -170,9 +169,9 @@ def mark_image(app: ServicesDep, book_id: str, block_id: str, mark_name: str) ->
 def glossary(app: ServicesDep, book_id: str) -> list[TermOut]:
     """Return the glossary of a book with the number of blocks containing each term."""
     app.book(book_id)
+    book = app.book(book_id)
     terms = app.glossary.terms(book_id)
-    files = app.layout.book(book_id)
-    rendered = app.review.document(book_id) if files.render_ir.exists() else None
+    rendered = None if book.render_ir_key is None else app.books.render_document(book)
     return [
         TermOut(
             id=term.id,
@@ -200,14 +199,12 @@ def preview_term(app: ServicesDep, book_id: str, request: TermIn) -> PreviewOut:
 
 
 @router.post("/glossary")
-def save_term(app: ServicesDep, book_id: str, request: TermSave) -> TermOut:
+async def save_term(app: ServicesDep, book_id: str, request: TermSave) -> TermOut:
     """Save a glossary term and optionally retranslate the blocks it affects.
 
     Manually edited blocks are not retranslated.
     """
-    app.book(book_id)
-    if request.retranslate and app.runner.is_busy(book_id):
-        raise ConflictError("Wait until the running job of this book finishes")
+    book = app.book(book_id)
     term = app.glossary.save(book_id, request.source, request.target)
     found = affected_blocks(
         app.review.document(book_id), term.source, app.review.manual_blocks(book_id)
@@ -216,7 +213,7 @@ def save_term(app: ServicesDep, book_id: str, request: TermSave) -> TermOut:
         targets = tuple(block.block_id for block in found if not block.manual)
         if targets:
             note = _TERM_NOTE.format(source=term.source, target=term.target)
-            app.runner.submit(Task(book_id, TaskKind.RETRANSLATE, targets, note))
+            await app.jobs.start_revision(book, list(targets), note)
     return TermOut(id=term.id, source=term.source, target=term.target, block_count=len(found))
 
 
@@ -227,20 +224,23 @@ def delete_term(app: ServicesDep, book_id: str, term_id: int) -> None:
     app.glossary.delete(book_id, term_id)
 
 
-def _read_qa(app: Services, book_id: str) -> QaOut | None:
-    """Return the last quality report of a book, or ``None`` before the first render."""
-    path = app.layout.book(book_id).export_dir / QA_FILE_NAME
-    if not path.exists():
+def _read_qa(app: Services, render_id: str | None) -> QaOut | None:
+    """Return the quality report of a render, or ``None`` before the first render."""
+    if render_id is None:
         return None
-    return QaOut.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    with app.infra.sessions() as session:
+        record = session.get(Render, render_id)
+    if record is None or record.qa_report is None:
+        return None
+    return QaOut.model_validate(record.qa_report)
 
 
 @router.get("/export")
 def export_info(app: ServicesDep, book_id: str) -> ExportInfo:
     """Return the Export PDF choices and the last quality report of a book."""
-    app.book(book_id)
+    book = app.book(book_id)
     choices = app.settings.render
-    total = counts(app.review.document(book_id))
+    total = counts(app.books.render_document(book))
     return ExportInfo(
         profiles=[ChoiceOut(key=key, label=p.label) for key, p in choices.profiles.items()],
         paper_sizes=[ChoiceOut(key=key, label=p.label) for key, p in choices.paper_sizes.items()],
@@ -253,18 +253,15 @@ def export_info(app: ServicesDep, book_id: str) -> ExportInfo:
         },
         review_count=total.review,
         failed_count=total.failed,
-        qa=_read_qa(app, book_id),
-        has_output=app.layout.book(book_id).book_pdf.exists(),
+        qa=_read_qa(app, book.render_id),
+        has_output=book.render_id is not None,
     )
 
 
 @router.post("/export")
-def export(app: ServicesDep, book_id: str, request: ExportIn) -> QaOut:
+async def export(app: ServicesDep, book_id: str, request: ExportIn) -> QaOut:
     """Render the book with the chosen layout and return the quality report."""
-    app.book(book_id)
-    if app.runner.is_busy(book_id):
-        raise ConflictError("Wait until the running job of this book finishes")
-    files = app.review.files(book_id)
+    book = app.book(book_id)
     options = ExportOptions(
         profile=request.profile,
         paper=request.paper,
@@ -272,8 +269,9 @@ def export(app: ServicesDep, book_id: str, request: ExportIn) -> QaOut:
         font_size_pt=request.font_size_pt,
         margin=request.margin.strip() if request.margin else None,
     )
-    report = app.exporter.export(app.review.document(book_id), files, options)
-    (files.export_dir / QA_FILE_NAME).write_text(
-        json.dumps(dataclasses.asdict(report), ensure_ascii=False), encoding="utf-8"
-    )
-    return QaOut(**dataclasses.asdict(report))
+    app.exporter.settings(options)
+    render_id = await app.jobs.render(book, options)
+    report = _read_qa(app, render_id)
+    if report is None:
+        raise ConflictError(f"Render {render_id} finished without a quality report")
+    return report

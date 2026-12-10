@@ -4,20 +4,17 @@ version = "0.1.0"
 description = "Temporal worker for the io task queue: cloud API inference and IO tasks."
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "abt-contracts",
-    "abt-storage",
+    "abt-library",
     "abt-orchestration",
-    "abt-translation",
-    "abt-preparation",
 ]
+
+[project.scripts]
+abt-worker-io = "abt_worker_io.main:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.uv.sources]
-abt-contracts = { workspace = true }
-abt-storage = { workspace = true }
+abt-library = { workspace = true }
 abt-orchestration = { workspace = true }
-abt-translation = { workspace = true }
-abt-preparation = { workspace = true }

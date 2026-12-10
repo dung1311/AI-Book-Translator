@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Protocol
 
 from abt_translation.errors import TranslationError
 
@@ -32,6 +33,18 @@ def cache_key(
         [text, system, user_template, model, context, glossary], ensure_ascii=False
     )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+class CacheStore(Protocol):
+    """Storage of validated item translations by cache key."""
+
+    def get(self, key: str) -> str | None:
+        """Return the cached translation of a key, or ``None`` when absent."""
+        ...
+
+    def put(self, key: str, text: str) -> None:
+        """Store a translation under a key."""
+        ...
 
 
 class TranslationCache:

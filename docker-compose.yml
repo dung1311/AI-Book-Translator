@@ -1,3 +1,202 @@
 name: ai-book-translator
 
-services: {}
+x-app: &app
+  image: ai-book-translator-app:local
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  environment: &app-env
+    ABT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
+    ABT_S3_ENDPOINT: http://s3:8333
+    ABT_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+    ABT_S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    ABT_S3_BUCKET: ${S3_BUCKET:?}
+    ABT_TEMPORAL_ADDRESS: temporal:7233
+    ABT_TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:?}
+    ABT_REDIS_URL: redis://redis:6379/0
+    ABT_OLLAMA_URL: ${OLLAMA_URL:?}
+    ABT_VLLM_URL: ${VLLM_URL:?}
+    ABT_WORK_DIR: /work
+    HF_HUB_OFFLINE: "1"
+  depends_on: &app-deps
+    migrate:
+      condition: service_completed_successfully
+    temporal-namespace:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/10-temporal.sql:ro
+    ports:
+      - 127.0.0.1:5432:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1g
+
+  temporal-schema:
+    image: temporalio/admin-tools:1.32.2
+    restart: on-failure:5
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      SQL_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DB_PORT: "5432"
+    volumes:
+      - ./infrastructure/temporal/scripts:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/setup-schema.sh"]
+
+  temporal:
+    image: temporalio/server:1.32.2
+    restart: unless-stopped
+    depends_on:
+      temporal-schema:
+        condition: service_completed_successfully
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_SEEDS: postgres
+      BIND_ON_IP: 0.0.0.0
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    volumes:
+      - ./infrastructure/temporal/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
+    ports:
+      - 127.0.0.1:7233:7233
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 1g
+
+  temporal-namespace:
+    image: temporalio/admin-tools:1.32.2
+    restart: on-failure:5
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      NAMESPACE: ${TEMPORAL_NAMESPACE:?}
+      RETENTION: 7d
+    volumes:
+      - ./infrastructure/temporal/scripts:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/create-namespace.sh"]
+
+  temporal-ui:
+    image: temporalio/ui:2.58.1
+    restart: unless-stopped
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_DEFAULT_NAMESPACE: ${TEMPORAL_NAMESPACE:?}
+    ports:
+      - 127.0.0.1:8080:8080
+    mem_limit: 256m
+
+  redis:
+    image: redis:8.8.4
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - 127.0.0.1:6379:6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+
+  s3:
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    entrypoint: ["/bin/sh", "/start.sh"]
+    volumes:
+      - ./infrastructure/s3/start.sh:/start.sh:ro
+      - s3-data:/data
+    ports:
+      - 127.0.0.1:8333:8333
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+  migrate:
+    <<: *app
+    restart: on-failure:3
+    command: ["abt-migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["abt-app"]
+    ports:
+      - 127.0.0.1:8765:8765
+    mem_limit: 1g
+
+  worker-cpu:
+    <<: *app
+    command: ["abt-worker-cpu"]
+    volumes:
+      - ./models:/app/models:ro
+    gpus: all
+    mem_limit: 6g
+
+  worker-gpu:
+    <<: *app
+    command: ["abt-worker-gpu"]
+    mem_limit: 768m
+
+  worker-io:
+    <<: *app
+    command: ["abt-worker-io"]
+    mem_limit: 768m
+
+  ollama:
+    image: ollama/ollama:0.40.10
+    profiles: ["gpu-ollama"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_NUM_PARALLEL: "2"
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - ${OLLAMA_MODELS_DIR:?}:/root/.ollama/models
+    gpus: all
+    mem_limit: 4g
+
+volumes:
+  postgres-data:
+  redis-data:
+  s3-data:

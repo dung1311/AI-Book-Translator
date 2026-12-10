@@ -33,7 +33,7 @@ Web UI ──► API ──► Temporal ──► Worker cpu  (extract, render, 
                             ├─► Worker gpu  ──► vLLM / Ollama
                             └─► Worker io   ──► Cloud API
 
-API và worker dùng chung: Postgres · MinIO · Redis
+API và worker dùng chung: Postgres · S3 (SeaweedFS) · Redis
 
 Postgres (outbox) ──► Outbox relay ──► Kafka ──► Consumers (cost, TM, audit, notify)
 ```
@@ -66,7 +66,7 @@ Postgres (outbox) ──► Outbox relay ──► Kafka ──► Consumers (co
 | --- | --- |
 | PostgreSQL | Lưu tài liệu, block, bản dịch, job, glossary, outbox |
 | pgvector | Tìm đoạn tương tự cho translation memory |
-| MinIO | Lưu PDF gốc, ảnh trích xuất, IR snapshot, PDF đầu ra |
+| SeaweedFS (S3) | Lưu PDF gốc, ảnh trích xuất, IR snapshot, PDF đầu ra |
 
 ### Xử lý PDF
 
@@ -144,20 +144,38 @@ uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
 
 Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm trong `packages/extraction/src/abt_extraction/config/inspection.yaml` (`layout.device` mặc định là `cuda`; đổi sang `cpu` nếu máy không có GPU NVIDIA).
 
-### Ứng dụng web (một máy, một người dùng)
+### Ứng dụng web (Docker Compose)
 
-Cần Ollama đang chạy với `qwen3.5:9b` (hoặc vLLM/cloud API, chọn ở trang Cài đặt) và model layout đã tải như trên.
+Cần Docker có NVIDIA runtime (Docker Desktop + WSL2 hoặc NVIDIA Container Toolkit), model layout đã tải vào `models/docling` như trên, và model Ollama `qwen3.5:9b` đã có trên máy (container `ollama` dùng lại thư mục model của máy, đặt ở `OLLAMA_MODELS_DIR`).
 
 ```bash
-uv sync
-(cd apps/web && pnpm install && pnpm build)   # build giao diện một lần
-uv run abt-app                                 # mở http://127.0.0.1:8765
+cp .env.example .env      # điền mật khẩu Postgres và secret S3 (ví dụ: openssl rand -hex 24)
+docker compose up -d --build
 ```
 
-- Dữ liệu (SQLite, PDF gốc, bản dịch, PDF tiếng Việt) nằm trong `data/app/`.
-- Cấu hình (cổng, thư mục dữ liệu, ngôn ngữ, kiểu dàn trang): `apps/api/src/abt_api/config/app.yaml`.
-- Phát triển giao diện: `uv run abt-app --no-web` và `pnpm dev` trong `apps/web` (Vite chuyển `/api` sang cổng 8765).
-- Thiết kế: `docs/design/phase-4/01-web-app.md`.
+| Địa chỉ | Dịch vụ |
+| --- | --- |
+| http://127.0.0.1:8765 | Ứng dụng web và API |
+| http://127.0.0.1:8080 | Temporal UI: xem workflow, activity, retry |
+
+Các service:
+
+| Service | Vai trò |
+| --- | --- |
+| `postgres` | Sách, job, cache bản dịch, glossary, lịch sử sửa, kết quả QA; database của Temporal |
+| `s3` (SeaweedFS) | PDF gốc, ảnh bìa, IR nguồn, snapshot bản dịch, PDF/HTML đầu ra |
+| `redis` | Stream `library-events` cho SSE, token bucket RPM/TPM cho cloud API |
+| `temporal`, `temporal-ui` | Điều phối pipeline: extract → dịch theo batch → render; tạm dừng, tiếp tục, hủy, đổi model |
+| `migrate` | Chạy Alembic migration và tạo bucket rồi thoát |
+| `api` | FastAPI + giao diện đã build |
+| `worker-cpu` | Trích xuất (Docling, dùng GPU) và render PDF |
+| `worker-gpu` | Dịch bằng model local |
+| `worker-io` | Workflow, dịch bằng cloud API, ghép bản dịch |
+| `ollama` | Model local (profile `gpu-ollama`, bật sẵn trong `.env`) |
+
+- Cấu hình ứng dụng: `packages/library/src/abt_library/config/app.yaml` (địa chỉ hạ tầng lấy từ biến môi trường `ABT_*` do `docker-compose.yml` đặt).
+- Phát triển giao diện: `pnpm dev` trong `apps/web` (Vite chuyển `/api` sang cổng 8765).
+- Thiết kế: `docs/design/phase-4/01-web-app.md`, `docs/design/phase-4/02-distributed-backend.md`.
 
 ### Dịch thử cả cuốn (bản dùng thử, CLI)
 
@@ -184,19 +202,6 @@ Kết quả trong thư mục đầu ra:
 
 Cấu hình dịch (model, batch, prompt theo thể loại): `packages/translation/src/abt_translation/config/translation.yaml`. Cấu hình render (font, khổ giấy, cỡ chữ): `packages/rendering/src/abt_rendering/config/render.yaml`.
 
-### Toàn hệ thống
-
-```bash
-# Hệ thống cơ bản
-docker compose up -d
-
-# Đầy đủ: thêm Kafka và observability
-docker compose --profile full up -d
-
-# Bật GPU runtime (chỉ chọn một)
-docker compose --profile gpu-vllm up -d
-docker compose --profile gpu-ollama up -d
-```
 
 ## Cấu trúc thư mục
 

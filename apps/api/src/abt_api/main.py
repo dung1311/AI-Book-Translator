@@ -11,35 +11,33 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from temporalio.client import Client, WorkflowFailureError
 
 from abt_api.container import Services
-from abt_api.errors import (
+from abt_api.jobs import JobService
+from abt_api.routers import books, review
+from abt_api.routers import settings as settings_routes
+from abt_library.errors import (
     AppConfigError,
     AppError,
     ConflictError,
     InvalidRequestError,
     NotFoundError,
 )
-from abt_api.files import DataLayout
-from abt_api.jobs import JobRunner
-from abt_api.routers import books, review
-from abt_api.routers import settings as settings_routes
-from abt_api.services.documents import BookLocks
-from abt_api.services.export import ExportService
-from abt_api.services.glossary import GlossaryService
-from abt_api.services.profiles import ProfileStore
-from abt_api.services.review import ReviewService
-from abt_api.services.translation import TranslatorFactory
-from abt_api.services.uploads import UploadService
-from abt_api.settings import AppSettings, load_app_settings
+from abt_library.infrastructure import Infrastructure, connect
+from abt_library.services.documents import BookStore
+from abt_library.services.export import ExportService
+from abt_library.services.glossary import GlossaryService
+from abt_library.services.profiles import ProfileStore
+from abt_library.services.review import ReviewService
+from abt_library.services.uploads import UploadService
+from abt_library.settings import AppSettings, load_app_settings
 from abt_rendering.errors import RenderError
 from abt_rendering.settings import load_render_settings
-from abt_storage.db import make_engine, make_session_factory
 from abt_translation.errors import ProviderError, TranslationError
-from abt_translation.settings import load_translation_settings
 
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
-_SQLITE_URL = "sqlite:///{path}"
+_WORKFLOW_FAILURE_STATUS = 502
 _STATUS_BY_ERROR: list[tuple[type[Exception], int]] = [
     (NotFoundError, 404),
     (ConflictError, 409),
@@ -51,40 +49,33 @@ _STATUS_BY_ERROR: list[tuple[type[Exception], int]] = [
 ]
 
 
-def build_services(settings: AppSettings) -> Services:
+def build_services(settings: AppSettings, infra: Infrastructure, client: Client) -> Services:
     """Create the services of the application.
 
     Args:
         settings: Application settings.
+        infra: Backing service clients.
+        client: Connected Temporal client.
 
     Returns:
-        Services with a job runner that is not started yet.
+        Services of the application.
 
     Raises:
-        TranslationConfigError: If ``translation.yaml`` is invalid.
         RenderConfigError: If ``render.yaml`` is invalid.
     """
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    engine = make_engine(_SQLITE_URL.format(path=settings.data_dir / settings.database_file))
-    sessions = make_session_factory(engine)
-    layout = DataLayout(settings.data_dir)
-    locks = BookLocks()
-    profiles = ProfileStore(sessions, settings)
-    translators = TranslatorFactory(sessions, layout, profiles, load_translation_settings(None))
+    books_store = BookStore(infra)
+    profiles = ProfileStore(infra.sessions, settings)
     render_settings = load_render_settings(None)
-    exporter = ExportService(render_settings, settings.render)
-    runner = JobRunner(sessions, layout, settings, translators, exporter, locks)
     return Services(
         settings=settings,
-        sessions=sessions,
-        layout=layout,
+        infra=infra,
+        books=books_store,
         profiles=profiles,
-        uploads=UploadService(layout, settings),
-        translators=translators,
-        exporter=exporter,
-        review=ReviewService(sessions, layout, locks, translators, render_settings),
-        glossary=GlossaryService(sessions),
-        runner=runner,
+        uploads=UploadService(infra, settings),
+        exporter=ExportService(render_settings, settings.render),
+        review=ReviewService(infra.sessions, books_store, render_settings),
+        glossary=GlossaryService(infra.sessions),
+        jobs=JobService(client, infra.sessions, books_store, settings.jobs),
     )
 
 
@@ -96,21 +87,29 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
         serve_web: Whether the built web UI is served at ``/``.
 
     Returns:
-        FastAPI application whose job runner starts with the application.
+        FastAPI application that connects to the backing services on startup.
 
     Raises:
         AppConfigError: If ``serve_web`` is set and the web UI has not been built.
     """
-    app_services = build_services(settings)
+    if serve_web and not (settings.web_dist / "index.html").exists():
+        raise AppConfigError(
+            f"Web UI not built: {settings.web_dist / 'index.html'} is missing. "
+            "Run `pnpm build` in apps/web."
+        )
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        app_services.runner.start()
-        yield
-        app_services.runner.close()
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        infra = connect(settings)
+        temporal = settings.infrastructure.temporal
+        client = await Client.connect(temporal.address, namespace=temporal.namespace)
+        app.state.services = build_services(settings, infra, client)
+        try:
+            yield
+        finally:
+            infra.close()
 
     app = FastAPI(title="AI Book Translator", lifespan=lifespan)
-    app.state.services = app_services
 
     async def handle(_request: Request, exc: Exception) -> JSONResponse:
         status = next(code for kind, code in _STATUS_BY_ERROR if isinstance(exc, kind))
@@ -118,15 +117,21 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
 
     for kind, _code in _STATUS_BY_ERROR:
         app.add_exception_handler(kind, handle)
+
+    async def handle_workflow(_request: Request, exc: Exception) -> JSONResponse:
+        current: BaseException | None = exc
+        message = str(exc)
+        while current is not None:
+            if str(current):
+                message = str(current)
+            current = current.__cause__
+        return JSONResponse(status_code=_WORKFLOW_FAILURE_STATUS, content={"detail": message})
+
+    app.add_exception_handler(WorkflowFailureError, handle_workflow)
     app.include_router(books.router)
     app.include_router(review.router)
     app.include_router(settings_routes.router)
     if serve_web:
-        index = settings.web_dist / "index.html"
-        if not index.exists():
-            raise AppConfigError(
-                f"Web UI not built: {index} is missing. Run `pnpm build` in apps/web."
-            )
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
     return app
 
