@@ -5,6 +5,7 @@ description = "Postgres models, repositories and MinIO/Redis clients."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abt-contracts",
+    "sqlalchemy>=2.0,<3",
 ]
 
 [build-system]

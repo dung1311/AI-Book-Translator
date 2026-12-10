@@ -144,6 +144,21 @@ uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
 
 Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm trong `packages/extraction/src/abt_extraction/config/inspection.yaml` (`layout.device` mặc định là `cuda`; đổi sang `cpu` nếu máy không có GPU NVIDIA).
 
+### Ứng dụng web (một máy, một người dùng)
+
+Cần Ollama đang chạy với `qwen3.5:9b` (hoặc vLLM/cloud API, chọn ở trang Cài đặt) và model layout đã tải như trên.
+
+```bash
+uv sync
+(cd apps/web && pnpm install && pnpm build)   # build giao diện một lần
+uv run abt-app                                 # mở http://127.0.0.1:8765
+```
+
+- Dữ liệu (SQLite, PDF gốc, bản dịch, PDF tiếng Việt) nằm trong `data/app/`.
+- Cấu hình (cổng, thư mục dữ liệu, ngôn ngữ, kiểu dàn trang): `apps/api/src/abt_api/config/app.yaml`.
+- Phát triển giao diện: `uv run abt-app --no-web` và `pnpm dev` trong `apps/web` (Vite chuyển `/api` sang cổng 8765).
+- Thiết kế: `docs/design/phase-4/01-web-app.md`.
+
 ### Dịch thử cả cuốn (bản dùng thử, CLI)
 
 Cần Ollama đang chạy với `qwen3.5:9b`, và model layout đã tải như trên.

@@ -28,7 +28,8 @@ class ProviderSettings(StrictModel):
         base_url: API base URL ending before ``/chat/completions``.
         model: Model identifier.
         temperature: Sampling temperature.
-        reasoning_effort: Reasoning effort sent to the server.
+        reasoning_effort: Reasoning effort sent to the server, or ``None`` to omit the
+            parameter.
         timeout_s: HTTP timeout per request in seconds.
         max_output_tokens: Maximum completion tokens per request.
         context_window: Context length of the served model in tokens; a request whose
@@ -38,7 +39,7 @@ class ProviderSettings(StrictModel):
     base_url: str
     model: str
     temperature: Annotated[float, Field(ge=0.0, le=2.0)]
-    reasoning_effort: Literal["none", "low", "medium", "high"]
+    reasoning_effort: Literal["none", "low", "medium", "high"] | None
     timeout_s: PositiveFloat
     max_output_tokens: PositiveInt
     context_window: PositiveInt
@@ -97,8 +98,13 @@ class TranslationSettings(StrictModel):
         provider: Model endpoint settings.
         batching: Batch limits.
         review: Review thresholds.
-        user_prompt: User message template; ``{context}`` and ``{items}`` are
-            substituted.
+        user_prompt: User message template; ``{context}``, ``{glossary}`` and
+            ``{items}`` are substituted.
+        glossary_prompt: Glossary section template; ``{entries}`` is substituted. The
+            section replaces ``{glossary}`` when a batch contains glossary terms,
+            otherwise ``{glossary}`` is replaced by an empty string.
+        glossary_entry: Template of one glossary line; ``{source}`` and ``{target}``
+            are substituted.
         genres: Prompt set per genre.
     """
 
@@ -113,7 +119,21 @@ class TranslationSettings(StrictModel):
     batching: BatchingSettings
     review: ReviewThresholds
     user_prompt: str
+    glossary_prompt: str
+    glossary_entry: str
     genres: dict[Annotated[Genre, Field(strict=False)], GenrePrompt]
+
+
+class GlossaryEntry(StrictModel):
+    """Required translation of a source term.
+
+    Attributes:
+        source: Term as written in the source language.
+        target: Translation to use for the term.
+    """
+
+    source: Annotated[str, Field(min_length=1)]
+    target: Annotated[str, Field(min_length=1)]
 
 
 class TranslationStatus(StrEnum):

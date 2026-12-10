@@ -10,31 +10,31 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 4. Tài liệu thiết kế của feature đang làm (xem bên dưới)
 5. Khi cần: `docs/AI_Book_Translator_Spec.md`, `docs/FEATURES.md`
 
-## Trạng thái hiện tại (10/12/2026, sau phiên làm qua đêm)
+## Trạng thái hiện tại (10/12/2026, chiều)
 
-- **Đã có bản dùng thử end-to-end** trên nhánh `feature/2.1-translation-trial` (tách từ `feature/1.5-text-in-regions`; cả hai chưa push, chưa merge):
-  - `scripts/translate-book.sh <pdf> <technical|literary> <thư mục>`: extract → dịch → render, ra `book.pdf`, `book.html`, `review.html`. Hướng dẫn trong `README.md`, mục "Dịch thử cả cuốn".
-  - Feature 2.1 Dịch thử: `docs/design/phase-2/01-translation-trial.md`.
-  - Feature 3.1 Render thử: `docs/design/phase-3/01-render-trial.md`.
-  - Sửa extraction: Feature 1.5 bị mất dòng đầu đoạn trên PDF Word; gạch nối mềm; bản tối thiểu của "Ghép đoạn" (`docs/design/phase-1/06-paragraph-merge.md`).
-  - Kết quả dịch thử 5 cuốn: `docs/benchmarks/2026-12-10-trial-translation.md`, file đầu ra trong `output/trial/<sách>/` (gitignore).
-- **Người dùng đã duyệt toàn bộ quyết định của phiên qua đêm (10/12/2026)**: `docs/DECISIONS.md`, mục "Bản dùng thử end-to-end", gồm cả fallback khung đỏ "Chưa dịch được" cho block dịch lỗi và định dạng trao đổi `@@ <id>` (spec 7.3 đã cập nhật).
-- Trước đó: Feature 1.1, 1.1b, 1.2, 1.4 đã merge vào `main`; 1.5 trên nhánh riêng; 1.3 tạm dừng.
-- **Máy mới cần:** `uv sync`; tải model layout (`uv run docling-tools models download layout -o models/docling`); Ollama có `qwen3.5:9b`; PDF mẫu đặt trong `data/` (sách thử tải về nằm ở `data/downloads/`).
+- **Đã có ứng dụng web chạy trên máy** (Feature 4.1, nhánh `feature/4.1-web-app`, chờ duyệt): `uv run abt-app` → http://127.0.0.1:8765. Đủ 6 màn theo Figma v2: Thư viện, Thêm sách, Duyệt bản dịch, bảng Thuật ngữ, Xuất PDF, Cài đặt. Thiết kế: `docs/design/phase-4/01-web-app.md`; quyết định: `docs/DECISIONS.md`, mục "Feature 4.1".
+  - Backend: FastAPI + SQLite + một luồng nền chạy extract → dịch → render; tạm dừng, tiếp tục, hủy, đổi model, chạy tiếp sau khi khởi động lại.
+  - Không dùng Temporal/Postgres/Redis/Kafka vì WSL chưa bật Docker.
+  - Dữ liệu: `data/app/` (gitignore).
+- Feature 2.1, 3.1 (bản dùng thử CLI), sửa extraction, ghép đoạn tối thiểu: người dùng đã duyệt, đã merge vào `main` (10/12/2026).
+- Trước đó: Feature 1.1, 1.1b, 1.2, 1.4, 1.5 đã merge; 1.3 tạm dừng.
+- **Máy mới cần:** `uv sync`; tải model layout (`uv run docling-tools models download layout -o models/docling`); Ollama có `qwen3.5:9b`; `cd apps/web && pnpm install && pnpm build` (pnpm qua corepack).
 
 ## Câu hỏi mở
 
+- Duyệt các quyết định của Feature 4.1 (DECISIONS, mục "Feature 4.1"), đặc biệt: kiến trúc một tiến trình + SQLite thay cho stack của spec; tự chạy tiếp job khi khởi động lại server; ẩn các phần chưa có chức năng.
+- Có bật Docker Desktop WSL integration để dựng Postgres/Temporal theo spec không, hay giữ bản một máy?
 - Ollama đang chạy với `num_ctx` = 4096. Có muốn đặt `OLLAMA_CONTEXT_LENGTH` lớn hơn để gửi batch lớn hơn không?
-- Chất lượng dịch của `qwen3.5:9b`: xưng hô chưa nhất quán, đôi khi dịch sai tiêu đề hoặc thành ngữ. Cần glossary, bảng xưng hô hoặc model lớn hơn/cloud.
+- Chất lượng dịch của `qwen3.5:9b`: xưng hô chưa nhất quán, đôi khi dịch sai tiêu đề hoặc thành ngữ. Cần bảng xưng hô, glossary tự sinh, hoặc model lớn hơn/cloud.
 - Ý tưởng (chưa quyết): tách pipeline extraction cho sách kỹ thuật và văn học (`docs/FEATURES.md`, mục "Ý tưởng để sau").
-- Gộp hay xóa package rỗng `abt_extraction/debug/`.
-- Repo chưa có cấu hình ruff/pyright chung.
+- Gộp hay xóa package rỗng `abt_extraction/debug/`; các package scaffold chưa dùng (`abt_orchestration`, workers, services).
+- Repo chưa có cấu hình ruff/pyright chung; chưa có test tự động.
 
 ## Việc tiếp theo
 
-1. Push/merge nhánh `feature/1.5-text-in-regions` và `feature/2.1-translation-trial` khi người dùng yêu cầu.
-2. Feature đã chốt trước đó: "Công thức" (LaTeX bằng VLM), thay ảnh công thức cắt từ PDF.
-3. Giai đoạn 2 đầy đủ: glossary, bảng xưng hô, tóm tắt chương.
+1. Người dùng dùng thử ứng dụng web, duyệt hoặc sửa các quyết định của Feature 4.1, rồi merge `feature/4.1-web-app`.
+2. Feature "Công thức" (LaTeX bằng VLM), thay ảnh công thức cắt từ PDF.
+3. Giai đoạn 2 đầy đủ: glossary tự sinh, bảng xưng hô, tóm tắt chương (sẽ hiện thêm tab Xưng hô, Văn phong).
 
 ## Câu mở đầu gợi ý cho phiên mới
 

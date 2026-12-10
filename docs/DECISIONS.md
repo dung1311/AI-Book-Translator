@@ -164,3 +164,29 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Sửa tự động chữ hoa/thường của tên thẻ trước khi kiểm tra placeholder (`<M1>` → `<m1>` khi nguồn có `<m1>`). Lý do: model viết hoa thẻ trong tiêu đề viết hoa toàn bộ, retry 3 lần vẫn sai | Để validator báo lỗi và retry |
 | Ô bảng chứa LaTeX inline (`$...$`): thay mỗi đoạn LaTeX bằng `<xN/>` trước khi gửi, gắn lại sau khi dịch; ô chỉ có LaTeX (không có từ bên ngoài) không gửi. Lý do: với bảng công thức chương NLP, model trả "Do not translate." cho 4/6 hàng mà vẫn qua kiểm tra placeholder | Gửi nguyên LaTeX; thêm quy tắc prompt |
 | Đổi câu prompt kỹ thuật "Never translate code, …" thành "Copy … unchanged …, never reply with a comment or instruction instead of a translation" (`trial-3`). Lý do: model trả nguyên văn "Do not translate." cho các ô chữ thường ("Method", "Length Reward") của bảng công thức | Thêm kiểm tra chuỗi cố định "Do not translate" |
+
+## Feature 4.1 — Ứng dụng web: backend gọn + giao diện đầy đủ (10/12/2026)
+
+**Chờ người dùng duyệt.** Người dùng yêu cầu "build luôn production, làm giao diện đầy đủ", cho phép tự push và merge, rồi vắng tới chiều nên không phỏng vấn được. Thiết kế: `docs/design/phase-4/01-web-app.md`.
+
+| Quyết định (AI chọn) | Phương án bị loại |
+| --- | --- |
+| Backend một tiến trình: FastAPI + SQLite (SQLAlchemy, `packages/storage`) + một luồng nền chạy job lần lượt. Lý do: WSL chưa bật Docker Desktop integration (`docker` không chạy được trong WSL), máy không có Postgres, Redis, Temporal cài sẵn | Dựng ngay Temporal + Postgres + MinIO + Redis theo spec (không chạy được trên máy hiện tại); chỉ làm UI với dữ liệu giả |
+| Tạo bảng bằng `create_all`, chưa dùng Alembic | Alembic migration ngay từ đầu |
+| Trích xuất chạy trong tiến trình con (terminate được khi tạm dừng/hủy); dịch và render chạy trong tiến trình server | Mọi bước trong tiến trình server (không dừng được extraction); mọi bước là tiến trình con (khó báo tiến độ dịch) |
+| `render.ir.json` vẫn giữ bản dịch hiện tại; bảng `block_revisions` giữ lịch sử. Ghi file nguyên tử, khóa theo sách. Đoạn sửa tay được áp lại sau khi chạy lại pipeline | Lưu từng block vào DB (đổi cả renderer); lưu bản sửa ra file riêng |
+| Khởi động lại server: sách đang chờ/đang chạy tự xếp lại hàng đợi và chạy tiếp từ cache | Đánh dấu tạm dừng, chờ người dùng bấm tiếp tục |
+| Lỗi bất kỳ trong job: sách chuyển `failed`, hiện thông báo lỗi trên dòng sách, nút "Thử lại" | Dừng luồng nền; bỏ qua lỗi |
+| Glossary tay (người dùng thêm/đổi thuật ngữ trong màn duyệt); thuật ngữ có trong batch được đưa vào prompt và cache key. Đổi thuật ngữ thì dịch lại các đoạn chứa nó, trừ đoạn đã sửa tay | Chờ làm glossary tự sinh (Giai đoạn 4) rồi mới có bảng thuật ngữ; dịch lại cả đoạn đã sửa tay |
+| "Dịch lại đoạn này" gọi model ngay trong request, bỏ qua cache; "Dịch lại N đoạn" theo thuật ngữ chạy nền và render lại sau khi xong | Mọi việc dịch lại đều chạy nền |
+| Sửa tay: ô sửa là văn bản thô, thẻ định dạng (`<m1>…</m1>`) hiện nguyên; server kiểm tra thẻ khớp nguồn trước khi lưu, sai thì báo lỗi | Trình sửa WYSIWYG (contentEditable) |
+| Không hiện các phần chưa có chức năng: tab Xưng hô, Văn phong; tùy chọn Tra cứu web, Duyệt thuật ngữ trước khi dịch | Hiện nút/tùy chọn bị vô hiệu hóa (placeholder UI, trái AGENTS.md mục 3) |
+| Model khi thêm sách: model đã chọn của từng profile ở trang Cài đặt (AI local, Cloud API). Đổi model của sách: chuyển giữa các profile này | Lấy danh sách model trực tiếp từ server mỗi lần mở hộp thoại |
+| Cloud: gửi `Authorization: Bearer <key>`, bỏ `reasoning_effort`, `context_window` 128.000, `max_output_tokens` 8.192 (`app.yaml`). `ProviderSettings.reasoning_effort` cho phép `null` | Dùng chung tham số Ollama cho cloud |
+| API key lưu trong SQLite trên máy, API không bao giờ trả lại key (chỉ `has_api_key`) | Lưu vào file `.env`; hiển thị lại key đã che |
+| Kiểu dàn trang (Gọn/Cân bằng/Thoáng), khổ giấy, phông thân bài nằm trong `app.yaml`; cỡ chữ và lề ghi đè được trong hộp thoại | Thêm profile vào `render.yaml` của package rendering |
+| QA: ký tự thiếu trong phông thân bài (fontTools + `fc-match`), trang trống (PyMuPDF), số đoạn HTML so với IR (comment `<!--block:id-->` do renderer chèn). Thiếu ký tự là cảnh báo (WeasyPrint dùng phông khác của máy nếu có) | Kiểm tra glyph qua log của WeasyPrint; không làm QA |
+| Nhận diện ngôn ngữ nguồn: tỷ lệ chữ cái theo hệ chữ, rồi đếm stopword cho ngôn ngữ Latin (danh sách trong `app.yaml`) | Thêm thư viện phát hiện ngôn ngữ |
+| Routing bằng hash (`#/books/<id>`), không thêm thư viện router; icon `lucide-react`; pdf.js bản `legacy` (bản thường dùng `Map.getOrInsertComputed`, Chromium hiện tại chưa có) | react-router; tự vẽ icon SVG; pdf.js bản thường |
+| Màn duyệt tải lười (code-split) để trang Thư viện không phải tải pdf.js | Một bundle duy nhất |
+| Prompt lên `app-1` (thêm `{glossary}`), cache của bản thử không dùng lại | Giữ nguyên template, ghép glossary vào system prompt |

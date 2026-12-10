@@ -50,7 +50,7 @@ def _run(args: argparse.Namespace) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     cache = TranslationCache(out_dir / CACHE_FILE_NAME)
     with OpenAICompatibleProvider(settings.provider) as provider:
-        translator = Translator(settings, Genre(args.genre), provider, cache)
+        translator = Translator(settings, Genre(args.genre), provider, cache, glossary=[])
         rendered = translator.translate(document)
     target = out_dir / RENDER_IR_FILE_NAME
     target.write_text(rendered.model_dump_json(indent=2), encoding="utf-8")

@@ -7,7 +7,14 @@ from pathlib import Path
 from abt_translation.errors import TranslationError
 
 
-def cache_key(text: str, system: str, user_template: str, model: str, context: list[str]) -> str:
+def cache_key(
+    text: str,
+    system: str,
+    user_template: str,
+    model: str,
+    context: list[str],
+    glossary: list[str],
+) -> str:
     """Compute the cache key of one item translation.
 
     Args:
@@ -16,11 +23,14 @@ def cache_key(text: str, system: str, user_template: str, model: str, context: l
         user_template: User message template.
         model: Model identifier.
         context: Context texts sent with the item.
+        glossary: Glossary section sent with the item.
 
     Returns:
         Hex SHA-256 digest.
     """
-    material = json.dumps([text, system, user_template, model, context], ensure_ascii=False)
+    material = json.dumps(
+        [text, system, user_template, model, context, glossary], ensure_ascii=False
+    )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 

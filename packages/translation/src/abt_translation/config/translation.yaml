@@ -3,7 +3,7 @@
 source_lang: English
 target_lang: Vietnamese
 target_lang_code: vi
-prompt_version: "trial-3"
+prompt_version: "app-1"
 item_marker: "@@"
 
 translate_types: [heading, paragraph, list_item, caption, footnote, table]
@@ -32,9 +32,16 @@ review:
 user_prompt: |
   Context (preceding text, for reference only, do not translate):
   {context}
-
+  {glossary}
   Items to translate:
   {items}
+
+glossary_prompt: |
+
+  Glossary (always translate these terms exactly as given):
+  {entries}
+
+glossary_entry: "- {source} => {target}"
 
 genres:
   technical:
