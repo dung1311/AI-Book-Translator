@@ -66,7 +66,7 @@ def validate_layout_settings(settings: InspectionSettings) -> None:
 
 
 def validate_text_patterns(settings: InspectionSettings) -> None:
-    """Check that every regular expression in the ``text`` section compiles.
+    """Check that every regular expression in the ``text`` and ``merge`` sections compiles.
 
     Args:
         settings: Inspection settings to check.
@@ -75,7 +75,14 @@ def validate_text_patterns(settings: InspectionSettings) -> None:
         InspectionConfigError: If a pattern is not a valid regular expression.
     """
     text = settings.text
-    patterns = [*text.math_fonts, *text.ambiguous_fonts, text.footnote_marker_pattern]
+    patterns = [
+        *text.math_fonts,
+        *text.ambiguous_fonts,
+        text.footnote_marker_pattern,
+        settings.merge.ignorable_pattern,
+        settings.merge.continue_end_pattern,
+        settings.merge.continue_start_pattern,
+    ]
     for pattern in patterns:
         try:
             regex.compile(pattern)

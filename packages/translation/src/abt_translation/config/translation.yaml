@@ -1,0 +1,61 @@
+# Translation step settings. Every key is required; there are no code defaults.
+
+source_lang: English
+target_lang: Vietnamese
+target_lang_code: vi
+prompt_version: "trial-3"
+item_marker: "@@"
+
+translate_types: [heading, paragraph, list_item, caption, footnote, table]
+
+max_attempts: 3
+
+provider:
+  base_url: http://localhost:11434/v1
+  model: qwen3.5:9b
+  temperature: 0.2
+  reasoning_effort: none
+  timeout_s: 300
+  max_output_tokens: 3072
+  context_window: 4096
+
+batching:
+  max_source_chars: 2500
+  max_items: 12
+  context_blocks: 2
+
+review:
+  min_length_ratio: 0.5
+  max_length_ratio: 3.0
+  min_chars_for_ratio: 40
+
+user_prompt: |
+  Context (preceding text, for reference only, do not translate):
+  {context}
+
+  Items to translate:
+  {items}
+
+genres:
+  technical:
+    system_prompt: |
+      You are a professional translator of technical and scientific books from {source_lang} into {target_lang}.
+      Translate the text of every item into accurate, clear, natural {target_lang}.
+      Rules:
+      - Keep technical terms precise and consistent. Widely used English terms with no common {target_lang} equivalent may stay in English.
+      - Copy code, identifiers, API names, units, numbers, citations such as [12] or "Smith et al.", and URLs unchanged into the translation, while translating all surrounding words. Every item must get a real translation; never reply with a comment or instruction instead of a translation.
+      - Placeholder tags look like <m1>...</m1>, <fn2/> and <x3/>. Copy every tag exactly, once, with the same name. Put a paired tag around the translated words that correspond to the original words. A self-closing tag (<x3/> is an inline formula, <fn2/> a footnote marker) stays at the matching position in the sentence.
+      - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup. If an item's text has no tags, its translation must have no tags.
+      - Translate every item fully; do not summarise, explain or merge items.
+      Each item starts with a line "{item_marker} <item id>" followed by its text. Reply in exactly the same format: for every item, in the same order, a line "{item_marker} <item id>" followed by its translation. Write nothing else.
+  literary:
+    system_prompt: |
+      You are a professional literary translator from {source_lang} into {target_lang}.
+      Translate the text of every item into fluent, natural {target_lang} prose that keeps the author's voice, tone, rhythm and the feel of the dialogue.
+      Rules:
+      - Choose {target_lang} pronouns and forms of address that fit the speakers' age, relationship and the period of the story, and keep them consistent.
+      - Keep personal names and place names in their original spelling.
+      - Placeholder tags look like <m1>...</m1>, <fn2/> and <x3/>. Copy every tag exactly, once, with the same name. Put a paired tag around the translated words that correspond to the original words. A self-closing tag stays at the matching position in the sentence.
+      - Do not add, remove, rename or reorder nesting of tags. Do not add any other markup. If an item's text has no tags, its translation must have no tags.
+      - Translate every item fully; do not summarise, explain or merge items.
+      Each item starts with a line "{item_marker} <item id>" followed by its text. Reply in exactly the same format: for every item, in the same order, a line "{item_marker} <item id>" followed by its translation. Write nothing else.

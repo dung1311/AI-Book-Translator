@@ -1,0 +1,26 @@
+# Render step settings. Every key is required; there are no code defaults.
+
+image_dpi: 200
+inline_math_scale: 1.0
+inline_math_padding_pt: 0.5
+figure_padding_pt: 2.0
+
+page:
+  size: A4
+  margin: 22mm 20mm 24mm 20mm
+
+fonts:
+  body: ["DejaVu Serif"]
+  heading: ["Ubuntu Sans", "DejaVu Sans"]
+  mono: ["DejaVu Sans Mono"]
+
+text:
+  font_size_pt: 11
+  line_height: 1.5
+
+labels:
+  untranslated: "Chưa dịch được"
+  review_title: "Đối chiếu bản dịch"
+  source_column: "Bản gốc"
+  translation_column: "Bản dịch"
+  status_column: "Trạng thái"

@@ -151,12 +151,38 @@ class TextSettings(StrictModel):
             for them to count as adjacent.
         footnote_marker_pattern: Regular expression a superscript span must match to be
             a footnote marker.
+        min_vertical_overlap: Minimum vertical overlap between a span and a block box,
+            relative to the shorter height, for the span to belong to the box.
     """
 
     math_fonts: list[str]
     ambiguous_fonts: list[str]
     math_join_gap_pt: Annotated[float, Field(ge=0.0)]
     footnote_marker_pattern: Annotated[str, Field(min_length=1)]
+    min_vertical_overlap: Annotated[float, Field(gt=0.0, le=1.0)]
+
+
+class MergeSettings(StrictModel):
+    """Settings for joining paragraphs split by page or region breaks.
+
+    Attributes:
+        paragraph_types: Block types that can be joined with a following block of the
+            same type.
+        skip_types: Block types that may lie between the two parts; they are moved
+            after the joined block.
+        ignorable_pattern: Regular expression matching the whole text of a paragraph
+            that may lie between the two parts, such as a stray page number.
+        continue_end_pattern: Regular expression the end of a paragraph's text must
+            match for the paragraph to continue in the next one.
+        continue_start_pattern: Regular expression the start of the next paragraph's
+            text must match for it to be a continuation.
+    """
+
+    paragraph_types: Annotated[list[Annotated[BlockType, Field(strict=False)]], Field(min_length=1)]
+    skip_types: list[Annotated[BlockType, Field(strict=False)]]
+    ignorable_pattern: Annotated[str, Field(min_length=1)]
+    continue_end_pattern: Annotated[str, Field(min_length=1)]
+    continue_start_pattern: Annotated[str, Field(min_length=1)]
 
 
 class InspectionSettings(StrictModel):
@@ -172,6 +198,7 @@ class InspectionSettings(StrictModel):
         extract: Extraction settings.
         table: Table recognition settings.
         text: Styled text extraction settings.
+        merge: Paragraph joining settings.
     """
 
     layout: LayoutSettings
@@ -183,6 +210,7 @@ class InspectionSettings(StrictModel):
     extract: ExtractSettings
     table: TableSettings
     text: TextSettings
+    merge: MergeSettings
 
 
 class ScanKind(StrEnum):

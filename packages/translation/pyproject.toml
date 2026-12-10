@@ -5,6 +5,9 @@ description = "Translation providers, prompts, batching, validation and cache ke
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abt-contracts",
+    "httpx>=0.28.1,<0.29",
+    "pyyaml>=6.0.3,<7",
+    "regex>=2026.11.15",
 ]
 
 [build-system]
@@ -13,3 +16,6 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 abt-contracts = { workspace = true }
+
+[project.scripts]
+abt-translate = "abt_translation.cli:main"

@@ -147,3 +147,11 @@ Hạn chế đã biết:
 - Số thứ tự placeholder có thể nhảy cóc sau khi tách số đầu footnote (ví dụ bắt đầu từ `x2`).
 - Link bị dấu câu chen giữa vẫn là nhiều thẻ, đúng như các ô link trong PDF (`[<m1>Wu et al.</m1>, <m2>2016</m2>]`).
 - Block Docling đã nối sai qua trang (ví dụ `b_000350`: "we have" + "variable:") vẫn sai; thuộc feature "Ghép đoạn".
+
+## 12. Sửa lỗi khi chạy thử end-to-end (10/12/2026, đã duyệt)
+
+- **Mất dòng đầu của đoạn trên PDF xuất từ Word (`May-Short-Stories.pdf`):**
+  - Nguyên nhân: box của Docling chỉ cao khoảng 6 pt, còn span của PyMuPDF cao 16 pt. Tâm span dòng đầu nằm ngay trên mép box, nên span bị bỏ. Heading và 70+ đoạn hội thoại có `text = ""`; truyện mất 910 từ.
+  - Sửa: span thuộc box có khoảng ngang chứa tâm span và **độ chồng dọc** lớn nhất. Độ chồng dọc được tính theo chiều cao nhỏ hơn và phải ≥ `text.min_vertical_overlap` (0.3); hòa thì chọn box nhỏ nhất. Vẫn loại span có tâm nằm trong bảng/hình/công thức.
+  - Kiểm lại: YOLO và NLP giữ nguyên 100% từ so với trước; truyện không còn block chữ rỗng.
+- **Gạch nối mềm (U+00AD, sách Planet eBook):** dòng kết thúc bằng gạch nối mềm luôn được nối liền với dòng sau và bỏ gạch, kể cả qua ranh giới box. Gạch nối mềm ở giữa chữ bị xóa. Gạch nối mềm ở cuối block được giữ lại để bước ghép đoạn nối tiếp, rồi xóa.

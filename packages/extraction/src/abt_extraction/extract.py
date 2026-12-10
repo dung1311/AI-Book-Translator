@@ -7,14 +7,16 @@ from abt_contracts.ir.inspection import InspectionSettings
 from abt_extraction.assemble import assemble
 from abt_extraction.backends import create_extractor
 from abt_extraction.inspect.inspector import open_pdf, source_info
+from abt_extraction.merge import ParagraphMerger
 
 
 def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
-    """Extract every page of a PDF in a single batch and assemble the document.
+    """Extract every page of a PDF in a single batch, join continued paragraphs and
+    assemble the document.
 
     Args:
         pdf_path: Path to the PDF file.
-        settings: Settings providing the ``layout`` and ``extract`` sections.
+        settings: Settings providing the ``layout``, ``extract`` and ``merge`` sections.
 
     Returns:
         The assembled document.
@@ -34,4 +36,7 @@ def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
 
     extractor = create_extractor(settings)
     batch = extractor.extract_pages(pdf_path, 1, page_count)
-    return assemble(source_info(pdf_path), page_count, [batch], extractor.name)
+    merged = batch.model_copy(
+        update={"blocks": ParagraphMerger(settings.merge).merge(batch.blocks)}
+    )
+    return assemble(source_info(pdf_path), page_count, [merged], extractor.name)

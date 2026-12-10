@@ -36,6 +36,24 @@ def _area(rect: Rect) -> float:
     return (rect[2] - rect[0]) * (rect[3] - rect[1])
 
 
+def _vertical_overlap(span: Rect, box: Rect) -> float:
+    """Return the vertical overlap of a span and a box relative to the shorter height.
+
+    Args:
+        span: Span rectangle.
+        box: Block box rectangle.
+
+    Returns:
+        Overlap height divided by the smaller of the two heights, or 0 when either
+        height is zero.
+    """
+    overlap = min(span[3], box[3]) - max(span[1], box[1])
+    shorter = min(span[3] - span[1], box[3] - box[1])
+    if overlap <= 0 or shorter <= 0:
+        return 0.0
+    return overlap / shorter
+
+
 def _split_footnote_label(composed: ComposedText) -> tuple[ComposedText, str | None]:
     """Move a leading footnote placeholder out of a footnote's text.
 
@@ -69,6 +87,7 @@ class TextComposer:
         """
         self._doc = pymupdf.open(pdf_path)
         self._reader = SpanReader(settings)
+        self._min_overlap = settings.min_vertical_overlap
 
     def __enter__(self) -> "TextComposer":
         """Return the composer for use in a ``with`` block."""
@@ -86,8 +105,11 @@ class TextComposer:
     def _assign(self, blocks: list[ExtractedBlock]) -> dict[_BoxKey, list[Span]]:
         """Assign every span of the blocks' pages to at most one text block box.
 
-        A span goes to the smallest text block box containing its centre, unless its
-        centre lies in a table, figure or equation box.
+        A span whose centre lies in a table, figure or equation box is dropped. Other
+        spans go to the text block box whose horizontal range contains the span centre
+        and whose vertical overlap with the span, relative to the shorter of the two
+        heights, is largest and at least ``min_vertical_overlap``; ties go to the
+        smallest box.
 
         Args:
             blocks: Blocks of a batch.
@@ -105,16 +127,21 @@ class TextComposer:
                     excluding[box.page].append(box.bbox)
 
         assigned: dict[_BoxKey, list[Span]] = defaultdict(list)
+        min_overlap = self._min_overlap
         for page_number, candidates in text_boxes.items():
             page = self._doc.load_page(page_number - 1)
             for span in self._reader.read_page(page, self._doc):
                 point = center(span.bbox)
                 if any(contains(rect, point) for rect in excluding[page_number]):
                     continue
-                inside = [(key, rect) for key, rect in candidates if contains(rect, point)]
-                if inside:
-                    key, _rect = min(inside, key=lambda item: _area(item[1]))
-                    assigned[key].append(span)
+                scored = [
+                    (_vertical_overlap(span.bbox, rect), -_area(rect), key)
+                    for key, rect in candidates
+                    if rect[0] <= point[0] <= rect[2]
+                ]
+                best = max(scored, default=None)
+                if best is not None and best[0] >= min_overlap:
+                    assigned[best[2]].append(span)
         return assigned
 
     def _mark_leading_label(
