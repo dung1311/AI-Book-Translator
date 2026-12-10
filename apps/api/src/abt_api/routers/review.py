@@ -28,13 +28,13 @@ from abt_api.schemas import (
     TermSave,
 )
 from abt_contracts.ir.book import FootnoteRefMark, LinkMark, Mark
-from abt_contracts.ir.translation import RenderBlock
+from abt_contracts.ir.translation import RenderBlock, RenderDocument
 from abt_library.errors import ConflictError
 from abt_library.services.documents import counts, now
 from abt_library.services.export import ExportOptions
 from abt_library.services.glossary import affected_blocks
 from abt_library.services.review import find_block
-from abt_storage.models import Render
+from abt_storage.models import Book, GlossaryTerm, Render
 
 router = APIRouter(prefix="/api/books/{book_id}")
 
@@ -165,24 +165,28 @@ def mark_image(app: ServicesDep, book_id: str, block_id: str, mark_name: str) ->
     return Response(app.review.mark_image(book_id, block_id, mark_name), media_type=_PNG_MEDIA)
 
 
+def term_out(term: GlossaryTerm, rendered: RenderDocument | None) -> TermOut:
+    """Convert a glossary term into its API model with its affected block count."""
+    return TermOut(
+        id=term.id,
+        source=term.source,
+        target=term.target,
+        kind=term.kind,
+        origin=term.origin,
+        block_count=0 if rendered is None else len(affected_blocks(rendered, term.source, set())),
+    )
+
+
+def glossary_out(app: Services, book: Book) -> list[TermOut]:
+    """Return the glossary of a book as API models."""
+    rendered = None if book.render_ir_key is None else app.books.render_document(book)
+    return [term_out(term, rendered) for term in app.glossary.terms(book.id)]
+
+
 @router.get("/glossary")
 def glossary(app: ServicesDep, book_id: str) -> list[TermOut]:
     """Return the glossary of a book with the number of blocks containing each term."""
-    app.book(book_id)
-    book = app.book(book_id)
-    terms = app.glossary.terms(book_id)
-    rendered = None if book.render_ir_key is None else app.books.render_document(book)
-    return [
-        TermOut(
-            id=term.id,
-            source=term.source,
-            target=term.target,
-            block_count=0
-            if rendered is None
-            else len(affected_blocks(rendered, term.source, set())),
-        )
-        for term in terms
-    ]
+    return glossary_out(app, app.book(book_id))
 
 
 @router.post("/glossary/preview")
@@ -206,15 +210,16 @@ async def save_term(app: ServicesDep, book_id: str, request: TermSave) -> TermOu
     """
     book = app.book(book_id)
     term = app.glossary.save(book_id, request.source, request.target)
-    found = affected_blocks(
-        app.review.document(book_id), term.source, app.review.manual_blocks(book_id)
-    )
+    if book.render_ir_key is None:
+        return term_out(term, None)
+    rendered = app.books.render_document(book)
+    found = affected_blocks(rendered, term.source, app.review.manual_blocks(book_id))
     if request.retranslate:
-        targets = tuple(block.block_id for block in found if not block.manual)
+        targets = [block.block_id for block in found if not block.manual]
         if targets:
             note = _TERM_NOTE.format(source=term.source, target=term.target)
-            await app.jobs.start_revision(book, list(targets), note)
-    return TermOut(id=term.id, source=term.source, target=term.target, block_count=len(found))
+            await app.jobs.start_revision(book, targets, note)
+    return term_out(term, rendered)
 
 
 @router.delete("/glossary/{term_id}", status_code=204)

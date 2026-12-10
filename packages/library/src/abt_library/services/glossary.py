@@ -12,6 +12,10 @@ from abt_library.services.documents import now
 from abt_storage.models import GlossaryTerm
 from abt_translation.prompts import plain_text, term_pattern
 
+MANUAL_ORIGIN = "manual"
+AUTO_ORIGIN = "auto"
+TERM_KIND = "term"
+
 
 @dataclass(frozen=True)
 class AffectedBlock:
@@ -124,12 +128,15 @@ class GlossaryService:
                         book_id=book_id,
                         source=source,
                         target=target,
+                        kind=TERM_KIND,
+                        origin=MANUAL_ORIGIN,
                         created_at=stamp,
                         updated_at=stamp,
                     )
                     session.add(term)
                 else:
                     term.target = target
+                    term.origin = MANUAL_ORIGIN
                     term.updated_at = stamp
         except IntegrityError as exc:
             raise ConflictError(f"Term {source} already exists") from exc

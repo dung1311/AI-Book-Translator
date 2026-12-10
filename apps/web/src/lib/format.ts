@@ -87,6 +87,7 @@ export function inTab(book: Book, tab: LibraryTab): boolean {
 
 export const STEP_LABELS: Record<string, string> = {
   extract: "Đang trích xuất",
+  prepare: "Đang chuẩn bị",
   translate: "Đang dịch",
   render: "Đang dựng PDF",
   retranslate: "Đang dịch lại",

@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "description": "A book was created from an uploaded PDF.",
+  "properties": {
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "author": {
+      "title": "Author",
+      "type": "string"
+    },
+    "file_name": {
+      "title": "File Name",
+      "type": "string"
+    },
+    "page_count": {
+      "title": "Page Count",
+      "type": "integer"
+    },
+    "genre": {
+      "title": "Genre",
+      "type": "string"
+    },
+    "source_lang": {
+      "title": "Source Lang",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "author",
+    "file_name",
+    "page_count",
+    "genre",
+    "source_lang"
+  ],
+  "title": "DocumentUploaded",
+  "type": "object"
+}

@@ -13,6 +13,7 @@ from abt_contracts.ir.translation import (
     RENDER_SCHEMA_VERSION,
     BatchingSettings,
     BlockTranslation,
+    BookNotes,
     Genre,
     GlossaryEntry,
     RenderBlock,
@@ -29,7 +30,13 @@ from abt_translation.errors import (
     SourceIrError,
     TranslationStopped,
 )
-from abt_translation.prompts import glossary_section, select_glossary, system_prompt, user_prompt
+from abt_translation.prompts import (
+    glossary_section,
+    notes_section,
+    select_glossary,
+    system_prompt,
+    user_prompt,
+)
 from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
 from abt_translation.validation.placeholders import placeholder_error, restore_tag_case
 from abt_translation.validation.reply import parse_reply
@@ -145,6 +152,7 @@ class Translator:
         provider: OpenAICompatibleProvider,
         cache: CacheStore,
         glossary: list[GlossaryEntry],
+        notes: BookNotes | None = None,
     ) -> None:
         """Create a translator.
 
@@ -155,25 +163,31 @@ class Translator:
             cache: Translation cache.
             glossary: Required term translations; entries are sent with the batches
                 whose items contain the term.
+            notes: Book summary, style guide and forms of address, or ``None``.
         """
         self._settings = settings
         self._genre = genre
         self._provider = provider
         self._cache = cache
         self._glossary = glossary
+        self._notes = notes
         self._system = system_prompt(settings, genre)
         self.stats = RunStats()
 
     def _key(self, item: Item, context: list[str]) -> str:
         """Return the cache key of an item in its batch context."""
         entries = select_glossary(self._glossary, [item])
+        notes = notes_section(self._settings, self._notes, [item.text, *context])
+        extra = [glossary_section(self._settings, entries)] if entries else []
+        if notes:
+            extra.append(notes)
         return cache_key(
             item.text,
             self._system,
             self._settings.user_prompt,
             self._settings.provider.model,
             context,
-            [glossary_section(self._settings, entries)] if entries else [],
+            extra,
         )
 
     def _request(self, items: list[Item], context: list[str]) -> dict[str, str]:
@@ -193,7 +207,12 @@ class Translator:
                 reaches the context window.
             ProviderError: If the endpoint fails.
         """
-        user = user_prompt(self._settings, items, context, select_glossary(self._glossary, items))
+        notes = notes_section(
+            self._settings, self._notes, [*(item.text for item in items), *context]
+        )
+        user = user_prompt(
+            self._settings, items, context, select_glossary(self._glossary, items), notes
+        )
         try:
             result = self._provider.complete(self._system, user)
         except OutputTruncatedError as exc:

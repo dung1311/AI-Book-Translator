@@ -17,6 +17,9 @@ x-app: &app
     ABT_REDIS_URL: redis://redis:6379/0
     ABT_OLLAMA_URL: ${OLLAMA_URL:?}
     ABT_VLLM_URL: ${VLLM_URL:?}
+    ABT_SEARXNG_URL: http://searxng:8080
+    ABT_KAFKA_BOOTSTRAP: kafka-1:9092,kafka-2:9092,kafka-3:9092
+    ABT_NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
     ABT_WORK_DIR: /work
     HF_HUB_OFFLINE: "1"
   depends_on: &app-deps
@@ -26,6 +29,43 @@ x-app: &app
       condition: service_completed_successfully
     redis:
       condition: service_healthy
+
+x-kafka: &kafka
+  image: apache/kafka:4.4.0
+  profiles: ["kafka"]
+  restart: unless-stopped
+  environment: &kafka-env
+    CLUSTER_ID: ${KAFKA_CLUSTER_ID:?}
+    KAFKA_PROCESS_ROLES: broker,controller
+    KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+    KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+    KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+    KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+    KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+    KAFKA_LOG_DIRS: /var/lib/kafka/data
+    KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+    KAFKA_MIN_INSYNC_REPLICAS: 2
+    KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+    KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+    KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+    KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+  healthcheck:
+    test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+    interval: 10s
+    timeout: 10s
+    retries: 12
+    start_period: 20s
+  mem_limit: 1g
+
+x-kafka-app: &kafka-app
+  <<: *app
+  profiles: ["kafka"]
+  mem_limit: 384m
+  depends_on:
+    <<: *app-deps
+    kafka-init:
+      condition: service_completed_successfully
 
 services:
   postgres:
@@ -183,6 +223,16 @@ services:
     command: ["abt-worker-io"]
     mem_limit: 768m
 
+  searxng:
+    image: searxng/searxng:2026.11.29-254cb8159
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?}
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./infrastructure/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 512m
+
   ollama:
     image: ollama/ollama:0.40.10
     profiles: ["gpu-ollama"]
@@ -194,9 +244,90 @@ services:
     volumes:
       - ${OLLAMA_MODELS_DIR:?}:/root/.ollama/models
     gpus: all
-    mem_limit: 4g
+    mem_limit: 10g
+
+  kafka-1:
+    <<: *kafka
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092
+    volumes:
+      - kafka-1-data:/var/lib/kafka/data
+
+  kafka-2:
+    <<: *kafka
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092
+    volumes:
+      - kafka-2-data:/var/lib/kafka/data
+
+  kafka-3:
+    <<: *kafka
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:9092
+    volumes:
+      - kafka-3-data:/var/lib/kafka/data
+
+  kafka-init:
+    image: apache/kafka:4.4.0
+    profiles: ["kafka"]
+    depends_on:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/scripts/create-topics.sh"]
+    environment:
+      BOOTSTRAP: kafka-1:9092,kafka-2:9092,kafka-3:9092
+    volumes:
+      - ./infrastructure/kafka/create-topics.sh:/scripts/create-topics.sh:ro
+    mem_limit: 512m
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    profiles: ["kafka"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_CLUSTERS_0_NAME: abt
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+    ports:
+      - 127.0.0.1:8081:8080
+    mem_limit: 512m
+
+  outbox-relay:
+    <<: *kafka-app
+    command: ["abt-outbox-relay"]
+
+  cost-meter:
+    <<: *kafka-app
+    command: ["abt-consumer", "cost-meter"]
+
+  tm-indexer:
+    <<: *kafka-app
+    command: ["abt-consumer", "tm-indexer"]
+
+  audit-log:
+    <<: *kafka-app
+    command: ["abt-consumer", "audit-log"]
+
+  notifier:
+    <<: *kafka-app
+    command: ["abt-consumer", "notifier"]
 
 volumes:
   postgres-data:
   redis-data:
   s3-data:
+  kafka-1-data:
+  kafka-2-data:
+  kafka-3-data:

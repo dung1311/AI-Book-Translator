@@ -3,7 +3,7 @@
 source_lang: English
 target_lang: Vietnamese
 target_lang_code: vi
-prompt_version: "app-1"
+prompt_version: "app-2"
 item_marker: "@@"
 
 translate_types: [heading, paragraph, list_item, caption, footnote, table]
@@ -30,7 +30,7 @@ review:
   min_chars_for_ratio: 40
 
 user_prompt: |
-  Context (preceding text, for reference only, do not translate):
+  {notes}Context (preceding text, for reference only, do not translate):
   {context}
   {glossary}
   Items to translate:
@@ -42,6 +42,19 @@ glossary_prompt: |
   {entries}
 
 glossary_entry: "- {source} => {target}"
+
+notes:
+  section: |
+    Notes about this book (follow them):
+    {parts}
+
+  summary: "About the book: {text}"
+  style: "Style guide: {text}"
+  address: |-
+    Forms of address in dialogue (use exactly these {target_lang} words):
+    {entries}
+  address_entry: '- {speaker} speaking to {listener}: calls themself "{self_term}", calls {listener} "{other_term}"'
+  max_address_entries: 8
 
 genres:
   technical:

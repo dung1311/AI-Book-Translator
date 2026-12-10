@@ -1,1 +1,0 @@
-"""Translation memory embedding consumer."""

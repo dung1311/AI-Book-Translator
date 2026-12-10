@@ -15,7 +15,7 @@ from temporalio.client import Client, WorkflowFailureError
 
 from abt_api.container import Services
 from abt_api.jobs import JobService
-from abt_api.routers import books, review
+from abt_api.routers import activity, books, notes, review
 from abt_api.routers import settings as settings_routes
 from abt_library.errors import (
     AppConfigError,
@@ -28,6 +28,7 @@ from abt_library.infrastructure import Infrastructure, connect
 from abt_library.services.documents import BookStore
 from abt_library.services.export import ExportService
 from abt_library.services.glossary import GlossaryService
+from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore
 from abt_library.services.review import ReviewService
 from abt_library.services.uploads import UploadService
@@ -75,7 +76,8 @@ def build_services(settings: AppSettings, infra: Infrastructure, client: Client)
         exporter=ExportService(render_settings, settings.render),
         review=ReviewService(infra.sessions, books_store, render_settings),
         glossary=GlossaryService(infra.sessions),
-        jobs=JobService(client, infra.sessions, books_store, settings.jobs),
+        notes=NotesStore(infra.sessions),
+        jobs=JobService(client, infra.sessions, books_store, settings),
     )
 
 
@@ -130,6 +132,8 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
     app.add_exception_handler(WorkflowFailureError, handle_workflow)
     app.include_router(books.router)
     app.include_router(review.router)
+    app.include_router(notes.router)
+    app.include_router(activity.router)
     app.include_router(settings_routes.router)
     if serve_web:
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")

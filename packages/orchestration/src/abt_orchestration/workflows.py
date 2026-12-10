@@ -27,6 +27,9 @@ from abt_orchestration import (
     queue_for,
 )
 
+REVIEW_MESSAGE = "Chờ duyệt ghi chú dịch"
+PREPARATION_PATCH = "book-preparation"
+
 _NON_RETRYABLE = [
     "TranslationError",
     "SourceIrError",
@@ -178,6 +181,8 @@ class BookJobWorkflow:
         pipeline = _Pipeline(data.job, data.options)
         try:
             await self._extract(pipeline)
+            if workflow.patched(PREPARATION_PATCH):
+                await self._prepare(pipeline, data.review_notes)
             await self._translate(pipeline)
             await self._wait_unpaused(pipeline, JobStep.RENDER)
             await pipeline.status(JobStatus.RUNNING, JobStep.RENDER, total=0)
@@ -225,6 +230,23 @@ class BookJobWorkflow:
             except ActivityError as error:
                 if not isinstance(error.cause, CancelledError):
                     raise
+
+    async def _prepare(self, pipeline: _Pipeline, review: bool) -> None:
+        """Prepare the book notes, then pause for the user when review is requested."""
+        await self._wait_unpaused(pipeline, JobStep.PREPARE)
+        await pipeline.status(JobStatus.RUNNING, JobStep.PREPARE, total=0)
+        prepared = await pipeline.call(
+            Activity.PREPARE_BOOK,
+            pipeline.job,
+            queue_for(self._profile),
+            pipeline.options.prepare_timeout_s,
+            heartbeat=True,
+            result_type=bool,
+        )
+        if prepared and review:
+            self._paused = True
+            await pipeline.status(JobStatus.PAUSED, JobStep.PREPARE, message=REVIEW_MESSAGE)
+            await workflow.wait_condition(lambda: not self._paused)
 
     async def _translate(self, pipeline: _Pipeline) -> None:
         """Translate every batch with bounded concurrency, honouring pause."""

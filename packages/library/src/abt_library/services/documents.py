@@ -1,7 +1,7 @@
 """Book rows, their source IR and the snapshots of their render IR."""
 
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from abt_contracts.events import Envelope, TranslationEdited, make_event
 from abt_contracts.ir.book import BookDocument
 from abt_contracts.ir.translation import BlockTranslation, RenderDocument, TranslationStatus
 from abt_library import keys
@@ -16,6 +17,7 @@ from abt_library.errors import ConflictError, NotFoundError
 from abt_library.infrastructure import Infrastructure
 from abt_rendering.render import load_render_ir
 from abt_storage.models import BlockRevision, Book
+from abt_storage.outbox import add_events
 from abt_translation.translator import load_source_ir
 
 MANUAL = "manual"
@@ -127,8 +129,14 @@ class BookStore:
             raise NotFoundError(f"Book {book_id} not found")
         return book
 
-    def update(self, book_id: str, **fields: object) -> None:
-        """Set fields of a book row if the book still exists, and publish the change."""
+    def update(self, book_id: str, *, events: Sequence[Envelope] = (), **fields: object) -> None:
+        """Set fields of a book row if the book still exists, and publish the change.
+
+        Args:
+            book_id: Book identifier.
+            events: Outbox events written in the same transaction.
+            **fields: Column values to set.
+        """
         with self._infra.sessions.begin() as session:
             book = session.get(Book, book_id)
             if book is None:
@@ -136,6 +144,7 @@ class BookStore:
             for name, value in fields.items():
                 setattr(book, name, value)
             book.updated_at = now()
+            add_events(session, events)
         self._infra.events.publish(book_id)
 
     def source_pdf(self, book_id: str) -> Path:
@@ -165,15 +174,22 @@ class BookStore:
         return load_render_ir(self._infra.objects.path(book.render_ir_key))
 
     def write_render(
-        self, book_id: str, update: RenderUpdate, revisions: list[BlockRevision]
+        self,
+        book_id: str,
+        update: RenderUpdate,
+        revisions: list[BlockRevision],
+        correlation_id: str = "",
     ) -> RenderDocument:
         """Replace a book's render IR with a new snapshot under a row lock.
+
+        A ``TranslationEdited`` event is written for each revision.
 
         Args:
             book_id: Book identifier.
             update: Builds the new render IR from the current one (``None`` when the
                 book has none yet).
             revisions: Revision rows recorded in the same transaction.
+            correlation_id: Workflow id or request origin of the events.
 
         Returns:
             The new render IR.
@@ -207,7 +223,26 @@ class BookStore:
             book.failed_count = total.failed
             book.review_count = total.review
             book.updated_at = now()
+            sources = {block.id: block.text for block in document.blocks}
             for revision in revisions:
                 session.add(revision)
+            add_events(
+                session,
+                [
+                    make_event(
+                        TranslationEdited(
+                            block_id=revision.block_id,
+                            kind=revision.kind,
+                            source_text=sources.get(revision.block_id, ""),
+                            previous_text=revision.previous_text,
+                            text=revision.text,
+                            note=revision.note,
+                        ),
+                        book_id,
+                        correlation_id,
+                    )
+                    for revision in revisions
+                ],
+            )
         self._infra.events.publish(book_id)
         return document

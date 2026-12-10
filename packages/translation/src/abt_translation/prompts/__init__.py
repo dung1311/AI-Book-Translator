@@ -2,7 +2,13 @@
 
 import regex
 
-from abt_contracts.ir.translation import Genre, GlossaryEntry, TranslationSettings
+from abt_contracts.ir.translation import (
+    AddressEntry,
+    BookNotes,
+    Genre,
+    GlossaryEntry,
+    TranslationSettings,
+)
 from abt_translation.batching import Item
 
 _CONTEXT_SEPARATOR = "\n\n"
@@ -63,6 +69,69 @@ def glossary_section(settings: TranslationSettings, entries: list[GlossaryEntry]
     return settings.glossary_prompt.format(entries=lines)
 
 
+def select_address(entries: list[AddressEntry], texts: list[str], limit: int) -> list[AddressEntry]:
+    """Return the forms of address whose speaker or listener is named in the texts.
+
+    Entries naming both characters come first.
+
+    Args:
+        entries: Forms of address of the book.
+        texts: Item and context texts of a batch.
+        limit: Most entries returned.
+
+    Returns:
+        Selected entries.
+    """
+    plain = [plain_text(text) for text in texts]
+
+    def named(name: str) -> bool:
+        pattern = term_pattern(name)
+        return any(pattern.search(text) for text in plain)
+
+    scored = []
+    for index, entry in enumerate(entries):
+        hits = named(entry.speaker) + named(entry.listener)
+        if hits:
+            scored.append((-hits, index, entry))
+    return [entry for _hits, _index, entry in sorted(scored, key=lambda row: row[:2])[:limit]]
+
+
+def notes_section(settings: TranslationSettings, notes: BookNotes | None, texts: list[str]) -> str:
+    """Build the book notes section of a user message.
+
+    Args:
+        settings: Translation settings.
+        notes: Book notes, or ``None`` when the book has none.
+        texts: Item and context texts of the batch, used to select forms of address.
+
+    Returns:
+        Notes section, or an empty string when there is nothing to send.
+    """
+    if notes is None:
+        return ""
+    templates = settings.notes
+    parts: list[str] = []
+    if notes.summary.strip():
+        parts.append(templates.summary.format(text=notes.summary.strip()))
+    if notes.style.strip():
+        parts.append(templates.style.format(text=notes.style.strip()))
+    address = select_address(notes.address, texts, templates.max_address_entries)
+    if address:
+        lines = "\n".join(
+            templates.address_entry.format(
+                speaker=entry.speaker,
+                listener=entry.listener,
+                self_term=entry.self_term,
+                other_term=entry.other_term,
+            )
+            for entry in address
+        )
+        parts.append(templates.address.format(entries=lines, target_lang=settings.target_lang))
+    if not parts:
+        return ""
+    return templates.section.format(parts="\n".join(parts))
+
+
 def system_prompt(settings: TranslationSettings, genre: Genre) -> str:
     """Build the system message of a genre.
 
@@ -99,6 +168,7 @@ def user_prompt(
     items: list[Item],
     context: list[str],
     glossary: list[GlossaryEntry],
+    notes: str,
 ) -> str:
     """Build the user message of a batch.
 
@@ -107,11 +177,13 @@ def user_prompt(
         items: Items to translate.
         context: Preceding source texts.
         glossary: Glossary entries used by the batch.
+        notes: Book notes section of the batch.
 
     Returns:
-        User message with the context, glossary and items substituted.
+        User message with the notes, context, glossary and items substituted.
     """
     return settings.user_prompt.format(
+        notes=notes,
         context=_CONTEXT_SEPARATOR.join(context),
         glossary=glossary_section(settings, glossary),
         items=format_items(settings.item_marker, items),

@@ -7,6 +7,9 @@ dependencies = [
     "pydantic>=2.14,<3",
 ]
 
+[project.scripts]
+abt-event-schemas = "abt_contracts.events.export:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

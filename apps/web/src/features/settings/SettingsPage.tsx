@@ -2,8 +2,11 @@
 
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type ConnectionResult, type ProfileKey, type Settings } from "../../api/client";
+import { api, type ConnectionResult, type ProfileKey, type Settings, type Usage } from "../../api/client";
 import { Segmented, errorText, useToast } from "../../components/ui";
+import { formatDuration, formatNumber } from "../../lib/format";
+
+const USAGE_DAYS = 30;
 
 type Runtime = "ollama" | "vllm";
 
@@ -227,12 +230,79 @@ export function SettingsPage() {
         </label>
       </section>
 
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20 }}>
         <button className="btn btn-primary" disabled={saving} onClick={() => void save()}>
           {saving && <Loader2 className="spin" size={16} />}
           Lưu thay đổi
         </button>
       </div>
+
+      <UsageCard />
     </main>
+  );
+}
+
+function UsageCard() {
+  const toast = useToast();
+  const [usage, setUsage] = useState<Usage | null>(null);
+  useEffect(() => {
+    api.usage(USAGE_DAYS).then(setUsage, (error: unknown) => toast(errorText(error), true));
+  }, [toast]);
+  if (!usage) return null;
+  const totals = usage.rows.reduce(
+    (sum, row) => ({
+      requests: sum.requests + row.requests,
+      tokens: sum.tokens + row.tokens_in + row.tokens_out,
+      cost: sum.cost + row.cost_usd,
+    }),
+    { requests: 0, tokens: 0, cost: 0 },
+  );
+  const { pending, oldest_age_s: oldest } = usage.outbox;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2 className="card-title">Mức sử dụng model · {usage.days} ngày</h2>
+        <span className="small">
+          {formatNumber(totals.requests)} lượt gọi · {formatNumber(totals.tokens)} token · ${totals.cost.toFixed(2)}
+        </span>
+      </div>
+      {usage.rows.length === 0 ? (
+        <div className="muted">Chưa có số liệu.</div>
+      ) : (
+        <table className="notes-table">
+          <thead>
+            <tr>
+              <th>Ngày</th>
+              <th>Model</th>
+              <th className="num">Lượt gọi</th>
+              <th className="num">Token vào</th>
+              <th className="num">Token ra</th>
+              <th className="num">Chi phí</th>
+            </tr>
+          </thead>
+          <tbody>
+            {usage.rows.map((row) => (
+              <tr key={`${row.day}-${row.profile}-${row.model}`}>
+                <td>{row.day}</td>
+                <td>
+                  {row.model} <span className="muted">· {row.profile === "local" ? "local" : "cloud"}</span>
+                </td>
+                <td className="num">{formatNumber(row.requests)}</td>
+                <td className="num">{formatNumber(row.tokens_in)}</td>
+                <td className="num">{formatNumber(row.tokens_out)}</td>
+                <td className="num">${row.cost_usd.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="field-hint" style={{ marginTop: 12 }}>
+        {pending === 0
+          ? "Mọi sự kiện đã được gửi lên Kafka."
+          : `${formatNumber(pending)} sự kiện chờ gửi lên Kafka${
+              oldest !== null ? `, cũ nhất ${formatDuration(oldest)} trước` : ""
+            }.`}
+      </div>
+    </section>
   );
 }

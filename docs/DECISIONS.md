@@ -214,3 +214,39 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Không chuyển dữ liệu SQLite cũ (`data/app/`) sang hệ mới | Viết script migrate dữ liệu 4.1 |
 | Một image chung `ai-book-translator-app` (ubuntu 24.04, Python 3.12 qua uv, web build sẵn, phông DejaVu/Noto, pango) cho api, migrate và các worker | Image riêng cho từng service |
 | Phông: bỏ "Ubuntu Sans" (bản 0.869 thiếu chữ Việt dựng sẵn như "ạ", "ệ"; QA của hộp thoại Xuất PDF báo 42 ký tự thiếu). Tiêu đề dùng "Noto Sans", lựa chọn thân bài thêm "Noto Serif", "Noto Sans"; image cài `fonts-noto-core` | Giữ Ubuntu Sans và để WeasyPrint tự lấy ký tự từ phông khác (tiêu đề lẫn hai phông) |
+
+## Feature 2.2 — Chuẩn bị bản dịch: tóm tắt, thuật ngữ, xưng hô, văn phong (10/12/2026)
+
+**AI tự quyết** (người dùng: "bỏ follow agent file đi, giờ hãy build production luôn"). Thiết kế: `docs/design/phase-2/02-book-preparation.md`.
+
+| Quyết định (AI chọn) | Phương án bị loại |
+| --- | --- |
+| Bước `prepare` chạy giữa trích xuất và dịch, là một activity trên hàng đợi model của profile (gpu cho local, io cho cloud), có heartbeat; chạy một lần cho mỗi sách (`books.prepared_at`) | Chuẩn bị trong API khi upload; mỗi lần dịch lại đều chuẩn bị lại |
+| Tra cứu web qua SearXNG tự host (container `searxng`, API JSON), lấy nội dung trang bằng trafilatura, ưu tiên Wikipedia/Goodreads…; kết quả cache theo định danh sách (SHA-256 của tên + tác giả, bảng `book_briefs`) | Gọi API tìm kiếm trả phí; để model tự "nhớ" về sách |
+| Lỗi mạng khi tra cứu không làm hỏng job: ghi lý do vào `research_message`, chuẩn bị tiếp từ nội dung sách; lý do hiện rõ ở tab Tổng quan của trang Ghi chú dịch | Fail cả job khi SearXNG lỗi |
+| Thuật ngữ tự sinh: model trích theo từng đoạn sách, đếm tần suất (giữ từ xuất hiện ≥ 2 lần, tối đa 150), rồi dịch theo lô; lưu `kind` (nhân vật/địa danh/tổ chức/thuật ngữ) và `origin` (manual/auto) | Chỉ dùng thuật ngữ người dùng nhập; NER bằng spaCy |
+| Xưng hô (bảng `address_terms`, cặp người nói → người nghe) và văn phong chỉ sinh cho sách văn học; prompt dịch chỉ đưa các cặp có nhân vật xuất hiện trong lô (tối đa 8) | Đưa toàn bộ bảng xưng hô vào mọi prompt |
+| Ghi chú (tóm tắt, văn phong, xưng hô) nằm trong prompt người dùng `app-2` và trong khóa cache bản dịch | Đặt trong system prompt; không đưa vào khóa cache |
+| Chuẩn bị lại chỉ thay mục `auto`, giữ mục `manual` | Xóa hết rồi sinh lại |
+| Tùy chọn "Duyệt thuật ngữ trước khi dịch": workflow tự tạm dừng ở bước `prepare` với thông báo "Chờ duyệt ghi chú dịch"; nút "Duyệt và bắt đầu dịch" gửi signal resume | Màn hình duyệt chặn riêng ngoài Temporal |
+| Workflow đang chạy từ bản trước vẫn chạy tiếp: `workflow.patched("book-preparation")`, trường mới của input có giá trị mặc định | Terminate các workflow cũ khi nâng cấp |
+| Trang "Ghi chú dịch" (`#/books/<id>/notes`) gồm 4 tab Tổng quan / Thuật ngữ / Xưng hô / Văn phong | Nhét vào bảng Thuật ngữ của màn duyệt |
+
+## Feature 5.1 — Kafka: outbox, relay, consumer, DLQ (10/12/2026)
+
+**AI tự quyết** (người dùng: "build production luôn"). Thiết kế: `docs/design/phase-5/01-kafka-events.md`.
+
+| Quyết định (AI chọn) | Phương án bị loại |
+| --- | --- |
+| 3 node Kafka 4.4 (image `apache/kafka`) chạy chế độ kết hợp broker + controller (KRaft), RF=3, `min.insync.replicas=2`, heap 512MB, tắt auto-create topic; topic tạo bằng job `kafka-init` | 3 controller riêng + 3 broker (tốn RAM); Redpanda; Confluent image |
+| Toàn bộ đường event nằm trong profile `kafka` (bật sẵn trong `COMPOSE_PROFILES` của `.env.example`); tắt profile thì outbox chỉ dồn lại, dịch vẫn chạy | Bắt buộc chạy Kafka |
+| Outbox ghi cùng transaction với thay đổi nghiệp vụ qua `abt_storage.outbox.add_events`; `BookStore.update(events=...)`, `write_render` tự sinh `TranslationEdited` từ revision | Publish thẳng từ activity; trigger Postgres |
+| Relay: `SELECT … FOR UPDATE SKIP LOCKED` theo thứ tự id, producer idempotent `acks=all`, flush rồi mới đánh dấu `published_at`; lỗi thì purge hàng đợi producer và rollback | Debezium/CDC; đánh dấu trước rồi gửi |
+| Envelope và payload Pydantic trong `abt_contracts.events`, xuất JSON Schema bằng `abt-event-schemas` (lưu ở `packages/contracts/schemas/events`) | Avro + schema registry |
+| `InferenceCompleted` gửi một lần cho mỗi activity (batch dịch, chuẩn bị, dịch lại đoạn), key là `job_id` | Một event cho mỗi request model |
+| Consumer là một lệnh `abt-consumer <group>`, mỗi group một container; at-least-once, commit offset sau khi xử lý; chống trùng bằng `INSERT … ON CONFLICT DO NOTHING` vào `processed_events` trong cùng transaction với tác dụng; retry 5 lần (backoff ×2) rồi sang `<topic>.dlq` kèm header lý do | Auto commit; một tiến trình chạy cả 4 group |
+| `cost-meter` cộng vào `usage_daily`; giá model cấu hình trong `kafka.prices` (USD/1M token), model không có giá tính 0 | Ghi cứng bảng giá provider |
+| `tm-indexer` chỉ nhúng đoạn người dùng sửa tay (`kind=manual`), model `qwen3-embedding:0.6b` (1024 chiều) qua API `/v1/embeddings` của Ollama, chỉ mục HNSW cosine | Nhúng mọi đoạn đã dịch; dùng model embedding cloud |
+| `notifier` chỉ báo job loại `book` (xong / lỗi): ghi Redis stream `notifications` → SSE `/api/notifications` → toast trên web; webhook tùy chọn `NOTIFY_WEBHOOK_URL` | Desktop notification của hệ điều hành; báo cả job dịch lại đoạn và xuất PDF |
+| Trang Cài đặt có thẻ "Mức sử dụng model" (30 ngày, `/api/usage`) và số event outbox chưa gửi | Chỉ xem qua Kafka UI |
+| Kafka UI: kafbat/kafka-ui v1.5.1 ở `127.0.0.1:8081` | Redpanda Console; AKHQ |

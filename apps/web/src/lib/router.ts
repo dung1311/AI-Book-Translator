@@ -5,11 +5,14 @@ import { useEffect, useState } from "react";
 export type Route =
   | { name: "library" }
   | { name: "settings" }
-  | { name: "review"; bookId: string; blockId: string | null };
+  | { name: "review"; bookId: string; blockId: string | null }
+  | { name: "notes"; bookId: string };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "");
   if (path === "/settings") return { name: "settings" };
+  const notes = /^\/books\/([0-9a-f]{32})\/notes$/.exec(path);
+  if (notes) return { name: "notes", bookId: notes[1] };
   const review = /^\/books\/([0-9a-f]{32})(?:\/([\w.-]+))?$/.exec(path);
   if (review) return { name: "review", bookId: review[1], blockId: review[2] ?? null };
   return { name: "library" };
@@ -17,6 +20,7 @@ export function parseRoute(hash: string): Route {
 
 export function routeHash(route: Route): string {
   if (route.name === "settings") return "#/settings";
+  if (route.name === "notes") return `#/books/${route.bookId}/notes`;
   if (route.name === "review")
     return `#/books/${route.bookId}${route.blockId ? `/${route.blockId}` : ""}`;
   return "#/";

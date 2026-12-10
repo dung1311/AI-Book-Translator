@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   BookA,
+  NotebookPen,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -391,6 +392,14 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
           onClick={() => setGlossary(glossary ? null : { seed: null })}
         >
           <BookA size={17} /> Thuật ngữ
+        </button>
+        <button
+          className="btn btn-secondary"
+          style={{ height: 42 }}
+          title="Tóm tắt, thuật ngữ, xưng hô, văn phong"
+          onClick={() => navigate({ name: "notes", bookId })}
+        >
+          <NotebookPen size={17} /> Ghi chú dịch
         </button>
         <button className="btn btn-primary" style={{ height: 42 }} disabled={bookBusy} onClick={() => setExporting(true)}>
           Xuất PDF

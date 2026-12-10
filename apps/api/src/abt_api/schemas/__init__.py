@@ -31,6 +31,8 @@ class BookCreate(BaseModel):
     source_lang: str
     profile: ProfileKey
     model: str
+    web_research: bool
+    review_glossary: bool
 
 
 class BookUpdate(BaseModel):
@@ -64,6 +66,9 @@ class BookOut(BaseModel):
     review_count: int
     has_translation: bool
     has_output: bool
+    web_research: bool
+    review_glossary: bool
+    prepared: bool
     created_at: datetime
     updated_at: datetime
 
@@ -176,6 +181,8 @@ class TermOut(BaseModel):
     id: int
     source: str
     target: str
+    kind: str
+    origin: str
     block_count: int
 
 
@@ -300,3 +307,86 @@ class ConnectionResult(BaseModel):
     ok: bool
     models: list[str]
     error: str | None
+
+
+class CharacterOut(BaseModel):
+    """Character found by the preparation step."""
+
+    name: str
+    gender: str
+    role: str
+
+
+class SourceOut(BaseModel):
+    """Web page used by the preparation step."""
+
+    title: str
+    url: str
+
+
+class AddressOut(BaseModel):
+    """Form of address between two characters."""
+
+    id: int
+    speaker: str
+    listener: str
+    self_term: str
+    other_term: str
+    origin: str
+
+
+class AddressIn(BaseModel):
+    """Form of address to save."""
+
+    speaker: str
+    listener: str
+    self_term: str
+    other_term: str
+
+
+class NotesOut(BaseModel):
+    """Translation notes of a book."""
+
+    book: BookOut
+    prepared: bool
+    summary: str
+    style: str
+    characters: list[CharacterOut]
+    sources: list[SourceOut]
+    research_message: str
+    terms: list[TermOut]
+    address: list[AddressOut]
+
+
+class NotesIn(BaseModel):
+    """Summary and style guide to save."""
+
+    summary: str
+    style: str
+
+
+class UsageRow(BaseModel):
+    """Model usage of one day, profile and model."""
+
+    day: str
+    profile: str
+    model: str
+    requests: int
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float
+
+
+class OutboxStatus(BaseModel):
+    """Events waiting for the outbox relay."""
+
+    pending: int
+    oldest_age_s: float | None
+
+
+class UsageOut(BaseModel):
+    """Model usage of the last days and the state of the event pipeline."""
+
+    days: int
+    rows: list[UsageRow]
+    outbox: OutboxStatus

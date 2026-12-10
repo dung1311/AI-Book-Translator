@@ -3,7 +3,7 @@
 export type ProfileKey = "local" | "cloud";
 export type Genre = "technical" | "literary";
 export type JobStatus = "queued" | "running" | "paused" | "cancelled" | "done" | "failed";
-export type JobStep = "extract" | "translate" | "render" | "retranslate";
+export type JobStep = "extract" | "prepare" | "translate" | "render" | "retranslate";
 
 export interface Book {
   id: string;
@@ -27,6 +27,9 @@ export interface Book {
   review_count: number;
   has_translation: boolean;
   has_output: boolean;
+  web_research: boolean;
+  review_glossary: boolean;
+  prepared: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -117,7 +120,30 @@ export interface Term {
   id: number;
   source: string;
   target: string;
+  kind: "person" | "place" | "organization" | "term";
+  origin: "manual" | "auto";
   block_count: number;
+}
+
+export interface Address {
+  id: number;
+  speaker: string;
+  listener: string;
+  self_term: string;
+  other_term: string;
+  origin: "manual" | "auto";
+}
+
+export interface Notes {
+  book: Book;
+  prepared: boolean;
+  summary: string;
+  style: string;
+  characters: { name: string; gender: string; role: string }[];
+  sources: { title: string; url: string }[];
+  research_message: string;
+  terms: Term[];
+  address: Address[];
 }
 
 export interface Affected {
@@ -219,6 +245,30 @@ function json(method: string, body: unknown): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
+export interface UsageRow {
+  day: string;
+  profile: string;
+  model: string;
+  requests: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost_usd: number;
+}
+
+export interface Usage {
+  days: number;
+  rows: UsageRow[];
+  outbox: { pending: number; oldest_age_s: number | null };
+}
+
+export interface Notice {
+  event_id: string;
+  book_id: string;
+  level: "success" | "error";
+  text: string;
+  occurred_at: string;
+}
+
 export const api = {
   options: () => request<Options>("/api/options"),
   books: () => request<Book[]>("/api/books"),
@@ -236,6 +286,8 @@ export const api = {
     source_lang: string;
     profile: ProfileKey;
     model: string;
+    web_research: boolean;
+    review_glossary: boolean;
   }) => request<Book>("/api/books", json("POST", body)),
   changeModel: (id: string, profile: ProfileKey, model: string) =>
     request<Book>(`/api/books/${id}`, json("PATCH", { profile, model })),
@@ -259,12 +311,21 @@ export const api = {
     request<Term>(`/api/books/${id}/glossary`, json("POST", { source, target, retranslate })),
   deleteTerm: (id: string, termId: number) =>
     request<void>(`/api/books/${id}/glossary/${termId}`, { method: "DELETE" }),
+  notes: (id: string) => request<Notes>(`/api/books/${id}/notes`),
+  saveNotes: (id: string, summary: string, style: string) =>
+    request<Notes>(`/api/books/${id}/notes`, json("PUT", { summary, style })),
+  saveAddress: (id: string, entry: Omit<Address, "id" | "origin">) =>
+    request<Address>(`/api/books/${id}/address`, json("POST", entry)),
+  deleteAddress: (id: string, addressId: number) =>
+    request<void>(`/api/books/${id}/address/${addressId}`, { method: "DELETE" }),
+  prepareAgain: (id: string) => request<Book>(`/api/books/${id}/prepare`, { method: "POST" }),
   exportInfo: (id: string) => request<ExportInfo>(`/api/books/${id}/export`),
   exportPdf: (id: string, body: ExportRequest) =>
     request<Qa>(`/api/books/${id}/export`, json("POST", body)),
   settings: () => request<Settings>("/api/settings"),
   saveSettings: (body: Omit<Settings, "has_api_key"> & { api_key: string | null }) =>
     request<Settings>("/api/settings", json("PUT", body)),
+  usage: (days: number) => request<Usage>(`/api/usage?days=${days}`),
   testConnection: (profile: ProfileKey, base_url: string, api_key: string | null) =>
     request<ConnectionResult>("/api/settings/test", json("POST", { profile, base_url, api_key })),
 };
@@ -278,4 +339,5 @@ export const urls = {
   markImage: (id: string, blockId: string, mark: string) =>
     `/api/books/${id}/blocks/${blockId}/marks/${mark}.png`,
   events: "/api/events",
+  notifications: "/api/notifications",
 };

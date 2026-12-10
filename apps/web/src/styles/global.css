@@ -1374,3 +1374,158 @@ mark {
     width: auto;
   }
 }
+
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.option-title {
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* Translation notes */
+.notice-info {
+  background: var(--surface-muted);
+  color: var(--text);
+  align-items: center;
+}
+
+.back-link {
+  margin-bottom: 14px;
+}
+
+.notes-head {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.notes-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.notes-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+}
+
+.notes-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.notes-subtitle {
+  font-size: 14px;
+  margin: 18px 0 8px;
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plain-list a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.notes-toolbar {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr auto;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.address-toolbar {
+  grid-template-columns: 1fr 1fr 1fr 1fr auto;
+}
+
+.notes-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.notes-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notes-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.notes-table tr:last-child td {
+  border-bottom: none;
+}
+
+.notes-table .num {
+  text-align: right;
+  width: 90px;
+}
+
+.notes-table .row-actions {
+  display: table-cell;
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.notes-table .row-actions > * {
+  vertical-align: middle;
+}
+
+.input-compact {
+  height: 34px;
+}
+
+.btn-small {
+  height: 32px;
+  padding: 0 12px;
+  margin-right: 6px;
+}
+
+@media (max-width: 860px) {
+  .notes-grid,
+  .notes-toolbar,
+  .address-toolbar {
+    grid-template-columns: 1fr;
+  }
+}

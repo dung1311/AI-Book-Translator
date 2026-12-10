@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "description": "The translation of a block changed after the first run.",
+  "properties": {
+    "block_id": {
+      "title": "Block Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "source_text": {
+      "title": "Source Text",
+      "type": "string"
+    },
+    "previous_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous Text"
+    },
+    "text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Text"
+    },
+    "note": {
+      "title": "Note",
+      "type": "string"
+    }
+  },
+  "required": [
+    "block_id",
+    "kind",
+    "source_text",
+    "previous_text",
+    "text",
+    "note"
+  ],
+  "title": "TranslationEdited",
+  "type": "object"
+}

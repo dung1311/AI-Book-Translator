@@ -13,6 +13,7 @@ import {
   Cpu,
   Ban,
   FileText,
+  NotebookPen,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { api, urls, type Book } from "../../api/client";
@@ -71,7 +72,12 @@ function StatusCell({ book }: { book: Book }) {
     const pct = percent(book);
     const indeterminate = book.step === "extract" || book.step === "render" || pct === null;
     let sub = "";
-    if (book.step === "extract") sub = `${formatNumber(book.page_count)} trang · bước tiếp theo: dịch`;
+    if (book.step === "extract") sub = `${formatNumber(book.page_count)} trang · bước tiếp theo: chuẩn bị`;
+    else if (book.step === "prepare")
+      sub =
+        book.progress_total > 0
+          ? `Tóm tắt, thuật ngữ, xưng hô, văn phong · ${formatNumber(book.progress_done)} / ${formatNumber(book.progress_total)} bước`
+          : "Tóm tắt, thuật ngữ, xưng hô, văn phong";
     else if (book.step === "render") sub = "Dàn trang và xuất PDF tiếng Việt";
     else if (book.progress_total > 0) {
       sub = `${formatNumber(book.progress_done)} / ${formatNumber(book.progress_total)} đoạn`;
@@ -91,6 +97,22 @@ function StatusCell({ book }: { book: Book }) {
     );
   }
   if (book.status === "queued") return <span className="chip chip-neutral">Đang chờ</span>;
+  if (book.status === "paused" && book.step === "prepare") {
+    return (
+      <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+        <span className="chip chip-warning">Chờ duyệt ghi chú dịch</span>
+        <button
+          className="link-btn"
+          onClick={(event) => {
+            event.stopPropagation();
+            navigate({ name: "notes", bookId: book.id });
+          }}
+        >
+          Xem và duyệt <ArrowRight size={15} />
+        </button>
+      </div>
+    );
+  }
   if (book.status === "paused" || book.status === "cancelled") {
     const pct = percent(book);
     return (
@@ -183,6 +205,11 @@ export function LibraryPage() {
         icon: <FileText size={16} />,
         disabled: !book.has_translation,
         onSelect: () => navigate({ name: "review", bookId: book.id, blockId: null }),
+      },
+      {
+        label: "Ghi chú dịch (thuật ngữ, xưng hô, văn phong)",
+        icon: <NotebookPen size={16} />,
+        onSelect: () => navigate({ name: "notes", bookId: book.id }),
       },
       {
         label: "Đổi model…",

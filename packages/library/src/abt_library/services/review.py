@@ -5,6 +5,7 @@ import base64
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from abt_contracts.events import API_ORIGIN
 from abt_contracts.ir.book import Box
 from abt_contracts.ir.rendering import RenderSettings
 from abt_contracts.ir.translation import (
@@ -43,7 +44,11 @@ def find_block(document: RenderDocument, block_id: str) -> RenderBlock:
 
 
 def apply_retranslations(
-    books: BookStore, book_id: str, results: dict[str, BlockTranslation], note: str
+    books: BookStore,
+    book_id: str,
+    results: dict[str, BlockTranslation],
+    note: str,
+    correlation_id: str,
 ) -> None:
     """Write new block translations into the render IR and record revisions.
 
@@ -52,6 +57,7 @@ def apply_retranslations(
         book_id: Book identifier.
         results: New translation per block id.
         note: Revision note.
+        correlation_id: Workflow id of the change.
     """
     stamp = now()
     revisions: list[BlockRevision] = []
@@ -74,7 +80,7 @@ def apply_retranslations(
         )
         return replace_translations(current, results)
 
-    books.write_render(book_id, update, revisions)
+    books.write_render(book_id, update, revisions, correlation_id)
 
 
 class ReviewService:
@@ -156,7 +162,7 @@ class ReviewService:
             )
             return replace_translations(current, {block_id: translation})
 
-        self._books.write_render(book_id, update, revisions)
+        self._books.write_render(book_id, update, revisions, API_ORIGIN)
         return stored[0]
 
     def history(self, book_id: str, block_id: str) -> list[BlockRevision]:

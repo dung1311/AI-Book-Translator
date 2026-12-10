@@ -10,30 +10,29 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 4. Tài liệu thiết kế của feature đang làm (xem bên dưới)
 5. Khi cần: `docs/AI_Book_Translator_Spec.md`, `docs/FEATURES.md`
 
-## Trạng thái hiện tại (10/12/2026, tối)
+## Trạng thái hiện tại (10/12/2026, đêm)
 
-- **Feature 4.2 — backend phân tán chạy bằng Docker Compose** (AI tự quyết theo quyền người dùng cho; các quyết định chờ duyệt): `docker compose up -d --build` → http://127.0.0.1:8765, Temporal UI http://127.0.0.1:8080. Thiết kế: `docs/design/phase-4/02-distributed-backend.md`; quyết định: `docs/DECISIONS.md`, mục "Feature 4.2".
-  - Postgres (Alembic, `abt-migrate`), S3 (SeaweedFS), Temporal (workflow `BookJobWorkflow`, `RevisionWorkflow`, `RetranslateBlockWorkflow`, `RenderWorkflow`), Redis (stream SSE, token bucket cloud), worker `cpu`/`gpu`/`io`, Ollama trong container.
-  - Domain dùng chung ở `packages/library` (`abt_library`); API (`apps/api`) và worker (`workers/*`) là lớp mỏng.
-  - Giao diện giữ nguyên như Feature 4.1. Dữ liệu SQLite cũ (`data/app/`) không được chuyển.
-- Feature 4.1 (giao diện web) đã merge vào `main`; các quyết định còn chờ duyệt.
-- Feature 2.1, 3.1, sửa extraction, ghép đoạn tối thiểu: đã duyệt, đã merge.
-- Trước đó: Feature 1.1, 1.1b, 1.2, 1.4, 1.5 đã merge; 1.3 tạm dừng.
-- **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret; model layout trong `models/docling` (`uv run docling-tools models download layout -o models/docling`); Ollama có `qwen3.5:9b` ở `OLLAMA_MODELS_DIR`.
+Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
+
+- **Feature 2.2 — chuẩn bị bản dịch** (`docs/design/phase-2/02-book-preparation.md`): bước `prepare` giữa trích xuất và dịch; SearXNG tra cứu web (cache `book_briefs`), tóm tắt + nhân vật, thuật ngữ tự sinh, bảng xưng hô và văn phong cho sách văn học; trang "Ghi chú dịch" 4 tab; tùy chọn "Tra cứu web" và "Duyệt thuật ngữ trước khi dịch". Đã chạy thật với *Dr Jekyll and Mr Hyde*.
+- **Feature 5.1 — Kafka** (`docs/design/phase-5/01-kafka-events.md`): outbox cùng transaction, relay, 3 node KRaft, 4 consumer (`audit-log`, `cost-meter`, `tm-indexer`, `notifier`), DLQ, Kafka UI, thẻ "Mức sử dụng model" ở Cài đặt, toast khi sách dịch xong. Drill đạt 4/4: `docs/drills/2026-12-10-kafka.md`.
+- **Feature 4.2 — backend phân tán** (`docs/design/phase-4/02-distributed-backend.md`): Postgres, S3 (SeaweedFS), Temporal, Redis, worker `cpu`/`gpu`/`io`, Ollama trong container.
+- Feature 4.1, 2.1, 3.1, 1.x: đã merge (1.3 tạm dừng).
+- **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret + `KAFKA_CLUSTER_ID`; model layout trong `models/docling`; Ollama có `qwen3.5:9b` và `qwen3-embedding:0.6b` ở `OLLAMA_MODELS_DIR`.
 
 ## Câu hỏi mở
 
-- Duyệt các quyết định của Feature 4.1 và 4.2 (DECISIONS), đặc biệt: SeaweedFS thay MinIO; render IR lưu thành snapshot trên S3 thay vì bảng block; một stream Redis cho cả thư viện thay vì stream theo job; không chuyển dữ liệu cũ.
-- Chất lượng dịch của `qwen3.5:9b`: xưng hô chưa nhất quán. Cần bảng xưng hô, glossary tự sinh (Feature 2.2), hoặc model lớn hơn/cloud.
-- Ý tưởng (chưa quyết): tách pipeline extraction cho sách kỹ thuật và văn học.
-- Repo chưa có cấu hình ruff/pyright chung; chưa có test tự động.
+- Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1 (DECISIONS).
+- Chất lượng chuẩn bị với `qwen3.5:9b`: tên nhân vật cùng họ có thể bị gộp (ví dụ "Bennet"), một số cặp xưng hô quan trọng có thể thiếu; người dùng sửa được ở trang Ghi chú dịch. Model lớn hơn hoặc cloud sẽ tốt hơn.
+- Translation memory mới chỉ được ghi (tm-indexer); chưa đưa đoạn tương tự vào prompt dịch.
+- Drill "Kafka tắt hẳn 30 phút" mới chạy bản rút gọn 3 phút.
+- Repo chưa có cấu hình ruff/pyright chung; chưa có test tự động (AGENTS.md: chỉ viết test khi người dùng yêu cầu).
 
 ## Việc tiếp theo
 
-1. Người dùng dùng thử bản Docker, duyệt hoặc sửa quyết định của Feature 4.1, 4.2.
-2. Feature 2.2 — chuẩn bị trước khi dịch: SearXNG + book brief, glossary tự sinh, bảng xưng hô, văn phong; tab Xưng hô, Văn phong; tùy chọn "Duyệt thuật ngữ trước khi dịch".
-3. Feature 5.1 — Kafka: outbox, relay, 3 broker KRaft, consumer, DLQ.
-4. Feature 6.1 — Observability (OpenTelemetry, Prometheus, Grafana).
+1. Feature 6.1 — observability (OpenTelemetry, Prometheus, Grafana) và hoàn thiện production (healthcheck api/worker, cảnh báo outbox/DLQ/lag).
+2. Đưa translation memory vào prompt dịch.
+3. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
 
@@ -42,6 +41,6 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 ## Môi trường
 
 - Python 3.12 qua uv (`uv sync --all-packages` ở thư mục gốc). Nếu cần conda: env `py312`.
-- Docker: `docker compose up -d --build`; xem log `docker compose logs -f worker-cpu worker-gpu worker-io api`.
+- Docker: `docker compose up -d --build`; xem log `docker compose logs -f worker-cpu worker-gpu worker-io api outbox-relay`.
 - Frontend: `pnpm install` trong `apps/web`.
 - Máy chạy chính theo spec: Windows + WSL2 (mã nguồn nằm trong `~/` của WSL, không đặt trong `/mnt/c`).
