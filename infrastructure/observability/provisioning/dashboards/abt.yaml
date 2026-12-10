@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: AI Book Translator
+    folder: AI Book Translator
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/abt-dashboards
+      foldersFromFilesStructure: false

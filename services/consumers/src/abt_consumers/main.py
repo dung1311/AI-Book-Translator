@@ -17,6 +17,7 @@ from abt_consumers.handlers import AuditLog, CostMeter, MemoryIndexer, Notifier
 from abt_consumers.runtime import ConsumerRunner, Handler
 from abt_library.errors import AppConfigError
 from abt_library.settings import AppSettings, load_app_settings
+from abt_library.telemetry import setup_telemetry
 from abt_storage.db import make_engine, make_session_factory
 
 GROUPS = ("cost-meter", "tm-indexer", "audit-log", "notifier")
@@ -60,12 +61,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("group", choices=GROUPS, help="consumer group to run")
     parser.add_argument("--config", type=Path, default=None, help="app.yaml to use")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
         settings = load_app_settings(args.config)
     except AppConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    telemetry = setup_telemetry(settings.telemetry, f"consumer-{args.group}")
     kafka = settings.kafka
     client_id = f"{kafka.client_id}-{args.group}"
     stop = threading.Event()
@@ -77,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, request_stop)
     engine = make_engine(settings.infrastructure.database_url)
     with ExitStack() as resources:
+        if telemetry is not None:
+            resources.callback(telemetry.shutdown)
         resources.callback(engine.dispose)
         handler = build_handler(args.group, settings, resources)
         consumer = Consumer(

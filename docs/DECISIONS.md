@@ -250,3 +250,15 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | `notifier` chỉ báo job loại `book` (xong / lỗi): ghi Redis stream `notifications` → SSE `/api/notifications` → toast trên web; webhook tùy chọn `NOTIFY_WEBHOOK_URL` | Desktop notification của hệ điều hành; báo cả job dịch lại đoạn và xuất PDF |
 | Trang Cài đặt có thẻ "Mức sử dụng model" (30 ngày, `/api/usage`) và số event outbox chưa gửi | Chỉ xem qua Kafka UI |
 | Kafka UI: kafbat/kafka-ui v1.5.1 ở `127.0.0.1:8081` | Redpanda Console; AKHQ |
+
+## Feature 6.1 — Observability và hoàn thiện production (10/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Một container `grafana/otel-lgtm` (Collector, Prometheus, Tempo, Loki, Grafana) trong profile `observability` | Năm container riêng (nặng và nhiều cấu hình hơn cho máy một người dùng); Grafana Cloud (dữ liệu ra ngoài) |
+| Mọi process đẩy OTLP/HTTP (push), không có endpoint `/metrics` để scrape | Prometheus scrape từng process (worker không có HTTP server) |
+| Lag và kích thước DLQ đọc bằng AdminClient trong `outbox-relay` | `kafka-exporter` (dùng sarama, rủi ro với Kafka 4); tính trong từng consumer (thiếu khi consumer chết) |
+| Trace context lưu trong cột `outbox.trace_context`, relay chuyển thành header Kafka | Thêm trường vào `Envelope` (đổi schema event); không nối trace qua Kafka |
+| Log JSON ra stderr luôn bật; OTLP chỉ bật khi có `OTLP_ENDPOINT` | Bắt buộc có lgtm mới chạy được |
+| Cảnh báo provision trong Grafana, chưa có kênh gửi | Alertmanager riêng; gửi qua `NOTIFY_WEBHOOK_URL` (khác mục đích) |
+| Dashboard provision chỉ đọc, sinh từ một script | Sửa tay trong UI (mất khi tạo lại container) |

@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from datetime import UTC, datetime
 
+from opentelemetry import propagate
 from sqlalchemy.orm import Session
 
 from abt_contracts.events import Envelope
@@ -17,6 +18,8 @@ def add_events(session: Session, events: Iterable[Envelope]) -> None:
         events: Events to publish after the transaction commits.
     """
     stamp = datetime.now(UTC).replace(tzinfo=None)
+    trace_context: dict[str, str] = {}
+    propagate.inject(trace_context)
     for event in events:
         session.add(
             OutboxEvent(
@@ -27,5 +30,6 @@ def add_events(session: Session, events: Iterable[Envelope]) -> None:
                 envelope=event.model_dump(mode="json"),
                 created_at=stamp,
                 published_at=None,
+                trace_context=trace_context,
             )
         )

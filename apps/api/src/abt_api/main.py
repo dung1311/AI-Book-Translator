@@ -1,7 +1,6 @@
 """Web application factory and server entry point."""
 
 import argparse
-import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,11 +10,13 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from temporalio.client import Client, WorkflowFailureError
 
 from abt_api.container import Services
 from abt_api.jobs import JobService
-from abt_api.routers import activity, books, notes, review
+from abt_api.metrics import register_library_metrics
+from abt_api.routers import activity, books, health, notes, review
 from abt_api.routers import settings as settings_routes
 from abt_library.errors import (
     AppConfigError,
@@ -33,11 +34,13 @@ from abt_library.services.profiles import ProfileStore
 from abt_library.services.review import ReviewService
 from abt_library.services.uploads import UploadService
 from abt_library.settings import AppSettings, load_app_settings
+from abt_library.telemetry import connect_temporal, setup_telemetry
 from abt_rendering.errors import RenderError
 from abt_rendering.settings import load_render_settings
 from abt_translation.errors import ProviderError, TranslationError
 
-_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+_SERVICE_NAME = "api"
+_UNTRACED_URLS = "api/health,api/notifications,api/events,assets/.*"
 _WORKFLOW_FAILURE_STATUS = 502
 _STATUS_BY_ERROR: list[tuple[type[Exception], int]] = [
     (NotFoundError, 404),
@@ -103,9 +106,9 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         infra = connect(settings)
-        temporal = settings.infrastructure.temporal
-        client = await Client.connect(temporal.address, namespace=temporal.namespace)
+        client = await connect_temporal(settings)
         app.state.services = build_services(settings, infra, client)
+        register_library_metrics(infra.sessions)
         try:
             yield
         finally:
@@ -130,6 +133,7 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
         return JSONResponse(status_code=_WORKFLOW_FAILURE_STATUS, content={"detail": message})
 
     app.add_exception_handler(WorkflowFailureError, handle_workflow)
+    app.include_router(health.router)
     app.include_router(books.router)
     app.include_router(review.router)
     app.include_router(notes.router)
@@ -160,14 +164,22 @@ def main(argv: list[str] | None = None) -> int:
         Process exit code.
     """
     args = _build_parser().parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format=_LOG_FORMAT, stream=sys.stderr)
     try:
         settings = load_app_settings(args.config)
         app = create_app(settings, serve_web=not args.no_web)
     except (AppConfigError, TranslationError, RenderError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    uvicorn.run(app, host=settings.server.host, port=settings.server.port)
+    telemetry = setup_telemetry(settings.telemetry, _SERVICE_NAME)
+    if telemetry is not None:
+        FastAPIInstrumentor.instrument_app(
+            app, tracer_provider=telemetry.tracer_provider, excluded_urls=_UNTRACED_URLS
+        )
+    try:
+        uvicorn.run(app, host=settings.server.host, port=settings.server.port, log_config=None)
+    finally:
+        if telemetry is not None:
+            telemetry.shutdown()
     return 0
 
 

@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer
+from opentelemetry import metrics, propagate, trace
+from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
@@ -21,6 +23,28 @@ _ATTEMPTS_HEADER = "dlq_attempts"
 _MAX_REASON_CHARS = 1000
 
 _log = logging.getLogger(__name__)
+_tracer = trace.get_tracer("abt.consumers")
+_meter = metrics.get_meter("abt.consumers")
+_MESSAGES = _meter.create_counter(
+    "abt.consumer.messages", unit="{message}", description="Consumed messages by outcome"
+)
+_DURATION = _meter.create_histogram(
+    "abt.consumer.duration", unit="s", description="Time to handle one message"
+)
+_HANDLED = "handled"
+_DUPLICATE = "duplicate"
+_RETRIED = "retried"
+_DEAD_LETTERED = "dead_lettered"
+
+
+def _text_headers(message: Message) -> dict[str, str]:
+    """Return the message headers decoded as UTF-8 text."""
+    headers = message.headers() or []
+    pairs = headers.items() if isinstance(headers, dict) else headers
+    return {
+        name: value.decode(errors="replace") if isinstance(value, bytes) else (value or "")
+        for name, value in pairs
+    }
 
 
 class PermanentError(Exception):
@@ -73,8 +97,12 @@ class ConsumerRunner:
         self._producer = producer
         self._settings = settings
 
-    def _apply(self, event: Envelope) -> None:
-        """Handle an event unless the group already processed it, in one transaction."""
+    def _apply(self, event: Envelope) -> bool:
+        """Handle an event unless the group already processed it, in one transaction.
+
+        Returns:
+            Whether the event was handled; ``False`` for a duplicate.
+        """
         with self._sessions.begin() as session:
             recorded = session.execute(
                 insert(ProcessedEvent)
@@ -85,11 +113,36 @@ class ConsumerRunner:
                 .returning(ProcessedEvent.event_id)
             ).first()
             if recorded is None:
-                return
+                return False
             self._handler.handle(session, event)
+            return True
 
     def process(self, message: Message) -> None:
         """Handle one message, retrying failures and sending it to the DLQ at the end.
+
+        Raises:
+            KafkaException: If the DLQ message is not acknowledged.
+        """
+        started = time.monotonic()
+        parent = propagate.extract(_text_headers(message))
+        with _tracer.start_as_current_span(
+            f"process {message.topic()}",
+            context=parent,
+            kind=SpanKind.CONSUMER,
+            attributes={
+                "messaging.system": "kafka",
+                "messaging.destination.name": message.topic() or "",
+                "messaging.consumer.group.name": self._handler.name,
+            },
+        ) as span:
+            outcome = self._process(message)
+            span.set_attribute("abt.outcome", outcome)
+        attributes = {"consumer": self._handler.name, "outcome": outcome}
+        _MESSAGES.add(1, attributes)
+        _DURATION.record(time.monotonic() - started, attributes)
+
+    def _process(self, message: Message) -> str:
+        """Handle one message with retries; return its outcome.
 
         Raises:
             KafkaException: If the DLQ message is not acknowledged.
@@ -98,19 +151,19 @@ class ConsumerRunner:
             event = Envelope.model_validate_json(message.value() or b"")
         except ValidationError as exc:
             self._dead_letter(message, f"Invalid envelope: {exc}", 1)
-            return
+            return _DEAD_LETTERED
         attempts = self._settings.max_attempts
         for attempt in range(1, attempts + 1):
             try:
-                self._apply(event)
-                return
+                return _HANDLED if self._apply(event) else _DUPLICATE
             except PermanentError as exc:
                 self._dead_letter(message, str(exc), attempt)
-                return
+                return _DEAD_LETTERED
             except Exception as exc:
                 if attempt == attempts:
                     self._dead_letter(message, f"{type(exc).__name__}: {exc}", attempt)
-                    return
+                    return _DEAD_LETTERED
+                _MESSAGES.add(1, {"consumer": self._handler.name, "outcome": _RETRIED})
                 delay = self._settings.retry_backoff_s * 2 ** (attempt - 1)
                 _log.warning(
                     "%s failed on %s (attempt %d/%d), retrying in %.1fs: %s",
@@ -122,6 +175,7 @@ class ConsumerRunner:
                     exc,
                 )
                 time.sleep(delay)
+        return _DEAD_LETTERED
 
     def _dead_letter(self, message: Message, reason: str, attempts: int) -> None:
         """Copy a message to the DLQ of its topic with the failure reason.

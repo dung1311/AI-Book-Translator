@@ -30,6 +30,7 @@ from abt_translation.errors import (
     SourceIrError,
     TranslationStopped,
 )
+from abt_translation.metrics import CACHE_LOOKUPS, REPLIES
 from abt_translation.prompts import (
     glossary_section,
     notes_section,
@@ -46,6 +47,11 @@ CACHE_FILE_NAME = "translation-cache.jsonl"
 
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
 _LETTER = regex.compile(r"\p{L}")
+
+_VALID = "valid"
+_INVALID = "invalid"
+_HIT = "hit"
+_MISS = "miss"
 
 _log = logging.getLogger(__name__)
 
@@ -248,6 +254,7 @@ class Translator:
             except InvalidOutputError as exc:
                 last_errors = {item.id: str(exc) for item in remaining}
                 _log.warning("Invalid reply for %d item(s): %s", len(remaining), exc)
+                REPLIES.add(len(remaining), {"outcome": _INVALID})
                 continue
             still: list[Item] = []
             for item in remaining:
@@ -259,6 +266,8 @@ class Translator:
                 else:
                     last_errors[item.id] = error
                     still.append(item)
+            REPLIES.add(len(remaining) - len(still), {"outcome": _VALID})
+            REPLIES.add(len(still), {"outcome": _INVALID})
             remaining = still
             if not remaining or len(items) > 1:
                 break
@@ -293,6 +302,9 @@ class Translator:
             else:
                 outcome.texts[item.id] = cached
                 self.stats.cached_items += 1
+        if use_cache:
+            CACHE_LOOKUPS.add(len(batch.items) - len(pending), {"result": _HIT})
+            CACHE_LOOKUPS.add(len(pending), {"result": _MISS})
         if pending:
             fresh = self._translate(pending, batch.context)
             outcome.texts.update(fresh.texts)
