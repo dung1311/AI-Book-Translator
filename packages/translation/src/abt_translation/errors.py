@@ -23,3 +23,7 @@ class OutputTruncatedError(ProviderError):
 
 class InvalidOutputError(TranslationError):
     """The model reply does not satisfy the expected format or placeholders."""
+
+
+class TranslationStopped(TranslationError):
+    """The run was stopped on request before all batches were translated."""

@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -10,8 +11,10 @@ import regex
 from abt_contracts.ir.book import Block, BlockType, BookDocument
 from abt_contracts.ir.translation import (
     RENDER_SCHEMA_VERSION,
+    BatchingSettings,
     BlockTranslation,
     Genre,
+    GlossaryEntry,
     RenderBlock,
     RenderDocument,
     TranslationInfo,
@@ -20,8 +23,13 @@ from abt_contracts.ir.translation import (
 )
 from abt_translation.batching import Batch, Item, collect_items, make_batches
 from abt_translation.cache import TranslationCache, cache_key
-from abt_translation.errors import InvalidOutputError, OutputTruncatedError, SourceIrError
-from abt_translation.prompts import system_prompt, user_prompt
+from abt_translation.errors import (
+    InvalidOutputError,
+    OutputTruncatedError,
+    SourceIrError,
+    TranslationStopped,
+)
+from abt_translation.prompts import glossary_section, select_glossary, system_prompt, user_prompt
 from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
 from abt_translation.validation.placeholders import placeholder_error, restore_tag_case
 from abt_translation.validation.reply import parse_reply
@@ -33,6 +41,9 @@ _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
 _LETTER = regex.compile(r"\p{L}")
 
 _log = logging.getLogger(__name__)
+
+ProgressCallback = Callable[[int, int], None]
+StopCheck = Callable[[], bool]
 
 
 @dataclass
@@ -86,6 +97,44 @@ def load_source_ir(path: Path) -> BookDocument:
     return document
 
 
+def _selected_batches(
+    items: list[Item], wanted: set[str], settings: BatchingSettings
+) -> list[Batch]:
+    """Group the consecutive items of selected blocks into batches.
+
+    Args:
+        items: All items of the book in reading order.
+        wanted: Ids of the selected blocks.
+        settings: Batch limits.
+
+    Returns:
+        Batches of selected items; the context of a batch is the text of up to
+        ``context_blocks`` non-cell items preceding its first item in ``items``.
+    """
+    batches: list[Batch] = []
+    current: list[Item] = []
+    chars = 0
+    previous: list[str] = []
+    context: list[str] = []
+    for item in items:
+        selected = item.block_id in wanted
+        full = len(current) >= settings.max_items
+        too_long = chars + len(item.text) > settings.max_source_chars
+        if current and (not selected or full or too_long):
+            batches.append(Batch(items=current, context=context))
+            current, chars = [], 0
+        if selected:
+            if not current:
+                context = previous[-settings.context_blocks :] if settings.context_blocks else []
+            current.append(item)
+            chars += len(item.text)
+        if item.cell is None:
+            previous.append(item.text)
+    if current:
+        batches.append(Batch(items=current, context=context))
+    return batches
+
+
 class Translator:
     """Translate the blocks of a book with validation, retries and a resumable cache."""
 
@@ -95,6 +144,7 @@ class Translator:
         genre: Genre,
         provider: OpenAICompatibleProvider,
         cache: TranslationCache,
+        glossary: list[GlossaryEntry],
     ) -> None:
         """Create a translator.
 
@@ -103,26 +153,33 @@ class Translator:
             genre: Book genre.
             provider: Model provider.
             cache: Translation cache.
+            glossary: Required term translations; entries are sent with the batches
+                whose items contain the term.
         """
         self._settings = settings
         self._genre = genre
         self._provider = provider
         self._cache = cache
+        self._glossary = glossary
         self._system = system_prompt(settings, genre)
         self.stats = RunStats()
 
     def _key(self, item: Item, context: list[str]) -> str:
         """Return the cache key of an item in its batch context."""
+        entries = select_glossary(self._glossary, [item])
         return cache_key(
             item.text,
             self._system,
             self._settings.user_prompt,
             self._settings.provider.model,
             context,
+            [glossary_section(self._settings, entries)] if entries else [],
         )
 
     def _request(self, items: list[Item], context: list[str]) -> dict[str, str]:
         """Send one request for items and parse the reply.
+
+        The glossary entries whose terms occur in the items are included in the prompt.
 
         Args:
             items: Items to translate.
@@ -136,7 +193,7 @@ class Translator:
                 reaches the context window.
             ProviderError: If the endpoint fails.
         """
-        user = user_prompt(self._settings, items, context)
+        user = user_prompt(self._settings, items, context, select_glossary(self._glossary, items))
         try:
             result = self._provider.complete(self._system, user)
         except OutputTruncatedError as exc:
@@ -197,11 +254,13 @@ class Translator:
             _log.error("Giving up on %s: %s", item.id, last_errors[item.id])
         return outcome
 
-    def translate_batch(self, batch: Batch) -> _Outcome:
+    def translate_batch(self, batch: Batch, use_cache: bool) -> _Outcome:
         """Translate a batch, using cached translations where available.
 
         Args:
             batch: Batch to translate.
+            use_cache: Whether cached translations are reused; new translations are
+                stored either way.
 
         Returns:
             Translations and final errors per item id.
@@ -209,7 +268,7 @@ class Translator:
         outcome = _Outcome()
         pending: list[Item] = []
         for item in batch.items:
-            cached = self._cache.get(self._key(item, batch.context))
+            cached = self._cache.get(self._key(item, batch.context)) if use_cache else None
             if cached is None:
                 pending.append(item)
             else:
@@ -292,17 +351,26 @@ class Translator:
             status=TranslationStatus.TRANSLATED, text=text, review=self._review(block.text, text)
         )
 
-    def translate(self, document: BookDocument) -> RenderDocument:
+    def translate(
+        self,
+        document: BookDocument,
+        progress: ProgressCallback | None = None,
+        should_stop: StopCheck | None = None,
+    ) -> RenderDocument:
         """Translate every translatable block of a book.
 
         Args:
             document: Source book document.
+            progress: Called after each batch with the numbers of finished and total
+                items.
+            should_stop: Checked before each batch; returning ``True`` stops the run.
 
         Returns:
             Render document with one translation record per block.
 
         Raises:
             ProviderError: If the model endpoint fails.
+            TranslationStopped: If ``should_stop`` returned ``True``.
         """
         items = collect_items(document.blocks, set(self._settings.translate_types))
         by_id = {item.id: item for item in items}
@@ -310,10 +378,18 @@ class Translator:
         _log.info("%d items in %d batches", len(items), len(batches))
         outcome = _Outcome()
         started = time.monotonic()
+        done = 0
+        if progress is not None:
+            progress(done, len(items))
         for index, batch in enumerate(batches, start=1):
-            result = self.translate_batch(batch)
+            if should_stop is not None and should_stop():
+                raise TranslationStopped(f"Stopped after {index - 1} of {len(batches)} batches")
+            result = self.translate_batch(batch, use_cache=True)
             outcome.texts.update(result.texts)
             outcome.errors.update(result.errors)
+            done += len(batch.items)
+            if progress is not None:
+                progress(done, len(items))
             _log.info(
                 "batch %d/%d: %d item(s), %d failed so far, %.0fs elapsed, %d tokens out",
                 index,
@@ -346,3 +422,55 @@ class Translator:
             translation=info,
             blocks=blocks,
         )
+
+    def translate_blocks(
+        self,
+        document: BookDocument,
+        block_ids: list[str],
+        use_cache: bool,
+        progress: ProgressCallback | None = None,
+        should_stop: StopCheck | None = None,
+    ) -> dict[str, BlockTranslation]:
+        """Translate selected blocks of a book again.
+
+        Each batch holds consecutive selected items and carries the source text of the
+        items preceding its first item in the whole book as context.
+
+        Args:
+            document: Source book document.
+            block_ids: Ids of the blocks to translate.
+            use_cache: Whether cached translations are reused.
+            progress: Called after each batch with the numbers of finished and total
+                items.
+            should_stop: Checked before each batch; returning ``True`` stops the run.
+
+        Returns:
+            Translation per selected block id.
+
+        Raises:
+            ProviderError: If the model endpoint fails.
+            TranslationStopped: If ``should_stop`` returned ``True``.
+        """
+        wanted = set(block_ids)
+        all_items = collect_items(document.blocks, set(self._settings.translate_types))
+        batches = _selected_batches(all_items, wanted, self._settings.batching)
+        total = sum(len(batch.items) for batch in batches)
+        outcome = _Outcome()
+        done = 0
+        if progress is not None:
+            progress(done, total)
+        for index, batch in enumerate(batches, start=1):
+            if should_stop is not None and should_stop():
+                raise TranslationStopped(f"Stopped after {index - 1} of {len(batches)} batches")
+            result = self.translate_batch(batch, use_cache=use_cache)
+            outcome.texts.update(result.texts)
+            outcome.errors.update(result.errors)
+            done += len(batch.items)
+            if progress is not None:
+                progress(done, total)
+        by_id = {item.id: item for item in all_items}
+        return {
+            block.id: self._block_translation(block, outcome, by_id)
+            for block in document.blocks
+            if block.id in wanted
+        }

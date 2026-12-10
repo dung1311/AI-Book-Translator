@@ -10,7 +10,43 @@ from abt_contracts.ir.translation import ProviderSettings
 from abt_translation.errors import OutputTruncatedError, ProviderError
 
 _CHAT_PATH = "/chat/completions"
+_MODELS_PATH = "/models"
 _FINISH_LENGTH = "length"
+
+
+def _headers(api_key: str | None) -> dict[str, str]:
+    """Return the authorization header for an API key, or no headers."""
+    return {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+
+def list_models(base_url: str, api_key: str | None, timeout_s: float) -> list[str]:
+    """List the model identifiers served by an OpenAI-compatible endpoint.
+
+    Args:
+        base_url: API base URL ending before ``/models``.
+        api_key: Bearer token, or ``None`` for endpoints without authentication.
+        timeout_s: HTTP timeout in seconds.
+
+    Returns:
+        Model identifiers in server order.
+
+    Raises:
+        ProviderError: If the request fails or the response is malformed.
+    """
+    url = base_url.rstrip("/") + _MODELS_PATH
+    try:
+        response = httpx.get(url, headers=_headers(api_key), timeout=timeout_s)
+        response.raise_for_status()
+        return [str(model["id"]) for model in response.json()["data"]]
+    except httpx.HTTPStatusError as exc:
+        raise ProviderError(
+            f"Request to {url} failed with HTTP {exc.response.status_code}: "
+            f"{exc.response.text[:300]}"
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError(f"Request to {url} failed: {exc}") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ProviderError(f"Malformed response from {url}: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -35,14 +71,15 @@ class CompletionResult:
 class OpenAICompatibleProvider:
     """Send chat messages to an OpenAI-compatible endpoint."""
 
-    def __init__(self, settings: ProviderSettings) -> None:
+    def __init__(self, settings: ProviderSettings, api_key: str | None = None) -> None:
         """Create a provider.
 
         Args:
             settings: Endpoint, model and sampling settings.
+            api_key: Bearer token, or ``None`` for endpoints without authentication.
         """
         self._settings = settings
-        self._http = httpx.Client(timeout=settings.timeout_s)
+        self._http = httpx.Client(timeout=settings.timeout_s, headers=_headers(api_key))
 
     def __enter__(self) -> "OpenAICompatibleProvider":
         """Return the provider for use in a ``with`` block."""
@@ -73,16 +110,17 @@ class OpenAICompatibleProvider:
             OutputTruncatedError: If the reply stopped at the output token limit.
         """
         settings = self._settings
-        payload = {
+        payload: dict[str, object] = {
             "model": settings.model,
             "temperature": settings.temperature,
-            "reasoning_effort": settings.reasoning_effort,
             "max_tokens": settings.max_output_tokens,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
         }
+        if settings.reasoning_effort is not None:
+            payload["reasoning_effort"] = settings.reasoning_effort
         url = settings.base_url.rstrip("/") + _CHAT_PATH
         started = time.monotonic()
         try:

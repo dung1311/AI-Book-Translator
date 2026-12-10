@@ -25,6 +25,11 @@ _IMAGE_TYPES = frozenset({BlockType.FIGURE, BlockType.EQUATION})
 _HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h2"}
 
 
+def block_marker(block_id: str) -> str:
+    """Return the HTML comment placed before a rendered block of the book page."""
+    return f"<!--block:{escape(block_id)}-->"
+
+
 def _font_stack(families: list[str], generic: str) -> str:
     """Return a CSS font-family value."""
     return ", ".join([*(f'"{family}"' for family in families), generic])
@@ -256,7 +261,8 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         """Return the translated book as an HTML document.
 
         Page headers, page footers and list containers are omitted; consecutive list
-        items are grouped into one list.
+        items are grouped into one list. Each rendered block is preceded by the HTML
+        comment returned by ``block_marker``.
 
         Args:
             document: Render document.
@@ -275,6 +281,7 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             elif not is_item and in_list:
                 parts.append("</ul>")
             in_list = is_item
+            parts.append(block_marker(block.id))
             parts.append(self.translated_block(block))
         if in_list:
             parts.append("</ul>")
