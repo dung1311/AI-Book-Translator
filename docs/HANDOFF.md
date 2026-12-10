@@ -21,6 +21,8 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
   - Tài liệu thiết kế của Feature 1.2 đã được người dùng commit trong `0cea4b2`.
 - **Feature 1.3 Hậu xử lý thứ tự đọc: tạm dừng** theo yêu cầu người dùng, giữ thứ tự của Docling. Quyết định đã có và câu hỏi còn mở nằm trong `docs/DECISIONS.md`, mục "Feature 1.3". Lưu ý: vì thứ tự đọc sai ở trang 1 của bài YOLO, Docling cũng nối sai đoạn (`b_000019`, `b_000012`).
 - **Feature 1.4 Cấu trúc bảng bằng VLM: xong và đã commit.** Thiết kế: `docs/design/phase-1/04-table-structure.md` (mục 11 ghi kết quả).
+- **Feature 1.5 Chữ và định dạng trong vùng: xong và đã commit** trên nhánh `feature/1.5-text-in-regions` (chưa push, chưa merge). Thiết kế: `docs/design/phase-1/05-text-in-regions.md`.
+- Đã thí nghiệm OCR thông thường (RapidOCR): `docs/benchmarks/2026-11-27-ocr-rapidocr.md`. PP-OCRv6 medium khớp 98.5–100% từ trên văn xuôi, khoảng 1 giây/trang GPU; không có định dạng, link, font.
 - **Máy mới cần:**
   - `uv sync`;
   - tải model: `uv run docling-tools models download layout -o models/docling`;
@@ -31,13 +33,14 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 ## Câu hỏi mở
 
+- Ý tưởng (chưa quyết): tách pipeline extraction cho sách kỹ thuật và sách văn học; xem `docs/FEATURES.md`, mục "Ý tưởng để sau".
 - Gộp hay xóa package rỗng `abt_extraction/debug/` (trùng mục đích với `preview/`).
 - Repo chưa có cấu hình ruff/pyright chung (đang chạy bằng `uvx` với tham số dòng lệnh).
 - Chưa push hay mở PR cho nhánh `feature/1.1-pdf-inspection`. Feature 1.2 nên làm tiếp trên nhánh này hay tách nhánh mới?
 
 ## Việc tiếp theo
 
-1. Chọn feature tiếp theo của Giai đoạn 1 (Chữ trong vùng, Hình ảnh, OCR theo vùng, Đầu ra, Kiểm thử).
+1. Feature kế tiếp đã chốt: "Công thức" (LaTeX bằng VLM).
 
 ## Câu mở đầu gợi ý cho phiên mới
 

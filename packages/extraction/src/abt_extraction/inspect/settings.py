@@ -65,6 +65,24 @@ def validate_layout_settings(settings: InspectionSettings) -> None:
         )
 
 
+def validate_text_patterns(settings: InspectionSettings) -> None:
+    """Check that every regular expression in the ``text`` section compiles.
+
+    Args:
+        settings: Inspection settings to check.
+
+    Raises:
+        InspectionConfigError: If a pattern is not a valid regular expression.
+    """
+    text = settings.text
+    patterns = [*text.math_fonts, *text.ambiguous_fonts, text.footnote_marker_pattern]
+    for pattern in patterns:
+        try:
+            regex.compile(pattern)
+        except regex.error as exc:
+            raise InspectionConfigError(f"Invalid regular expression {pattern!r}: {exc}") from exc
+
+
 def load_inspection_settings(config_path: Path | None) -> InspectionSettings:
     """Load inspection thresholds from a YAML file.
 
@@ -78,7 +96,7 @@ def load_inspection_settings(config_path: Path | None) -> InspectionSettings:
     Raises:
         InspectionConfigError: If the file cannot be read or parsed, has missing,
             unknown or mistyped keys, or lists an invalid script name, layout
-            preset or layout label.
+            preset, layout label or regular expression.
     """
     source = str(config_path) if config_path is not None else str(_PACKAGED_CONFIG)
     try:
@@ -102,4 +120,5 @@ def load_inspection_settings(config_path: Path | None) -> InspectionSettings:
 
     compile_script_patterns(settings.scripts)
     validate_layout_settings(settings)
+    validate_text_patterns(settings)
     return settings

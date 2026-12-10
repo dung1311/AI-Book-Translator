@@ -1,13 +1,13 @@
 """BookDocument IR schemas written to ``source.ir.json``."""
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from abt_contracts.ir.common import PageNumber, Ratio, SourceInfo, StrictModel
 
-BOOK_SCHEMA_VERSION = "1.1"
+BOOK_SCHEMA_VERSION = "1.2"
 
 
 class BlockType(StrEnum):
@@ -51,6 +51,77 @@ class BlockLayout(StrictModel):
 
     boxes: Annotated[list[Box], Field(min_length=1)]
     confidence: Ratio
+
+
+class StyleMark(StrictModel):
+    """Italic or bold text wrapped by a paired placeholder ``<mN>...</mN>``.
+
+    Attributes:
+        kind: Style kind.
+    """
+
+    kind: Literal["italic", "bold"]
+
+
+class LinkMark(StrictModel):
+    """Link text wrapped by a paired placeholder ``<mN>...</mN>``.
+
+    Attributes:
+        kind: Always ``link``.
+        href: Target URI of an external link.
+        page: 1-based target page of an internal link.
+        point: Target point ``(x, y)`` of an internal link in displayed page coordinates.
+    """
+
+    kind: Literal["link"]
+    href: str | None
+    page: Annotated[int, Field(ge=1)] | None
+    point: tuple[float, float] | None
+
+    @model_validator(mode="after")
+    def _check_target(self) -> "LinkMark":
+        """Require either ``href`` or both ``page`` and ``point``.
+
+        Returns:
+            The validated mark.
+
+        Raises:
+            ValueError: If the target is missing or mixes external and internal fields.
+        """
+        external = self.href is not None and self.page is None and self.point is None
+        internal = self.href is None and self.page is not None and self.point is not None
+        if not (external or internal):
+            raise ValueError("A link needs either href or both page and point")
+        return self
+
+
+class FootnoteRefMark(StrictModel):
+    """Footnote marker replaced by a self-closing placeholder ``<fnN/>``.
+
+    Attributes:
+        kind: Always ``footnote_ref``.
+        label: Marker text as printed, e.g. ``4`` or ``*``.
+    """
+
+    kind: Literal["footnote_ref"]
+    label: Annotated[str, Field(min_length=1)]
+
+
+class MathMark(StrictModel):
+    """Inline formula replaced by a self-closing placeholder ``<xN/>``.
+
+    Attributes:
+        kind: Always ``math``.
+        source: Formula text as extracted from the PDF text layer.
+        boxes: Regions of the formula.
+    """
+
+    kind: Literal["math"]
+    source: str
+    boxes: Annotated[list[Box], Field(min_length=1)]
+
+
+Mark = Annotated[StyleMark | LinkMark | FootnoteRefMark | MathMark, Field(discriminator="kind")]
 
 
 class TableCell(StrictModel):
@@ -97,6 +168,9 @@ class Block(StrictModel):
         text: Source text; empty for figures and tables.
         layout: Placement in the source PDF.
         table: Table structure; set only for blocks of type ``table``.
+        marks: Placeholder name (``m1``, ``fn2``, ``x3``) to mark for every placeholder in
+            ``text``.
+        footnote_label: Number printed at the start of a ``footnote`` block.
     """
 
     id: str
@@ -105,6 +179,8 @@ class Block(StrictModel):
     text: str
     layout: BlockLayout
     table: TableContent | None = None
+    marks: dict[str, Mark] = Field(default_factory=dict)
+    footnote_label: str | None = None
 
 
 class ExtractorInfo(StrictModel):

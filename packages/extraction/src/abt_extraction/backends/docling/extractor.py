@@ -16,6 +16,7 @@ from abt_contracts.ir.inspection import InspectionSettings
 from abt_extraction.errors import LayoutAnalysisError
 from abt_extraction.inspect.layout import run_docling
 from abt_extraction.tables import TableRecognizer
+from abt_extraction.text import TextComposer
 
 BACKEND_NAME = "docling"
 _BBOX_MATCH_DECIMALS = 2
@@ -139,7 +140,8 @@ class DoclingExtractor:
         """Extract blocks in Docling reading order from a page range.
 
         Items nested in tables or pictures are skipped; page headers and footers are kept.
-        Table blocks get their structure recognised by the configured vision-language model.
+        Text blocks get styled text with placeholders from the PDF text layer; table blocks
+        get their structure recognised by the configured vision-language model.
 
         Args:
             pdf_path: Path to the PDF file.
@@ -165,6 +167,8 @@ class DoclingExtractor:
             for item, _level in document.iterate_items(included_content_layers=_CONTENT_LAYERS)
             if isinstance(item, DocItem) and not _inside_table_or_picture(item, document)
         ]
+        with TextComposer(pdf_path, self._settings.text) as composer:
+            blocks = composer.apply(blocks)
         if any(block.type == BlockType.TABLE for block in blocks):
             pages = {page.page_no: page for page in result.pages}
             with TableRecognizer(pdf_path, self._settings.table) as recognizer:
