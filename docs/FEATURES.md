@@ -110,10 +110,10 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Footnote cuối trang
 - [ ] Mục lục, header, footer, số trang
 - [ ] Hạn chế widow/orphan, giữ heading cùng đoạn sau
-- [ ] Ba profile: `compact`, `balanced`, `comfortable`
+- [x] Ba profile: `compact`, `balanced`, `comfortable` (Feature 4.1)
 - [ ] Xử lý bảng quá rộng (thu nhỏ hoặc xoay ngang)
-- [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang
-- [ ] Lưu kết quả QA vào `renders.qa_report`
+- [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang (Feature 4.1: glyph thiếu, trang trống, số đoạn)
+- [ ] Lưu kết quả QA vào `renders.qa_report` (Feature 4.1 lưu `export/qa.json`)
 
 **Điều kiện qua:** PDF chương mẫu không có lỗi QA.
 
@@ -132,7 +132,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Heartbeat cho activity gọi model
 - [ ] Retry policy theo loại lỗi
 - [ ] Continue-as-new cho workflow chương
-- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary
+- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.1 có pause/resume/cancel/đổi model bằng job runner tự viết, chưa qua Temporal)
 
 ### Nghiên cứu sách trên web
 - [ ] SearXNG tự host trong Docker Compose
@@ -172,64 +172,64 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Cache glossary và tóm tắt chương
 
 ### API
-- [ ] Upload PDF, tạo document
+- [x] Upload PDF, tạo document (Feature 4.1)
 - [ ] Tạo job: ngôn ngữ nguồn, thể loại, provider, model, profile render, tùy chọn tra cứu web, tùy chọn duyệt trước
-- [ ] Điều khiển job: pause, resume, cancel, đổi provider
+- [x] Điều khiển job: pause, resume, cancel, đổi provider (Feature 4.1)
 - [ ] Xem và sửa glossary, bảng xưng hô
-- [ ] Xem và sửa bản dịch theo đoạn
-- [ ] Dịch lại một đoạn
-- [ ] Lịch sử chỉnh sửa của một đoạn
-- [ ] Trả `layout.boxes` của block để frontend vẽ khung trên PDF gốc
+- [x] Xem và sửa bản dịch theo đoạn (Feature 4.1)
+- [x] Dịch lại một đoạn (Feature 4.1)
+- [x] Lịch sử chỉnh sửa của một đoạn (Feature 4.1)
+- [x] Trả `layout.boxes` của block để frontend vẽ khung trên PDF gốc (Feature 4.1)
 - [ ] Sửa toàn cục: tạo revision, liệt kê đoạn bị ảnh hưởng, trả diff, chấp nhận hoặc bỏ
 - [ ] Xem book brief và nguồn
-- [ ] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối
-- [ ] Tải PDF kết quả và báo cáo QA
+- [ ] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối (Feature 4.1: SSE gửi lại toàn bộ thư viện khi thay đổi, chưa có ID)
+- [x] Tải PDF kết quả và báo cáo QA (Feature 4.1)
 
 ### Web UI (React) — theo thiết kế Figma page v2
 
 Khung chung
-- [ ] Thanh trên cùng: logo, Thư viện, Cài đặt (không dùng sidebar)
-- [ ] Component dùng chung: Button (Primary, Secondary, Ghost), Chip (Neutral, Success, Warning)
+- [x] Thanh trên cùng: logo, Thư viện, Cài đặt (không dùng sidebar) (Feature 4.1)
+- [x] Component dùng chung: Button (Primary, Secondary, Ghost), Chip (Neutral, Success, Warning) (Feature 4.1)
 
 Thư viện
-- [ ] Bảng sách: bìa, tên, tác giả, số trang, thể loại, ngôn ngữ nguồn
-- [ ] Tiến độ realtime qua SSE ngay trên dòng (bước hiện tại, phần trăm, thời gian còn lại)
-- [ ] Nút tạm dừng, tải PDF, menu thêm trên từng dòng
-- [ ] Tab lọc: Tất cả, Đang xử lý, Cần xem lại, Hoàn thành; ô tìm kiếm
-- [ ] Nhấn vào dòng để mở màn Duyệt bản dịch
+- [x] Bảng sách: bìa, tên, tác giả, số trang, thể loại, ngôn ngữ nguồn (Feature 4.1)
+- [x] Tiến độ realtime qua SSE ngay trên dòng (bước hiện tại, phần trăm, thời gian còn lại) (Feature 4.1)
+- [x] Nút tạm dừng, tải PDF, menu thêm trên từng dòng (Feature 4.1)
+- [x] Tab lọc: Tất cả, Đang xử lý, Cần xem lại, Hoàn thành; ô tìm kiếm (Feature 4.1)
+- [x] Nhấn vào dòng để mở màn Duyệt bản dịch (Feature 4.1)
 
 Hộp thoại Thêm sách
-- [ ] Kéo thả hoặc chọn PDF, hiện dung lượng, số trang, có lớp văn bản hay không
-- [ ] Hiện tên sách và tác giả nhận diện từ metadata
-- [ ] Ngôn ngữ nguồn (điền sẵn theo nhận diện), thể loại, model (điền sẵn model mặc định)
+- [x] Kéo thả hoặc chọn PDF, hiện dung lượng, số trang, có lớp văn bản hay không (Feature 4.1)
+- [x] Hiện tên sách và tác giả nhận diện từ metadata (Feature 4.1)
+- [x] Ngôn ngữ nguồn (điền sẵn theo nhận diện), thể loại, model (điền sẵn model mặc định) (Feature 4.1)
 - [ ] Mục "Tùy chọn khác": tra cứu web (bật), duyệt thuật ngữ trước khi dịch (tắt)
 
 Duyệt bản dịch
-- [ ] Thanh công cụ: quay lại, tên sách, chọn chương, tìm kiếm, nút "Cần xem lại" với điều hướng ‹ ›, mở bảng thuật ngữ, Xuất PDF
-- [ ] Khung trái: PDF gốc bằng pdf.js, chuyển trang, thu phóng
-- [ ] Lớp khung trong suốt theo `layout.boxes` đè lên trang PDF
-- [ ] Khung phải: bản dịch dạng liền mạch; nút gạt xem PDF tiếng Việt
-- [ ] Rê chuột đồng bộ hai chiều theo `block_id`; tự cuộn khi đoạn bên kia đang khuất
-- [ ] Menu chuột phải: Sửa đoạn này, Dịch lại đoạn này, Đổi cách dịch thuật ngữ…, Lịch sử chỉnh sửa, Sao chép bản dịch
-- [ ] Shift + chuột phải mở menu mặc định của trình duyệt
-- [ ] Sửa tại chỗ: ô sửa ngay trong đoạn, Ctrl+Enter lưu, Esc hủy
-- [ ] Gạch chân chấm cho thuật ngữ trong glossary; rê chuột xem bản dịch thống nhất
-- [ ] Đánh dấu đoạn cần xem lại: viền vàng bên bản dịch, chấm vàng trên PDF gốc, kèm lý do
-- [ ] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong
-- [ ] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại
+- [x] Thanh công cụ: quay lại, tên sách, chọn chương, tìm kiếm, nút "Cần xem lại" với điều hướng ‹ ›, mở bảng thuật ngữ, Xuất PDF (Feature 4.1; chọn theo tiêu đề vì chưa có cấu trúc chương)
+- [x] Khung trái: PDF gốc bằng pdf.js, chuyển trang, thu phóng (Feature 4.1)
+- [x] Lớp khung trong suốt theo `layout.boxes` đè lên trang PDF (Feature 4.1)
+- [x] Khung phải: bản dịch dạng liền mạch; nút gạt xem PDF tiếng Việt (Feature 4.1)
+- [x] Rê chuột đồng bộ hai chiều theo `block_id`; tự cuộn khi đoạn bên kia đang khuất (Feature 4.1)
+- [x] Menu chuột phải: Sửa đoạn này, Dịch lại đoạn này, Đổi cách dịch thuật ngữ…, Lịch sử chỉnh sửa, Sao chép bản dịch (Feature 4.1)
+- [x] Shift + chuột phải mở menu mặc định của trình duyệt (Feature 4.1)
+- [x] Sửa tại chỗ: ô sửa ngay trong đoạn, Ctrl+Enter lưu, Esc hủy (Feature 4.1)
+- [x] Gạch chân chấm cho thuật ngữ trong glossary; rê chuột xem bản dịch thống nhất (Feature 4.1)
+- [x] Đánh dấu đoạn cần xem lại: viền vàng bên bản dịch, chấm vàng trên PDF gốc, kèm lý do (Feature 4.1)
+- [ ] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong (Feature 4.1 mới có tab Thuật ngữ)
+- [x] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại (Feature 4.1, glossary tay; xem trước là bản dịch hiện tại, chưa có diff)
 - [ ] Hiển thị xung đột khi bản dịch lại khác đoạn đã sửa tay
-- [ ] Tùy chọn hiện khung trích xuất (ảnh debug) trên PDF gốc
+- [x] Tùy chọn hiện khung trích xuất (ảnh debug) trên PDF gốc (Feature 4.1)
 
 Hộp thoại Xuất PDF
-- [ ] Kết quả QA: thiếu font, trang trống, số đoạn khớp
-- [ ] Cảnh báo số đoạn còn cần xem lại, có link quay về đoạn đó
-- [ ] Kiểu dàn trang (Gọn, Cân bằng, Thoáng), khổ giấy, tùy chỉnh phông chữ, cỡ chữ, lề
-- [ ] Render lại và tải PDF
+- [x] Kết quả QA: thiếu font, trang trống, số đoạn khớp (Feature 4.1)
+- [x] Cảnh báo số đoạn còn cần xem lại, có link quay về đoạn đó (Feature 4.1)
+- [x] Kiểu dàn trang (Gọn, Cân bằng, Thoáng), khổ giấy, tùy chỉnh phông chữ, cỡ chữ, lề (Feature 4.1)
+- [x] Render lại và tải PDF (Feature 4.1)
 
 Cài đặt
-- [ ] AI local: chọn Ollama hoặc vLLM, địa chỉ API, model, kiểm tra kết nối
-- [ ] Cloud API: địa chỉ API, model, API key (lưu cục bộ, không hiển thị lại), kiểm tra kết nối
-- [ ] Model chọn sẵn khi thêm sách
+- [x] AI local: chọn Ollama hoặc vLLM, địa chỉ API, model, kiểm tra kết nối (Feature 4.1)
+- [x] Cloud API: địa chỉ API, model, API key (lưu cục bộ, không hiển thị lại), kiểm tra kết nối (Feature 4.1)
+- [x] Model chọn sẵn khi thêm sách (Feature 4.1)
 
 **Điều kiện qua:** dịch xong một cuốn; kill worker giữa chừng vẫn resume đúng.
 
