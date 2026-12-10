@@ -1,6 +1,6 @@
 # Feature 3.1 — Render thử (HTML + PDF)
 
-Trạng thái: **Đã làm, chờ người dùng duyệt (10/12/2026).** Làm qua đêm cùng Feature 2.1, chưa qua phỏng vấn thiết kế. Quyết định nằm trong `docs/DECISIONS.md`, mục "Bản dùng thử end-to-end".
+Trạng thái: **Xong, người dùng đã duyệt (10/12/2026).** Làm qua đêm cùng Feature 2.1, chưa qua phỏng vấn thiết kế. Quyết định nằm trong `docs/DECISIONS.md`, mục "Bản dùng thử end-to-end".
 
 Nguồn: `docs/FEATURES.md` → Giai đoạn 3; spec mục 12.
 

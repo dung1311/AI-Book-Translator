@@ -279,21 +279,24 @@ Sách kỹ thuật có nhiều hình, và mỗi loại cần cách lấy riêng.
 
 ### 7.2 Cấu trúc prompt
 
-- System: vai trò, ngôn ngữ đích, quy tắc giữ placeholder, định dạng JSON đầu ra.
+- System: vai trò, ngôn ngữ đích, quy tắc giữ placeholder, định dạng đầu ra.
 - Context: tóm tắt sách, tóm tắt chương, tiêu đề section, đoạn trước và sau (chỉ để tham khảo, không dịch).
 - Glossary: chỉ những mục xuất hiện trong batch, không gửi cả bộ.
 - Ví dụ từ translation memory.
-- Nội dung cần dịch: danh sách `{id, text}`.
+- Nội dung cần dịch: mỗi item là một dòng `@@ <id>` rồi đến chữ nguồn.
 
 Tổng prompt phải nằm trong ngân sách token cấu hình cho model (ví dụ 6.000 token với `max-model-len` 8.192), để chừa chỗ cho đầu ra.
 
 ### 7.3 Đầu ra có cấu trúc
 
-```json
-{"translations": [{"id": "b_000123", "text": "Mô hình chỉ được huấn luyện trên <m1>dữ liệu công khai</m1>.<fn1/>"}]}
+Model trả đúng định dạng khối có đánh dấu như đầu vào: mỗi item là một dòng `@@ <id>` rồi đến bản dịch, cùng thứ tự. Dấu đánh dấu (`item_marker`) cấu hình trong YAML.
+
+```
+@@ b_000123
+Mô hình chỉ được huấn luyện trên <m1>dữ liệu công khai</m1>.<fn1/>
 ```
 
-Đầu ra bị ràng buộc bằng JSON schema (guided decoding của vLLM, tham số `format` của Ollama, structured output của cloud API).
+Không dùng JSON: model local hay viết dấu `"` thẳng trong lời thoại mà không escape, làm JSON hỏng; ràng buộc JSON schema của Ollama bị bỏ qua với `qwen3.5:9b` khi tắt thinking (`docs/DECISIONS.md`, mục "Bản dùng thử end-to-end"). Đầu ra được kiểm tra chặt: đủ id, không trùng, không thừa, không có chữ trước id đầu tiên, không có bản dịch rỗng.
 
 ### 7.4 Cache key và idempotency
 

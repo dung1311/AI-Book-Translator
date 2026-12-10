@@ -1,6 +1,6 @@
 # Feature 1.6 (tối thiểu) — Ghép đoạn bị ngắt trang
 
-Trạng thái: **Đã làm bản tối thiểu, chờ người dùng duyệt (10/12/2026).** Làm qua đêm vì bản dịch thử truyện Jekyll bị cắt câu ở mỗi trang. Đây chỉ là một phần của feature "Ghép đoạn" trong `docs/FEATURES.md`.
+Trạng thái: **Xong bản tối thiểu, người dùng đã duyệt (10/12/2026).** Làm qua đêm vì bản dịch thử truyện Jekyll bị cắt câu ở mỗi trang. Đây chỉ là một phần của feature "Ghép đoạn" trong `docs/FEATURES.md`.
 
 ## 1. Quy tắc
 

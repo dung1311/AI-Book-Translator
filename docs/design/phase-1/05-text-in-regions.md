@@ -148,7 +148,7 @@ Hạn chế đã biết:
 - Link bị dấu câu chen giữa vẫn là nhiều thẻ, đúng như các ô link trong PDF (`[<m1>Wu et al.</m1>, <m2>2016</m2>]`).
 - Block Docling đã nối sai qua trang (ví dụ `b_000350`: "we have" + "variable:") vẫn sai; thuộc feature "Ghép đoạn".
 
-## 12. Sửa lỗi khi chạy thử end-to-end (10/12/2026, chờ người dùng duyệt)
+## 12. Sửa lỗi khi chạy thử end-to-end (10/12/2026, đã duyệt)
 
 - **Mất dòng đầu của đoạn trên PDF xuất từ Word (`May-Short-Stories.pdf`):**
   - Nguyên nhân: box của Docling chỉ cao khoảng 6 pt, còn span của PyMuPDF cao 16 pt. Tâm span dòng đầu nằm ngay trên mép box, nên span bị bỏ. Heading và 70+ đoạn hội thoại có `text = ""`; truyện mất 910 từ.

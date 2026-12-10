@@ -1,6 +1,6 @@
 # Feature 2.1 — Dịch thử (bản dùng thử, chạy không cần Temporal)
 
-Trạng thái: **Đã làm, chờ người dùng duyệt (10/12/2026).** Làm qua đêm theo yêu cầu "sáng mai có bản dùng thử", nên chưa qua phỏng vấn thiết kế. Mọi lựa chọn được ghi trong `docs/DECISIONS.md`, mục "Bản dùng thử end-to-end", kèm phương án bị loại, để người dùng duyệt lại.
+Trạng thái: **Xong, người dùng đã duyệt (10/12/2026).** Làm qua đêm theo yêu cầu "sáng mai có bản dùng thử", nên chưa qua phỏng vấn thiết kế. Mọi lựa chọn được ghi trong `docs/DECISIONS.md`, mục "Bản dùng thử end-to-end", kèm phương án bị loại, để người dùng duyệt lại.
 
 Nguồn: `docs/FEATURES.md` → Giai đoạn 2 (Provider, Dịch, Validation, Script); spec mục 5.2, 7.2–7.6, 8.1.
 
