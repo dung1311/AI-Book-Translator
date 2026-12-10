@@ -66,6 +66,11 @@ def job_options(settings: JobSettings, prepare_timeout_s: float) -> JobOptions:
 class JobService:
     """Run the workflows of books through a Temporal client."""
 
+    @property
+    def client(self) -> Client:
+        """Connected Temporal client."""
+        return self._client
+
     def __init__(
         self,
         client: Client,

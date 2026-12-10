@@ -452,12 +452,14 @@ class RelaySettings(StrictModel):
         poll_interval_s: Wait after a poll that found no rows.
         flush_timeout_s: Longest wait for Kafka to acknowledge a batch.
         retry_delay_s: Wait after a failed batch.
+        monitor_timeout_s: Timeout of each cluster request made for the lag and DLQ gauges.
     """
 
     batch_size: PositiveInt
     poll_interval_s: PositiveFloat
     flush_timeout_s: PositiveFloat
     retry_delay_s: PositiveFloat
+    monitor_timeout_s: PositiveFloat
 
 
 class ConsumerSettings(StrictModel):
@@ -542,6 +544,20 @@ class KafkaSettings(StrictModel):
     notifier: NotifierSettings
 
 
+class TelemetrySettings(StrictModel):
+    """OpenTelemetry export.
+
+    Attributes:
+        otlp_endpoint: Base URL of an OTLP/HTTP receiver; empty disables export.
+        export_interval_s: Interval between metric exports in seconds.
+        environment: ``deployment.environment.name`` resource attribute.
+    """
+
+    otlp_endpoint: str
+    export_interval_s: PositiveInt
+    environment: str
+
+
 class AppSettings(StrictModel):
     """Settings shared by the API and the workers.
 
@@ -559,6 +575,7 @@ class AppSettings(StrictModel):
         render: Export dialog choices.
         preparation: Preparation step settings.
         kafka: Event pipeline settings.
+        telemetry: OpenTelemetry settings.
     """
 
     server: ServerSettings
@@ -574,6 +591,7 @@ class AppSettings(StrictModel):
     render: ExportSettings
     preparation: PreparationSettings
     kafka: KafkaSettings
+    telemetry: TelemetrySettings
 
 
 def expand_env(value: Any) -> Any:

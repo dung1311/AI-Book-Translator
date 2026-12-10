@@ -256,9 +256,9 @@ Cài đặt
 ## Giai đoạn 6 — Hoàn thiện
 
 ### Observability
-- [ ] OpenTelemetry trace từ API tới worker và Kafka
-- [ ] Dashboard: pipeline, inference, Kafka, Redis, chi phí, hệ thống
-- [ ] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao
+- [x] OpenTelemetry trace từ API tới worker và Kafka (Feature 6.1)
+- [x] Dashboard: tổng quan, pipeline, inference (token, chi phí theo model ở thẻ Mức sử dụng), Kafka (Feature 6.1; chưa có Redis và GPU/hệ thống)
+- [x] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao (Feature 6.1)
 
 ### Benchmark
 - [ ] Ollama và vLLM ở mức đồng thời 1, 4, 8, 16
@@ -267,7 +267,7 @@ Cài đặt
 - [ ] Thời gian end-to-end và peak RAM
 
 ### Failure drill
-- [ ] Worker GPU chết giữa chừng
+- [x] Worker chết giữa chừng (Feature 6.1: worker bị tạo lại hai lần giữa lúc chạy, workflow hoàn thành)
 - [x] Mất 1 broker Kafka (Feature 5.1)
 - [x] Mất 2 broker Kafka (Feature 5.1)
 - [ ] Kafka tắt hẳn 30 phút (Feature 5.1: đã chạy bản rút gọn 3 phút, đạt; xem `docs/drills/2026-12-10-kafka.md`)

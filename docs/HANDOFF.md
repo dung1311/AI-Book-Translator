@@ -14,15 +14,17 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **Feature 6.1 — observability** (`docs/design/phase-6/01-observability.md`): OpenTelemetry trace xuyên API → Temporal → worker → model → Kafka → consumer; Grafana http://127.0.0.1:3000 (profile `observability`, container `grafana/otel-lgtm`) với 4 dashboard và 5 cảnh báo; log JSON; `/api/health`, `/api/ready`.
 - **Feature 2.2 — chuẩn bị bản dịch** (`docs/design/phase-2/02-book-preparation.md`): bước `prepare` giữa trích xuất và dịch; SearXNG tra cứu web (cache `book_briefs`), tóm tắt + nhân vật, thuật ngữ tự sinh, bảng xưng hô và văn phong cho sách văn học; trang "Ghi chú dịch" 4 tab; tùy chọn "Tra cứu web" và "Duyệt thuật ngữ trước khi dịch". Đã chạy thật với *Dr Jekyll and Mr Hyde*.
 - **Feature 5.1 — Kafka** (`docs/design/phase-5/01-kafka-events.md`): outbox cùng transaction, relay, 3 node KRaft, 4 consumer (`audit-log`, `cost-meter`, `tm-indexer`, `notifier`), DLQ, Kafka UI, thẻ "Mức sử dụng model" ở Cài đặt, toast khi sách dịch xong. Drill đạt 4/4: `docs/drills/2026-12-10-kafka.md`.
 - **Feature 4.2 — backend phân tán** (`docs/design/phase-4/02-distributed-backend.md`): Postgres, S3 (SeaweedFS), Temporal, Redis, worker `cpu`/`gpu`/`io`, Ollama trong container.
 - Feature 4.1, 2.1, 3.1, 1.x: đã merge (1.3 tạm dừng).
-- **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret + `KAFKA_CLUSTER_ID`; model layout trong `models/docling`; Ollama có `qwen3.5:9b` và `qwen3-embedding:0.6b` ở `OLLAMA_MODELS_DIR`.
+- **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret + `KAFKA_CLUSTER_ID`; model layout trong `models/docling`; Ollama có `qwen3.5:9b` và `qwen3-embedding:0.6b` ở `OLLAMA_MODELS_DIR`; `GRAFANA_ADMIN_PASSWORD` trong `.env`.
 
 ## Câu hỏi mở
 
-- Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1 (DECISIONS).
+- Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1, 6.1 (DECISIONS).
+- Cảnh báo Grafana chưa có kênh gửi (email/Slack/webhook).
 - Chất lượng chuẩn bị với `qwen3.5:9b`: tên nhân vật cùng họ có thể bị gộp (ví dụ "Bennet"), một số cặp xưng hô quan trọng có thể thiếu; người dùng sửa được ở trang Ghi chú dịch. Model lớn hơn hoặc cloud sẽ tốt hơn.
 - Translation memory mới chỉ được ghi (tm-indexer); chưa đưa đoạn tương tự vào prompt dịch.
 - Drill "Kafka tắt hẳn 30 phút" mới chạy bản rút gọn 3 phút.
@@ -30,9 +32,10 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Feature 6.1 — observability (OpenTelemetry, Prometheus, Grafana) và hoàn thiện production (healthcheck api/worker, cảnh báo outbox/DLQ/lag).
-2. Đưa translation memory vào prompt dịch.
-3. Người dùng dùng thử và duyệt quyết định.
+1. Đưa translation memory vào prompt dịch.
+2. Kênh gửi cảnh báo (contact point Grafana), dashboard Redis và GPU.
+3. Benchmark, các failure drill còn lại, CI (spec §14).
+4. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
 

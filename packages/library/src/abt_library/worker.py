@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 
-from temporalio.client import Client
 from temporalio.worker import Worker
 
 from abt_library.activities import Activities
@@ -20,6 +19,7 @@ from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore
 from abt_library.services.translation import TranslatorFactory
 from abt_library.settings import AppSettings, load_app_settings
+from abt_library.telemetry import connect_temporal, setup_telemetry
 from abt_orchestration import WORKFLOW_QUEUE, TaskQueue
 from abt_orchestration.workflows import WORKFLOWS
 from abt_rendering.settings import load_render_settings
@@ -59,8 +59,7 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
     )
     concurrency = settings.jobs.worker_concurrency[queue.value]
     throttle = timedelta(seconds=settings.jobs.heartbeat_throttle_s)
-    temporal = settings.infrastructure.temporal
-    client = await Client.connect(temporal.address, namespace=temporal.namespace)
+    client = await connect_temporal(settings)
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
         worker = Worker(
             client,
@@ -92,11 +91,15 @@ def run(queue: TaskQueue, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"Temporal worker for the {queue} task queue")
     parser.add_argument("--config", type=Path, default=None, help="app.yaml to use")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
         settings = load_app_settings(args.config)
     except AppConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    asyncio.run(serve(settings, queue))
+    telemetry = setup_telemetry(settings.telemetry, f"worker-{queue.value}")
+    try:
+        asyncio.run(serve(settings, queue))
+    finally:
+        if telemetry is not None:
+            telemetry.shutdown()
     return 0

@@ -154,13 +154,14 @@ docker compose up -d --build
 docker compose exec ollama ollama pull qwen3-embedding:0.6b   # lần đầu
 ```
 
-`COMPOSE_PROFILES` trong `.env` chọn phần chạy kèm: `gpu-ollama` (model local) và `kafka` (đường event). Bỏ `kafka` thì sách vẫn dịch được; event chờ trong bảng `outbox` tới khi bật lại.
+`COMPOSE_PROFILES` trong `.env` chọn phần chạy kèm: `gpu-ollama` (model local), `kafka` (đường event) và `observability` (Grafana, Prometheus, Tempo, Loki). Bỏ `kafka` thì sách vẫn dịch được; event chờ trong bảng `outbox` tới khi bật lại.
 
 | Địa chỉ | Dịch vụ |
 | --- | --- |
 | http://127.0.0.1:8765 | Ứng dụng web và API |
 | http://127.0.0.1:8080 | Temporal UI: xem workflow, activity, retry |
 | http://127.0.0.1:8081 | Kafka UI: topic, consumer group, lag, DLQ |
+| http://127.0.0.1:3000 | Grafana (profile `observability`): dashboard, trace, log, cảnh báo; đăng nhập bằng `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` trong `.env` |
 
 Các service:
 
@@ -179,11 +180,13 @@ Các service:
 | `ollama` | Model local (profile `gpu-ollama`, bật sẵn trong `.env`) |
 | `kafka-1..3`, `kafka-init`, `kafka-ui` | Cluster Kafka 3 node KRaft và topic event (profile `kafka`) |
 | `outbox-relay` | Đọc bảng `outbox`, gửi event lên Kafka |
+| `lgtm` | OpenTelemetry Collector, Prometheus, Tempo, Loki, Grafana trong một container (profile `observability`) |
 | `audit-log`, `cost-meter`, `tm-indexer`, `notifier` | Consumer: nhật ký thay đổi, thống kê token và chi phí, translation memory (pgvector), thông báo sách dịch xong hoặc lỗi |
 
 - Cấu hình ứng dụng: `packages/library/src/abt_library/config/app.yaml` (địa chỉ hạ tầng lấy từ biến môi trường `ABT_*` do `docker-compose.yml` đặt).
 - Phát triển giao diện: `pnpm dev` trong `apps/web` (Vite chuyển `/api` sang cổng 8765).
-- Thiết kế: `docs/design/phase-4/01-web-app.md`, `docs/design/phase-4/02-distributed-backend.md`, `docs/design/phase-2/02-book-preparation.md`, `docs/design/phase-5/01-kafka-events.md`.
+- Thiết kế: `docs/design/phase-4/01-web-app.md`, `docs/design/phase-4/02-distributed-backend.md`, `docs/design/phase-2/02-book-preparation.md`, `docs/design/phase-5/01-kafka-events.md`, `docs/design/phase-6/01-observability.md`.
+- Kiểm tra sức khỏe: `GET /api/health` (process sống), `GET /api/ready` (Postgres, Redis, Temporal).
 
 ### Dịch thử cả cuốn (bản dùng thử, CLI)
 

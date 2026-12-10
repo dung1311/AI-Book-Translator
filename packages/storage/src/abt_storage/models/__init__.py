@@ -346,6 +346,7 @@ class OutboxEvent(Base):
         envelope: Full event envelope as JSON.
         created_at: Write time.
         published_at: Time Kafka acknowledged the event, ``None`` before.
+        trace_context: W3C trace context headers of the writing span, empty when untraced.
     """
 
     __tablename__ = "outbox"
@@ -365,6 +366,7 @@ class OutboxEvent(Base):
     envelope: Mapped[dict[str, Any]]
     created_at: Mapped[datetime]
     published_at: Mapped[datetime | None]
+    trace_context: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'"))
 
 
 class ProcessedEvent(Base):

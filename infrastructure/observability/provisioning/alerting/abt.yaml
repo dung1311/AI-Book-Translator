@@ -1,0 +1,143 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: abt
+    folder: AI Book Translator
+    interval: 1m
+    rules:
+      - uid: abt-outbox-stale
+        title: Outbox có dòng chưa gửi quá 5 phút
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: 'max(abt_outbox_backlog{measure="age"})'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: C
+              conditions:
+                - evaluator: {type: gt, params: [300]}
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Outbox có dòng chưa gửi quá 5 phút'
+          description: 'Relay không gửi được event lên Kafka. Xem log outbox-relay và trạng thái kafka-1..3.'
+      - uid: abt-dlq-new
+        title: DLQ có message mới
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: 'sum by (topic) (delta(abt_kafka_dlq_messages[10m]))'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: C
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'DLQ có message mới'
+          description: 'Có event không xử lý được. Xem header dlq_reason trong Kafka UI (topic {{ $labels.topic }}).'
+      - uid: abt-lag-growing
+        title: Consumer lag tăng liên tục 10 phút
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: 'sum by (group) (deriv(abt_kafka_lag[10m]))'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: C
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Consumer lag tăng liên tục 10 phút'
+          description: 'Consumer group {{ $labels.group }} không theo kịp hoặc đã dừng.'
+      - uid: abt-invalid-output
+        title: Tỷ lệ InvalidOutput trên 10%
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(increase(abt_translation_replies_total{outcome="invalid"}[15m])) / sum(increase(abt_translation_replies_total[15m]))'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: C
+              conditions:
+                - evaluator: {type: gt, params: [0.1]}
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Tỷ lệ InvalidOutput trên 10%'
+          description: 'Model trả lời sai định dạng nhiều. Cân nhắc đổi model hoặc giảm batch.'
+      - uid: abt-api-silent
+        title: API không gửi metric
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: 'absent_over_time(abt_books[5m])'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: C
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'API không gửi metric'
+          description: 'Process api đã dừng hoặc không kết nối được OTLP.'

@@ -6,18 +6,23 @@ import logging
 import signal
 import sys
 import threading
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 from typing import Any
 
 from confluent_kafka import KafkaError, KafkaException, Message, Producer
-from sqlalchemy import select
+from opentelemetry import metrics
+from opentelemetry.metrics import CallbackOptions, Observation
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from abt_library.errors import AppConfigError
 from abt_library.settings import KafkaSettings, RelaySettings, load_app_settings
+from abt_library.telemetry import setup_telemetry
+from abt_outbox_relay.kafka_metrics import KafkaMonitor, register_kafka_metrics
 from abt_storage.db import make_engine, make_session_factory
 from abt_storage.models import OutboxEvent
 
@@ -26,6 +31,14 @@ _EVENT_ID_HEADER = "event_id"
 _CLIENT_SUFFIX = "outbox-relay"
 
 _log = logging.getLogger(__name__)
+_SERVICE_NAME = "outbox-relay"
+_meter = metrics.get_meter("abt.outbox")
+_PUBLISHED = _meter.create_counter(
+    "abt.outbox.published", unit="{event}", description="Outbox events published to Kafka"
+)
+_FAILURES = _meter.create_counter(
+    "abt.outbox.failures", unit="{batch}", description="Outbox batches that were not published"
+)
 
 
 class RelayError(Exception):
@@ -103,6 +116,7 @@ class OutboxRelay:
                     headers=[
                         (_EVENT_TYPE_HEADER, row.event_type.encode()),
                         (_EVENT_ID_HEADER, row.event_id.encode()),
+                        *((name, value.encode()) for name, value in row.trace_context.items()),
                     ],
                     on_delivery=delivered,
                 )
@@ -115,7 +129,19 @@ class OutboxRelay:
             stamp = datetime.now(UTC).replace(tzinfo=None)
             for row in rows:
                 row.published_at = stamp
-            return len(rows)
+        _PUBLISHED.add(len(rows))
+        return len(rows)
+
+    def backlog(self, _options: CallbackOptions) -> Iterable[Observation]:
+        """Observe the number of unpublished rows and the age of the oldest one in seconds."""
+        with self._sessions() as session:
+            count, oldest = session.execute(
+                select(func.count(), func.min(OutboxEvent.created_at)).where(
+                    OutboxEvent.published_at.is_(None)
+                )
+            ).one()
+        age = (datetime.now(UTC).replace(tzinfo=None) - oldest).total_seconds() if oldest else 0.0
+        return [Observation(count, {"measure": "pending"}), Observation(age, {"measure": "age"})]
 
     def run(self, stop: threading.Event) -> None:
         """Publish batches until ``stop`` is set, waiting when idle or after failures."""
@@ -124,6 +150,7 @@ class OutboxRelay:
                 count = self.publish_batch()
             except (RelayError, KafkaException, SQLAlchemyError) as exc:
                 _log.warning("Outbox batch not published, retrying: %s", exc)
+                _FAILURES.add(1)
                 stop.wait(self._settings.retry_delay_s)
                 continue
             if count:
@@ -144,12 +171,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Publish Postgres outbox rows to Kafka")
     parser.add_argument("--config", type=Path, default=None, help="app.yaml to use")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
         settings = load_app_settings(args.config)
     except AppConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    telemetry = setup_telemetry(settings.telemetry, _SERVICE_NAME)
     engine = make_engine(settings.infrastructure.database_url)
     producer = Producer(producer_config(settings.kafka))
     stop = threading.Event()
@@ -159,10 +186,21 @@ def main(argv: list[str] | None = None) -> int:
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
+    relay = OutboxRelay(make_session_factory(engine), producer, settings.kafka.relay)
+    _meter.create_observable_gauge(
+        "abt.outbox.backlog",
+        callbacks=[relay.backlog],
+        description="Unpublished outbox rows (pending) and age of the oldest in seconds (age)",
+    )
+    monitor = KafkaMonitor(settings.kafka, settings.kafka.relay.monitor_timeout_s)
+    register_kafka_metrics(monitor)
     _log.info("Outbox relay started")
     try:
-        OutboxRelay(make_session_factory(engine), producer, settings.kafka.relay).run(stop)
+        relay.run(stop)
     finally:
         producer.flush(settings.kafka.relay.flush_timeout_s)
+        if telemetry is not None:
+            telemetry.shutdown()
+        monitor.close()
         engine.dispose()
     return 0

@@ -9,10 +9,14 @@ import httpx
 
 from abt_contracts.ir.translation import ProviderSettings
 from abt_translation.errors import OutputTruncatedError, ProviderError
+from abt_translation.metrics import REQUEST_DURATION, REQUESTS, TOKENS
 
 _CHAT_PATH = "/chat/completions"
 _MODELS_PATH = "/models"
 _FINISH_LENGTH = "length"
+_OUTCOME_OK = "ok"
+_OUTCOME_TRUNCATED = "truncated"
+_OUTCOME_ERROR = "error"
 
 
 def _headers(api_key: str | None) -> dict[str, str]:
@@ -148,6 +152,36 @@ class OpenAICompatibleProvider:
             else 0
         )
         started = time.monotonic()
+        try:
+            result = self._post(url, payload, started, reserved)
+        except OutputTruncatedError:
+            self._record(started, _OUTCOME_TRUNCATED)
+            raise
+        except ProviderError:
+            self._record(started, _OUTCOME_ERROR)
+            raise
+        self._record(started, _OUTCOME_OK)
+        attributes = {"model": settings.model}
+        TOKENS.add(result.tokens_in, {**attributes, "direction": "in"})
+        TOKENS.add(result.tokens_out, {**attributes, "direction": "out"})
+        return result
+
+    def _record(self, started: float, outcome: str) -> None:
+        """Record the duration and outcome of one request."""
+        attributes = {"model": self._settings.model, "outcome": outcome}
+        REQUEST_DURATION.record(time.monotonic() - started, attributes)
+        REQUESTS.add(1, attributes)
+
+    def _post(
+        self, url: str, payload: dict[str, object], started: float, reserved: int
+    ) -> CompletionResult:
+        """Send a chat completion request, settle the reserved tokens and parse the reply.
+
+        Raises:
+            ProviderError: If the request fails or the response is malformed.
+            OutputTruncatedError: If the reply stopped at the output token limit.
+        """
+        settings = self._settings
         try:
             response = self._http.post(url, json=payload)
             response.raise_for_status()
