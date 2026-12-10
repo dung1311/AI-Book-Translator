@@ -1,0 +1,511 @@
+/** Review screen: source PDF and translation side by side with synced hover, editing and glossary. */
+
+import {
+  ArrowLeft,
+  BookA,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Flag,
+  History,
+  Pencil,
+  RefreshCw,
+  Repeat,
+  Search,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { api, urls, type Block, type BookDocument, type Term } from "../../api/client";
+import { Menu, errorText, useToast } from "../../components/ui";
+import { formatNumber, genreLabel, langCode } from "../../lib/format";
+import { escapeRegExp, plainText, type TermHighlight } from "../../lib/inline";
+import { navigate } from "../../lib/router";
+import { ExportDialog } from "../export/ExportDialog";
+import { BlockView } from "./BlockView";
+import { GlossaryPanel } from "./GlossaryPanel";
+import { HistoryDialog } from "./HistoryDialog";
+import { PdfPane } from "./PdfPane";
+
+const HIDDEN_TYPES = new Set(["page_header", "page_footer", "list"]);
+const HEADING_TYPES = new Set(["chapter", "heading", "section"]);
+const EDITABLE_TYPES_EXCLUDED = new Set(["table", "figure", "equation"]);
+const SCROLL_GUARD_MS = 600;
+const BUSY_POLL_MS = 2000;
+const HEADING_LABEL_CHARS = 60;
+const SEARCH_LIMIT = 50;
+
+function firstPage(block: Block): number {
+  return block.boxes[0]?.page ?? 1;
+}
+
+function shownText(block: Block): string {
+  return plainText(block.status === "translated" && block.translation ? block.translation : block.source);
+}
+
+function editable(block: Block): boolean {
+  return block.status !== "skipped" && !EDITABLE_TYPES_EXCLUDED.has(block.type);
+}
+
+function termHighlight(terms: Term[]): TermHighlight | null {
+  const targets = terms.filter((term) => term.target.trim());
+  if (targets.length === 0) return null;
+  const byTarget = new Map(targets.map((term) => [term.target.toLowerCase(), term]));
+  const alternatives = [...byTarget.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join("|");
+  return {
+    pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, "giu"),
+    title: (match) => {
+      const term = byTarget.get(match.toLowerCase());
+      return term ? `Thuật ngữ: ${term.source} → ${term.target}` : "";
+    },
+  };
+}
+
+export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: string | null }) {
+  const toast = useToast();
+  const [doc, setDoc] = useState<BookDocument | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [terms, setTerms] = useState<Term[]>([]);
+  const [page, setPage] = useState(1);
+  const [hot, setHot] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busyBlock, setBusyBlock] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; block: Block } | null>(null);
+  const [historyFor, setHistoryFor] = useState<string | null>(null);
+  const [glossary, setGlossary] = useState<{ seed: string | null } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [showPdf, setShowPdf] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [flagIndex, setFlagIndex] = useState(-1);
+  const [saved, setSaved] = useState(false);
+  const [topBlock, setTopBlock] = useState<string | null>(null);
+  const elements = useRef(new Map<string, HTMLDivElement>());
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const guardUntil = useRef(0);
+  const jumped = useRef(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [document, glossaryTerms] = await Promise.all([api.document(bookId), api.glossary(bookId)]);
+      setDoc(document);
+      setTerms(glossaryTerms);
+    } catch (error) {
+      setLoadError(errorText(error));
+    }
+  }, [bookId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const bookBusy = doc !== null && (doc.book.status === "running" || doc.book.status === "queued");
+
+  useEffect(() => {
+    if (!bookBusy) return;
+    const timer = window.setInterval(() => {
+      api
+        .book(bookId)
+        .then((book) => {
+          if (book.status !== "running" && book.status !== "queued") void load();
+          else setDoc((current) => (current ? { ...current, book } : current));
+        })
+        .catch(() => undefined);
+    }, BUSY_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [bookBusy, bookId, load]);
+
+  const blocks = useMemo(() => (doc ? doc.blocks.filter((b) => !HIDDEN_TYPES.has(b.type)) : []), [doc]);
+  const byId = useMemo(() => new Map(blocks.map((block) => [block.id, block])), [blocks]);
+  const flagged = useMemo(
+    () => blocks.filter((b) => b.status === "failed" || (b.status === "translated" && b.review.length > 0)),
+    [blocks],
+  );
+  const headings = useMemo(() => blocks.filter((b) => HEADING_TYPES.has(b.type) && shownText(b).trim()), [blocks]);
+  const highlight = useMemo(() => termHighlight(terms), [terms]);
+  const translatable = doc ? doc.blocks.filter((b) => b.status !== "skipped").length : 0;
+
+  const register = useCallback((id: string, element: HTMLDivElement | null) => {
+    if (element) elements.current.set(id, element);
+    else elements.current.delete(id);
+  }, []);
+
+  const jump = useCallback(
+    (id: string) => {
+      const block = byId.get(id);
+      if (!block) return;
+      guardUntil.current = Date.now() + SCROLL_GUARD_MS;
+      setPage(firstPage(block));
+      setHot(id);
+      elements.current.get(id)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    },
+    [byId],
+  );
+
+  useEffect(() => {
+    if (!doc || jumped.current) return;
+    jumped.current = true;
+    if (blockId && byId.has(blockId)) window.setTimeout(() => jump(blockId), 50);
+  }, [doc, blockId, byId, jump]);
+
+  const onScroll = () => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const top = container.getBoundingClientRect().top + 12;
+    let first: string | null = null;
+    for (const block of blocks) {
+      const element = elements.current.get(block.id);
+      if (element && element.getBoundingClientRect().bottom > top) {
+        first = block.id;
+        break;
+      }
+    }
+    setTopBlock(first);
+    if (first && Date.now() > guardUntil.current) {
+      const block = byId.get(first);
+      if (block) setPage(firstPage(block));
+    }
+  };
+
+  const goToPage = (target: number) => {
+    setPage(target);
+    const block = blocks.find((b) => firstPage(b) >= target);
+    if (block) {
+      guardUntil.current = Date.now() + SCROLL_GUARD_MS;
+      elements.current.get(block.id)?.scrollIntoView({ block: "start" });
+    }
+  };
+
+  const hoverTranslation = (id: string | null) => {
+    setHot(id);
+    const block = id ? byId.get(id) : undefined;
+    if (block && firstPage(block) !== page) setPage(firstPage(block));
+  };
+
+  const hoverSource = (id: string | null) => {
+    setHot(id);
+    const element = id ? elements.current.get(id) : undefined;
+    const container = scrollRef.current;
+    if (!element || !container) return;
+    const rect = element.getBoundingClientRect();
+    const view = container.getBoundingClientRect();
+    if (rect.bottom < view.top || rect.top > view.bottom) {
+      guardUntil.current = Date.now() + SCROLL_GUARD_MS;
+      element.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  };
+
+  const replaceBlock = (id: string, patch: Partial<Block>) =>
+    setDoc((current) =>
+      current
+        ? { ...current, blocks: current.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) }
+        : current,
+    );
+
+  const saveEdit = async (block: Block, text: string): Promise<boolean> => {
+    try {
+      const result = await api.editBlock(bookId, block.id, text);
+      replaceBlock(block.id, { ...result });
+      setSaved(true);
+      return true;
+    } catch (error) {
+      toast(errorText(error), true);
+      return false;
+    }
+  };
+
+  const retranslate = async (block: Block) => {
+    setBusyBlock(block.id);
+    try {
+      const result = await api.retranslateBlock(bookId, block.id);
+      replaceBlock(block.id, { ...result });
+      toast(result.status === "failed" ? "Model vẫn chưa dịch được đoạn này" : "Đã dịch lại đoạn");
+    } catch (error) {
+      toast(errorText(error), true);
+    } finally {
+      setBusyBlock(null);
+    }
+  };
+
+  const copy = (block: Block) => {
+    void navigator.clipboard
+      .writeText(shownText(block))
+      .then(() => toast("Đã sao chép bản dịch"))
+      .catch((error) => toast(errorText(error), true));
+  };
+
+  const openMenu = (event: MouseEvent, block: Block) => {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY, block });
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+      if (editing || menu || historyFor || exporting || !hot) return;
+      const block = byId.get(hot);
+      if (!block) return;
+      if (event.key === "Enter" && editable(block)) {
+        event.preventDefault();
+        setEditing(block.id);
+      } else if (event.key.toLowerCase() === "r" && !event.ctrlKey && !event.metaKey && block.status !== "skipped") {
+        event.preventDefault();
+        void retranslate(block);
+      } else if (event.key.toLowerCase() === "c" && (event.ctrlKey || event.metaKey)) {
+        if (!window.getSelection()?.toString()) {
+          event.preventDefault();
+          copy(block);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const stepFlag = (delta: number) => {
+    if (flagged.length === 0) return;
+    const next = (flagIndex + delta + flagged.length) % flagged.length;
+    setFlagIndex(next);
+    jump(flagged[next].id);
+  };
+
+  const currentHeading = useMemo(() => {
+    if (!topBlock) return headings[0]?.id ?? "";
+    let current = "";
+    for (const block of blocks) {
+      if (HEADING_TYPES.has(block.type) && headings.includes(block)) current = block.id;
+      if (block.id === topBlock) break;
+    }
+    return current || (headings[0]?.id ?? "");
+  }, [topBlock, blocks, headings]);
+
+  const results = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle.length < 2) return [];
+    return blocks
+      .filter((b) => shownText(b).toLowerCase().includes(needle) || plainText(b.source).toLowerCase().includes(needle))
+      .slice(0, SEARCH_LIMIT);
+  }, [blocks, query]);
+
+  if (loadError) {
+    return (
+      <main className="page">
+        <div className="notice notice-danger">{loadError}</div>
+        <a href="#/">← Về thư viện</a>
+      </main>
+    );
+  }
+  if (!doc) return <div className="loading">Đang tải bản dịch…</div>;
+
+  const book = doc.book;
+  const menuItems = menu
+    ? [
+        {
+          label: "Sửa đoạn này",
+          icon: <Pencil size={16} />,
+          hint: "Enter",
+          disabled: !editable(menu.block),
+          onSelect: () => setEditing(menu.block.id),
+        },
+        {
+          label: "Dịch lại đoạn này",
+          icon: <RefreshCw size={16} />,
+          hint: "R",
+          disabled: menu.block.status === "skipped" || bookBusy,
+          onSelect: () => void retranslate(menu.block),
+        },
+        {
+          label: "Đổi cách dịch thuật ngữ…",
+          icon: <Repeat size={16} />,
+          onSelect: () => setGlossary({ seed: "" }),
+        },
+        { label: "", separator: true },
+        {
+          label: "Lịch sử chỉnh sửa",
+          icon: <History size={16} />,
+          onSelect: () => setHistoryFor(menu.block.id),
+        },
+        {
+          label: "Sao chép bản dịch",
+          icon: <Copy size={16} />,
+          hint: "Ctrl C",
+          onSelect: () => copy(menu.block),
+        },
+      ]
+    : [];
+
+  return (
+    <div className="review">
+      <header className="review-bar" style={{ position: "relative" }}>
+        <button className="icon-btn" onClick={() => navigate({ name: "library" })} aria-label="Quay lại">
+          <ArrowLeft size={20} />
+        </button>
+        <div className="review-title">
+          <div className="t" title={book.title}>
+            {book.title}
+          </div>
+          <div className="s">
+            {langCode(book.source_lang)} → VI · {genreLabel(book.genre)} · {formatNumber(translatable)} đoạn
+          </div>
+        </div>
+        <div className="review-center">
+          {headings.length > 0 && (
+            <select className="select chapter-select" value={currentHeading} onChange={(e) => jump(e.target.value)}>
+              {headings.map((block) => {
+                const label = shownText(block);
+                return (
+                  <option key={block.id} value={block.id}>
+                    {label.length > HEADING_LABEL_CHARS ? `${label.slice(0, HEADING_LABEL_CHARS)}…` : label}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+          <button className="icon-btn" onClick={() => setSearching(!searching)} aria-label="Tìm kiếm">
+            <Search size={19} />
+          </button>
+          {flagged.length > 0 ? (
+            <div className="flag-nav">
+              <Flag size={16} />
+              <span style={{ margin: "0 6px" }}>Cần xem lại {flagged.length}</span>
+              <button className="icon-btn" onClick={() => stepFlag(-1)} aria-label="Đoạn trước">
+                <ChevronLeft size={17} />
+              </button>
+              <button className="icon-btn" onClick={() => stepFlag(1)} aria-label="Đoạn sau">
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          ) : (
+            <div className="flag-nav none">
+              <Flag size={16} />
+              <span style={{ marginLeft: 6 }}>Không còn đoạn cần xem lại</span>
+            </div>
+          )}
+        </div>
+        <button
+          className="btn btn-secondary"
+          style={{ height: 42 }}
+          onClick={() => setGlossary(glossary ? null : { seed: null })}
+        >
+          <BookA size={17} /> Thuật ngữ
+        </button>
+        <button className="btn btn-primary" style={{ height: 42 }} disabled={bookBusy} onClick={() => setExporting(true)}>
+          Xuất PDF
+        </button>
+        {searching && (
+          <div className="search-pop">
+            <div className="search">
+              <Search size={16} />
+              <input
+                className="input"
+                autoFocus
+                placeholder="Tìm trong bản gốc và bản dịch…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setSearching(false)}
+              />
+            </div>
+            {query.trim().length >= 2 && (
+              <div className="search-results">
+                {results.length === 0 && <div className="muted small" style={{ padding: 8 }}>Không tìm thấy.</div>}
+                {results.map((block) => (
+                  <button
+                    key={block.id}
+                    className="search-hit"
+                    onClick={() => {
+                      setSearching(false);
+                      jump(block.id);
+                    }}
+                  >
+                    <div className="small muted">Trang {firstPage(block)}</div>
+                    {shownText(block).slice(0, 140)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+      <div className="review-body">
+        <PdfPane
+          url={urls.sourcePdf(bookId)}
+          pageCount={doc.page_count}
+          page={page}
+          onPage={goToPage}
+          blocks={blocks}
+          hot={hot}
+          onHover={hoverSource}
+          onPick={jump}
+        />
+        <section className="pane">
+          <div className="pane-head">
+            <span className="pane-label">Bản dịch · Tiếng Việt</span>
+            <div className="pane-tools">
+              {saved && <span className="small">Đã lưu ·</span>}
+              {bookBusy && <span className="small">Đang dịch lại ·</span>}
+              <span style={{ color: "var(--text)" }}>Xem PDF tiếng Việt</span>
+              <button
+                className={`toggle ${showPdf ? "on" : ""}`}
+                disabled={!book.has_output}
+                title={book.has_output ? undefined : "Chưa có PDF tiếng Việt"}
+                onClick={() => setShowPdf(!showPdf)}
+                aria-label="Xem PDF tiếng Việt"
+              />
+            </div>
+          </div>
+          {showPdf ? (
+            <iframe className="out-frame" title="PDF tiếng Việt" src={`${urls.output(bookId, "book.pdf")}?t=${book.updated_at}`} />
+          ) : (
+            <div className="trans-scroll" ref={scrollRef} onScroll={onScroll}>
+              {blocks.map((block) => (
+                <BlockView
+                  key={block.id}
+                  block={block}
+                  bookId={bookId}
+                  hot={hot === block.id}
+                  terms={highlight}
+                  busy={busyBlock === block.id}
+                  editing={editing === block.id}
+                  onHover={hoverTranslation}
+                  onContextMenu={openMenu}
+                  onSave={(text) => saveEdit(block, text)}
+                  onCancel={() => setEditing(null)}
+                  register={register}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+        {glossary && (
+          <GlossaryPanel
+            bookId={bookId}
+            terms={terms}
+            busy={bookBusy}
+            initialSource={glossary.seed}
+            onTermsChanged={() => {
+              void api.glossary(bookId).then(setTerms);
+              void api.book(bookId).then((b) => setDoc((current) => (current ? { ...current, book: b } : current)));
+            }}
+            onClose={() => setGlossary(null)}
+            onJump={jump}
+          />
+        )}
+      </div>
+      {menu && <Menu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
+      {historyFor && <HistoryDialog bookId={bookId} blockId={historyFor} onClose={() => setHistoryFor(null)} />}
+      {exporting && (
+        <ExportDialog
+          bookId={bookId}
+          onClose={() => {
+            setExporting(false);
+            void api.book(bookId).then((b) => setDoc((current) => (current ? { ...current, book: b } : current)));
+          }}
+          onShowReview={() => stepFlag(1)}
+        />
+      )}
+    </div>
+  );
+}

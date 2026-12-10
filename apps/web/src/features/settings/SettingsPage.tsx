@@ -1,0 +1,238 @@
+/** Settings screen: local runtime, cloud API and default model. */
+
+import { Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, type ConnectionResult, type ProfileKey, type Settings } from "../../api/client";
+import { Segmented, errorText, useToast } from "../../components/ui";
+
+type Runtime = "ollama" | "vllm";
+
+function ConnectionChip({ result, configured }: { result: ConnectionResult | null; configured: boolean }) {
+  if (!configured) return <span className="chip chip-neutral">Chưa cấu hình</span>;
+  if (result === null) return <span className="chip chip-neutral">Chưa kiểm tra</span>;
+  return result.ok ? (
+    <span className="chip chip-success">Đã kết nối</span>
+  ) : (
+    <span className="chip chip-danger">Không kết nối được</span>
+  );
+}
+
+export function SettingsPage() {
+  const toast = useToast();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [apiKey, setApiKey] = useState("");
+  const [localResult, setLocalResult] = useState<ConnectionResult | null>(null);
+  const [cloudResult, setCloudResult] = useState<ConnectionResult | null>(null);
+  const [testing, setTesting] = useState<ProfileKey | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const test = async (profile: ProfileKey, current: Settings, key: string) => {
+    const endpoint =
+      profile === "local" ? current.local.runtimes[current.local.runtime] : current.cloud;
+    setTesting(profile);
+    try {
+      const result = await api.testConnection(profile, endpoint.base_url, key || null);
+      (profile === "local" ? setLocalResult : setCloudResult)(result);
+      if (!result.ok && result.error) toast(result.error, true);
+    } catch (error) {
+      toast(errorText(error), true);
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  useEffect(() => {
+    api
+      .settings()
+      .then((value) => {
+        setSettings(value);
+        void test("local", value, "");
+      })
+      .catch((error) => toast(errorText(error), true));
+  }, []);
+
+  if (!settings) return <main className="page page-narrow">Đang tải…</main>;
+
+  const runtime = settings.local.runtime;
+  const local = settings.local.runtimes[runtime];
+  const setLocal = (patch: Partial<{ base_url: string; model: string }>) =>
+    setSettings({
+      ...settings,
+      local: {
+        ...settings.local,
+        runtimes: { ...settings.local.runtimes, [runtime]: { ...local, ...patch } },
+      },
+    });
+  const setRuntime = (value: Runtime) => {
+    setLocalResult(null);
+    setSettings({ ...settings, local: { ...settings.local, runtime: value } });
+  };
+  const cloudConfigured = Boolean(settings.cloud.base_url && settings.cloud.model);
+  const localModels = localResult?.ok ? localResult.models : [];
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const saved = await api.saveSettings({
+        default_profile: settings.default_profile,
+        local: settings.local,
+        cloud: settings.cloud,
+        api_key: apiKey ? apiKey : null,
+      });
+      setSettings(saved);
+      setApiKey("");
+      toast("Đã lưu cài đặt");
+    } catch (error) {
+      toast(errorText(error), true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main className="page page-narrow">
+      <h1 className="page-title">Cài đặt</h1>
+      <p className="page-sub">
+        Kết nối model dùng để dịch. Các lựa chọn cho từng cuốn sách nằm ở hộp thoại Thêm sách và
+        Xuất PDF.
+      </p>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title">AI local</h2>
+          <ConnectionChip result={localResult} configured={Boolean(local.base_url)} />
+        </div>
+        <div className="field">
+          <span className="field-label">Runtime</span>
+          <Segmented
+            value={runtime}
+            onChange={setRuntime}
+            options={[
+              { value: "ollama", label: "Ollama" },
+              { value: "vllm", label: "vLLM" },
+            ]}
+          />
+        </div>
+        <label className="field">
+          <span className="field-label">Địa chỉ API (tương thích OpenAI)</span>
+          <input
+            className="input"
+            value={local.base_url}
+            onChange={(e) => {
+              setLocalResult(null);
+              setLocal({ base_url: e.target.value });
+            }}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Model</span>
+          {localModels.length > 0 ? (
+            <select className="select" value={local.model} onChange={(e) => setLocal({ model: e.target.value })}>
+              {!localModels.includes(local.model) && (
+                <option value={local.model}>{local.model || "Chọn model"}</option>
+              )}
+              {localModels.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className="input"
+              placeholder="Tên model, ví dụ qwen3.5:9b"
+              value={local.model}
+              onChange={(e) => setLocal({ model: e.target.value })}
+            />
+          )}
+          <span className="field-hint">Bấm Kiểm tra kết nối để lấy danh sách model đang chạy.</span>
+        </label>
+        <button
+          className="btn btn-secondary"
+          disabled={testing !== null}
+          onClick={() => void test("local", settings, "")}
+        >
+          {testing === "local" && <Loader2 className="spin" size={16} />}
+          Kiểm tra kết nối
+        </button>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title">Cloud API</h2>
+          <ConnectionChip result={cloudResult} configured={cloudConfigured} />
+        </div>
+        <div className="row">
+          <label className="field">
+            <span className="field-label">Địa chỉ API</span>
+            <input
+              className="input"
+              placeholder="https://…/v1"
+              value={settings.cloud.base_url}
+              onChange={(e) => setSettings({ ...settings, cloud: { ...settings.cloud, base_url: e.target.value } })}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Model</span>
+            <input
+              className="input"
+              placeholder="Tên model"
+              list="cloud-models"
+              value={settings.cloud.model}
+              onChange={(e) => setSettings({ ...settings, cloud: { ...settings.cloud, model: e.target.value } })}
+            />
+            <datalist id="cloud-models">
+              {cloudResult?.models.map((name) => <option key={name} value={name} />)}
+            </datalist>
+          </label>
+        </div>
+        <label className="field">
+          <span className="field-label">API key</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            placeholder={settings.has_api_key ? "Đã lưu (để trống để giữ nguyên)" : "Dán API key"}
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
+          <span className="field-hint">Lưu cục bộ trên máy này, không hiển thị lại sau khi lưu.</span>
+        </label>
+        <button
+          className="btn btn-secondary"
+          disabled={testing !== null || !settings.cloud.base_url}
+          onClick={() => void test("cloud", settings, apiKey)}
+        >
+          {testing === "cloud" && <Loader2 className="spin" size={16} />}
+          Kiểm tra kết nối
+        </button>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title">Mặc định</h2>
+        </div>
+        <label className="field" style={{ marginBottom: 0 }}>
+          <span className="field-label">Model chọn sẵn khi thêm sách</span>
+          <select
+            className="select"
+            value={settings.default_profile}
+            onChange={(e) => setSettings({ ...settings, default_profile: e.target.value as ProfileKey })}
+          >
+            <option value="local">AI local · {runtime === "ollama" ? "Ollama" : "vLLM"}</option>
+            <option value="cloud" disabled={!cloudConfigured}>
+              Cloud API{cloudConfigured ? "" : " (chưa cấu hình)"}
+            </option>
+          </select>
+        </label>
+      </section>
+
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <button className="btn btn-primary" disabled={saving} onClick={() => void save()}>
+          {saving && <Loader2 className="spin" size={16} />}
+          Lưu thay đổi
+        </button>
+      </div>
+    </main>
+  );
+}
