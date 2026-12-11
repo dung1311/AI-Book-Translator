@@ -11,6 +11,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from starlette.responses import Response
+from starlette.types import Scope
 from temporalio.client import Client, WorkflowFailureError
 
 from abt_api.container import Services
@@ -143,8 +145,27 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
     app.include_router(alerts.router)
     app.include_router(settings_routes.router)
     if serve_web:
-        app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
+        app.mount("/", WebFiles(directory=settings.web_dist, html=True), name="web")
     return app
+
+
+class WebFiles(StaticFiles):
+    """Static web build that makes browsers revalidate HTML pages on every load."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        """Return the static file response, marking HTML as ``no-cache``.
+
+        Args:
+            path: Requested path inside the build directory.
+            scope: ASGI request scope.
+
+        Returns:
+            The file response.
+        """
+        response = await super().get_response(path, scope)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["cache-control"] = "no-cache"
+        return response
 
 
 def _build_parser() -> argparse.ArgumentParser:

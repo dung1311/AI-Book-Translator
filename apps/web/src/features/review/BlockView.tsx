@@ -66,6 +66,8 @@ export function BlockView({
   onCancel,
   onAccept,
   onEdit,
+  onRetranslate,
+  onKeepSource,
   register,
 }: {
   block: Block;
@@ -81,6 +83,8 @@ export function BlockView({
   onCancel: () => void;
   onAccept: () => void;
   onEdit: () => void;
+  onRetranslate: () => void;
+  onKeepSource: () => void;
   register: (blockId: string, element: HTMLDivElement | null) => void;
 }) {
   const [draft, setDraft] = useState("");
@@ -178,6 +182,15 @@ export function BlockView({
           <span className="chip chip-danger" title={block.error ?? undefined}>
             Chưa dịch được · đang hiện bản gốc
           </span>
+          <button className="btn btn-ghost btn-xs" disabled={busy} onClick={onRetranslate}>
+            Dịch lại
+          </button>
+          <button className="btn btn-ghost btn-xs" disabled={busy} onClick={onEdit}>
+            Sửa
+          </button>
+          <button className="btn btn-ghost btn-xs" disabled={busy} onClick={onKeepSource}>
+            Giữ bản gốc
+          </button>
         </div>
       )}
       {busy ? (
