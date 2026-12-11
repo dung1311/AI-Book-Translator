@@ -298,6 +298,10 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
     return () => window.clearTimeout(timer);
   }, [flashBlock]);
 
+  const keepSource = async (block: Block) => {
+    if (await saveEdit(block, block.source)) toast("Đã giữ bản gốc cho đoạn này");
+  };
+
   const accept = async (block: Block) => {
     if (block.translation === null) return;
     if (await saveEdit(block, block.translation)) toast("Đã giữ nguyên bản dịch");
@@ -521,6 +525,8 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
                     flash={flashBlock === block.id}
                     onAccept={() => void accept(block)}
                     onEdit={() => setEditing(block.id)}
+                    onRetranslate={() => void retranslate(block)}
+                    onKeepSource={() => void keepSource(block)}
                     register={register}
                   />
                 ));
