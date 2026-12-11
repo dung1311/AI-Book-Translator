@@ -61,8 +61,11 @@ export function BlockView({
   editing,
   onHover,
   onContextMenu,
+  flash,
   onSave,
   onCancel,
+  onAccept,
+  onEdit,
   register,
 }: {
   block: Block;
@@ -73,8 +76,11 @@ export function BlockView({
   editing: boolean;
   onHover: (blockId: string | null) => void;
   onContextMenu: (event: React.MouseEvent, block: Block) => void;
+  flash: boolean;
   onSave: (text: string) => Promise<boolean>;
   onCancel: () => void;
+  onAccept: () => void;
+  onEdit: () => void;
   register: (blockId: string, element: HTMLDivElement | null) => void;
 }) {
   const [draft, setDraft] = useState("");
@@ -141,6 +147,7 @@ export function BlockView({
     "tblock",
     `t-${block.type}`,
     hot ? "hot" : "",
+    flash ? "flash" : "",
     flagged ? "flagged" : "",
     failed ? "failed" : "",
   ].join(" ");
@@ -158,6 +165,12 @@ export function BlockView({
           <span className="chip chip-warning">
             Cần xem lại · {block.review.map(reviewReason).join(", ")}
           </span>
+          <button className="btn btn-ghost btn-xs" disabled={busy} onClick={onAccept}>
+            Giữ nguyên
+          </button>
+          <button className="btn btn-ghost btn-xs" disabled={busy} onClick={onEdit}>
+            Sửa
+          </button>
         </div>
       )}
       {failed && (

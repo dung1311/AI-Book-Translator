@@ -31,6 +31,7 @@ const HEADING_TYPES = new Set(["chapter", "heading", "section"]);
 const EDITABLE_TYPES_EXCLUDED = new Set(["table", "figure", "equation"]);
 const SCROLL_GUARD_MS = 600;
 const BUSY_POLL_MS = 2000;
+const FLASH_MS = 1600;
 const HEADING_LABEL_CHARS = 60;
 const SEARCH_LIMIT = 50;
 
@@ -86,6 +87,7 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [flagIndex, setFlagIndex] = useState(-1);
+  const [flashBlock, setFlashBlock] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [topBlock, setTopBlock] = useState<string | null>(null);
   const elements = useRef(new Map<string, HTMLDivElement>());
@@ -283,9 +285,22 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
 
   const stepFlag = (delta: number) => {
     if (flagged.length === 0) return;
-    const next = (flagIndex + delta + flagged.length) % flagged.length;
+    const start = flagIndex < 0 && delta > 0 ? -1 : Math.min(flagIndex, flagged.length);
+    const next = (start + delta + flagged.length) % flagged.length;
     setFlagIndex(next);
     jump(flagged[next].id);
+    setFlashBlock(flagged[next].id);
+  };
+
+  useEffect(() => {
+    if (!flashBlock) return;
+    const timer = window.setTimeout(() => setFlashBlock(null), FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [flashBlock]);
+
+  const accept = async (block: Block) => {
+    if (block.translation === null) return;
+    if (await saveEdit(block, block.translation)) toast("Đã giữ nguyên bản dịch");
   };
 
   const currentHeading = useMemo(() => {
@@ -386,7 +401,12 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
           {flagged.length > 0 ? (
             <div className="flag-nav">
               <Flag size={16} />
-              <span style={{ margin: "0 6px" }}>Cần xem lại {flagged.length}</span>
+              <button className="flag-label" onClick={() => stepFlag(1)} title="Tới đoạn cần xem lại tiếp theo">
+                Cần xem lại{" "}
+                {flagIndex >= 0 && flagIndex < flagged.length
+                  ? `${formatNumber(flagIndex + 1)}/${formatNumber(flagged.length)}`
+                  : formatNumber(flagged.length)}
+              </button>
               <button className="icon-btn" onClick={() => stepFlag(-1)} aria-label="Đoạn trước">
                 <ChevronLeft size={17} />
               </button>
@@ -498,6 +518,9 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
                     onContextMenu={openMenu}
                     onSave={(text) => saveEdit(block, text)}
                     onCancel={() => setEditing(null)}
+                    flash={flashBlock === block.id}
+                    onAccept={() => void accept(block)}
+                    onEdit={() => setEditing(block.id)}
                     register={register}
                   />
                 ));

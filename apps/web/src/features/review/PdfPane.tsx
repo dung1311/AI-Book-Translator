@@ -13,6 +13,7 @@ const ZOOM_STEP = 0.1;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.5;
 const PAGE_PADDING_PX = 48;
+const MIN_WIDTH_CHANGE_PX = 4;
 
 export function PdfPane({
   url,
@@ -53,7 +54,11 @@ export function PdfPane({
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    const observer = new ResizeObserver(() =>
+      setWidth((current) =>
+        Math.abs(element.clientWidth - current) < MIN_WIDTH_CHANGE_PX ? current : element.clientWidth,
+      ),
+    );
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -68,18 +73,27 @@ export function PdfPane({
       const scale = (Math.max(200, width - PAGE_PADDING_PX) / base.width) * zoom;
       const viewport = pdfPage.getViewport({ scale });
       const ratio = window.devicePixelRatio || 1;
-      const canvas = canvasRef.current;
-      canvas.width = Math.floor(viewport.width * ratio);
-      canvas.height = Math.floor(viewport.height * ratio);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      setSize({ width: viewport.width, height: viewport.height, scale });
+      const offscreen = document.createElement("canvas");
+      offscreen.width = Math.floor(viewport.width * ratio);
+      offscreen.height = Math.floor(viewport.height * ratio);
       renderTask = pdfPage.render({
-        canvas,
+        canvas: offscreen,
         viewport,
         transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
       });
-      renderTask.promise.catch(() => undefined);
+      renderTask.promise.then(
+        () => {
+          const canvas = canvasRef.current;
+          if (cancelled || !canvas) return;
+          canvas.width = offscreen.width;
+          canvas.height = offscreen.height;
+          canvas.style.width = `${viewport.width}px`;
+          canvas.style.height = `${viewport.height}px`;
+          canvas.getContext("2d")?.drawImage(offscreen, 0, 0);
+          setSize({ width: viewport.width, height: viewport.height, scale });
+        },
+        () => undefined,
+      );
     });
     return () => {
       cancelled = true;
