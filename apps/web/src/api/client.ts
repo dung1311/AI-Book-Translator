@@ -90,6 +90,8 @@ export interface Block {
   review: string[];
   error: string | null;
   manual: boolean;
+  /** True for a figure placed on the same row as the block before it in the source. */
+  row_with_previous: boolean;
 }
 
 export interface BookDocument {

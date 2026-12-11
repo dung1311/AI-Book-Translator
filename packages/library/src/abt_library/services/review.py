@@ -100,6 +100,11 @@ class ReviewService:
         self._books = books
         self._render = render_settings
 
+    @property
+    def render_settings(self) -> RenderSettings:
+        """Render settings of the service."""
+        return self._render
+
     def document(self, book_id: str) -> RenderDocument:
         """Return the render IR of a book.
 
