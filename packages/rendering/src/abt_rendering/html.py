@@ -98,7 +98,8 @@ img.math {{ vertical-align: middle; }}
 .toc a {{ color: inherit; text-decoration: none; }}
 .toc a::after {{ content: leader('.') target-counter(attr(href), page); }}
 table {{ border-collapse: collapse; margin: 0.8em auto; font-size: 0.9em; break-inside: avoid; }}
-td, th {{ border: 1px solid #999; padding: 0.2em 0.45em; vertical-align: top; }}
+td, th {{ border: 1px solid #999; padding: 0.2em 0.45em; vertical-align: top;
+  overflow-wrap: anywhere; }}
 th {{ background: #eee; }}
 .untranslated {{ border-left: 3px solid #c0392b; padding-left: 0.6em; color: #555; }}
 .untranslated .label {{ font-family: {_font_stack(s.fonts.heading, "sans-serif")};

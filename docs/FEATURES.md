@@ -111,8 +111,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Mục lục, header, footer, số trang (đã có: số trang, mục lục có số trang khi có từ 3 heading, bookmark PDF; chưa có header)
 - [ ] Hạn chế widow/orphan, giữ heading cùng đoạn sau
 - [x] Ba profile: `compact`, `balanced`, `comfortable` (Feature 4.1)
-- [ ] Xử lý bảng quá rộng (thu nhỏ hoặc xoay ngang)
-- [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang (Feature 4.1: glyph thiếu, trang trống, số đoạn)
+- [x] Xử lý bảng quá rộng: chữ trong ô được ngắt ở bất kỳ đâu khi cần, QA báo trang tràn lề (12/12/2026); chưa thu nhỏ hay xoay ngang (chưa gặp bảng nào cần)
+- [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang (đã có: glyph thiếu, trang trống, số đoạn, tràn lề; chưa có heading cuối trang)
 - [x] Lưu kết quả QA vào `renders.qa_report` (Feature 4.2)
 
 **Điều kiện qua:** PDF chương mẫu không có lỗi QA.

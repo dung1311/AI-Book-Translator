@@ -529,7 +529,9 @@ class Activities:
         rendered = RenderCompleted(
             job_id=data.job.job_id,
             render_id=data.render_id,
-            warning_count=len(report.missing_glyphs) + len(report.blank_pages),
+            warning_count=len(report.missing_glyphs)
+            + len(report.blank_pages)
+            + len(report.overflow_pages),
         )
         self._books.update(
             book.id,
