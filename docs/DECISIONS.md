@@ -309,3 +309,4 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | --- | --- |
 | Footnote dùng `float: footnote` của WeasyPrint: nằm cuối trang chứa đoạn đứng trước nó, ẩn số gọi tự sinh vì nhãn gốc đã có trong chữ | Gom footnote cuối chương; giữ footnote ngay sau đoạn |
 | Mục lục ở trang đầu khi sách có từ `toc_min_headings` (3) heading `h1`/`h2`, số trang bằng `target-counter`, nhãn "Mục lục" trong `render.yaml` | Luôn có mục lục; chỉ dựa vào bookmark PDF |
+| Bảng rộng: ô bảng cho phép ngắt chữ ở bất kỳ đâu (`overflow-wrap: anywhere`); QA thêm `overflow_pages` (chữ, ảnh, đường kẻ vượt lề trái/phải, dung sai 1pt), hiện trong hộp thoại Xuất PDF. Lề trang phải là 1–4 độ dài `mm/cm/in/pt/px`, sai thì báo lỗi ngay. Báo cáo QA lưu trước đó không có trường này, API coi là danh sách rỗng | Tự thu nhỏ hoặc xoay ngang bảng (trên các sách mẫu chưa có bảng nào tràn: WeasyPrint tự co bảng 13 cột của Attention) |

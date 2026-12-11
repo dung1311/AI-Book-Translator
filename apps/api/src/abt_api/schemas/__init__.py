@@ -225,6 +225,7 @@ class QaOut(BaseModel):
 
     missing_glyphs: list[str]
     blank_pages: list[int]
+    overflow_pages: list[int] = []
     expected_blocks: int
     rendered_blocks: int
     failed_blocks: int

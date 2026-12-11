@@ -20,6 +20,7 @@ function QaNotices({ qa, font }: { qa: Qa; font: string }) {
       </div>
     ) : null;
   if (qa.blank_pages.length > 0) problems.push(`trang trống: ${qa.blank_pages.join(", ")}`);
+  if (qa.overflow_pages.length > 0) problems.push(`tràn lề ở trang ${qa.overflow_pages.join(", ")}`);
   if (qa.rendered_blocks !== qa.expected_blocks) {
     problems.push(`chỉ có ${formatNumber(qa.rendered_blocks)}/${formatNumber(qa.expected_blocks)} đoạn`);
   }

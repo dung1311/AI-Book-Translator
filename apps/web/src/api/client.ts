@@ -168,6 +168,7 @@ export interface Preview {
 export interface Qa {
   missing_glyphs: string[];
   blank_pages: number[];
+  overflow_pages: number[];
   expected_blocks: number;
   rendered_blocks: number;
   failed_blocks: number;
