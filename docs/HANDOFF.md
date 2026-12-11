@@ -14,6 +14,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **Thứ tự đọc theo cột** (XY-cut) cho sách nhiều cột (12/12/2026); sách đã thêm trước đó cần chạy lại "Chuẩn bị" để áp dụng.
 - **CI** trên GitHub Actions (12/12/2026).
 - Drill đạt: Postgres khởi động lại, Redis mất dữ liệu (`docs/drills/2026-12-12-postgres-redis.md`).
 - **Kênh cảnh báo và dashboard Hệ thống**: cảnh báo Grafana → `POST /api/alerts` → toast trên web; dashboard GPU, Redis, rate limit (11/12/2026).

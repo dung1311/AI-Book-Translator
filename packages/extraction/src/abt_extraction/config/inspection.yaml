@@ -115,3 +115,9 @@ merge:
   ignorable_pattern: "^[0-9]{1,4}$"
   continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad-]$"
   continue_start_pattern: "^\\p{Ll}"
+
+reading_order:
+  top_types: [page_header]
+  bottom_types: [page_footer]
+  min_column_gap_pt: 8.0
+  min_row_gap_pt: 0.0

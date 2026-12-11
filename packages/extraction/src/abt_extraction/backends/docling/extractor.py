@@ -15,6 +15,7 @@ from abt_contracts.ir.extraction import BatchExtraction, ExtractedBlock
 from abt_contracts.ir.inspection import InspectionSettings
 from abt_extraction.errors import LayoutAnalysisError
 from abt_extraction.inspect.layout import run_docling
+from abt_extraction.layout import ReadingOrder
 from abt_extraction.tables import TableRecognizer
 from abt_extraction.text import TextComposer
 
@@ -87,7 +88,7 @@ def _inside_table_or_picture(item: NodeItem, document: DoclingDocument) -> bool:
 
 
 class DoclingExtractor:
-    """Extractor using Docling parsing, the Heron layout model and Docling reading order."""
+    """Extractor using Docling parsing, the Heron layout model and XY-cut reading order."""
 
     name = BACKEND_NAME
 
@@ -137,7 +138,7 @@ class DoclingExtractor:
         )
 
     def extract_pages(self, pdf_path: Path, first_page: int, last_page: int) -> BatchExtraction:
-        """Extract blocks in Docling reading order from a page range.
+        """Extract blocks in reading order from a page range.
 
         Items nested in tables or pictures are skipped; page headers and footers are kept.
         Text blocks get styled text with placeholders from the PDF text layer; table blocks
@@ -167,6 +168,7 @@ class DoclingExtractor:
             for item, _level in document.iterate_items(included_content_layers=_CONTENT_LAYERS)
             if isinstance(item, DocItem) and not _inside_table_or_picture(item, document)
         ]
+        blocks = ReadingOrder(self._settings.reading_order).apply(blocks)
         with TextComposer(pdf_path, self._settings.text) as composer:
             blocks = composer.apply(blocks)
         if any(block.type == BlockType.TABLE for block in blocks):

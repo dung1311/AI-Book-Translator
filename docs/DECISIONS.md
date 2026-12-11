@@ -97,6 +97,7 @@ Chi tiết: `docs/design/phase-1/02-layout-preview.md`.
 | Tạm thời chỉ hỗ trợ sách tiếng Anh: thứ tự đọc luôn trái→phải, không có tham số ngôn ngữ hay hướng đọc. Đa ngôn ngữ (phải→trái, chữ dọc) làm sau khi có nhu cầu | Tham số `--lang` + danh sách `rtl_languages`; tự suy từ hệ chữ chính; key `reading_order.direction` trong YAML |
 | Thuật toán (đã chọn, chưa làm): recursive XY-cut ưu tiên cắt ngang; header đầu trang, footer cuối trang | Chia dải + `count_columns` |
 | **Tạm dừng feature này (26/11/2026)** theo yêu cầu người dùng: giữ thứ tự đọc của Docling. Câu hỏi còn mở khi làm tiếp: cách tránh cắt nhầm ở khe ngang thẳng hàng giữa hai cột (ngưỡng độ cao khe; chỉ cắt ngang khi vùng rộng chặn khe dọc; chấp nhận rủi ro) | — |
+| **Làm tiếp (12/12/2026, người dùng cho làm, AI tự quyết chi tiết)**: XY-cut trên block Docling (box đầu), sau khi lấy block, trước bước lấy chữ; header đầu trang, footer cuối trang. Khe ngang thẳng hàng: một hàng được đọc chung với nhóm hàng trước khi một trong hai có ≥2 cột và khi gộp vẫn giữ số cột đó. Thiết kế: `docs/design/phase-1/07-reading-order.md` | Dùng vùng thô của Heron rồi tự ráp lại (phải viết lại bước nối dòng của Docling); ngưỡng độ cao khe ngang (cắt nhầm vẫn xảy ra khi khe hai cột trùng nhau); gộp mọi hàng có khe dọc chung (dòng "where" ngắn dưới công thức bị coi là một cột) |
 
 ## Feature 1.4 — Cấu trúc bảng (26/11/2026)
 

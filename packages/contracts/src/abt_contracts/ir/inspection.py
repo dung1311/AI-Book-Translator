@@ -185,6 +185,24 @@ class MergeSettings(StrictModel):
     continue_start_pattern: Annotated[str, Field(min_length=1)]
 
 
+class ReadingOrderSettings(StrictModel):
+    """Settings for ordering the blocks of a page by recursive XY-cut.
+
+    Attributes:
+        top_types: Block types placed before the other blocks of their page.
+        bottom_types: Block types placed after the other blocks of their page.
+        min_column_gap_pt: Minimum width of an empty vertical strip that separates
+            columns.
+        min_row_gap_pt: Minimum height of an empty horizontal strip that separates
+            rows of blocks.
+    """
+
+    top_types: list[Annotated[BlockType, Field(strict=False)]]
+    bottom_types: list[Annotated[BlockType, Field(strict=False)]]
+    min_column_gap_pt: Annotated[float, Field(gt=0.0)]
+    min_row_gap_pt: Annotated[float, Field(ge=0.0)]
+
+
 class InspectionSettings(StrictModel):
     """Complete threshold set used by the PDF inspector. Every field is required.
 
@@ -199,6 +217,7 @@ class InspectionSettings(StrictModel):
         table: Table recognition settings.
         text: Styled text extraction settings.
         merge: Paragraph joining settings.
+        reading_order: Page reading order settings.
     """
 
     layout: LayoutSettings
@@ -211,6 +230,7 @@ class InspectionSettings(StrictModel):
     table: TableSettings
     text: TextSettings
     merge: MergeSettings
+    reading_order: ReadingOrderSettings
 
 
 class ScanKind(StrEnum):

@@ -19,7 +19,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Bố cục (layout model)
 - [x] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer (Feature 1.2)
 - [x] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block (Feature 1.2)
-- [ ] **(Tạm dừng 26/11/2026, xem DECISIONS mục Feature 1.3)** Hậu xử lý thứ tự đọc theo cột, trái→phải (chỉ tiếng Anh); ví dụ lỗi: trang 1 của `data/1506.02640v5.pdf` bị đọc cột phải trước
+- [x] Hậu xử lý thứ tự đọc theo cột, trái→phải (chỉ tiếng Anh), recursive XY-cut (12/12/2026, `docs/design/phase-1/07-reading-order.md`)
 - [ ] (Sau này) Thứ tự đọc cho sách phải→trái và chữ dọc
 - [x] Loại header, footer, số trang: thành block `page_header`/`page_footer`, khâu dịch và render bỏ qua (Feature 1.2). Heron không nhận ra số trang ở mọi trang
 - [x] Nhận diện cấu trúc bảng bằng VLM local (`qwen3.5:9b`), kiểm tra chữ với text layer (Feature 1.4; TableFormer bị loại)
@@ -28,9 +28,9 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] PyMuPDF lấy span nằm trong bbox của từng vùng, kèm font và tọa độ (Feature 1.5)
 - [x] Chuyển italic, bold, link, marker footnote thành placeholder (`<m1>…</m1>`, `<fn1/>`); công thức inline thành `<xN/>` (Feature 1.5)
 - [x] Loại span nằm trong vùng hình khỏi thân bài (Feature 1.5; cả vùng bảng và công thức)
-- [ ] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng
+- [ ] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng (bản tối thiểu xong: `docs/design/phase-1/06-paragraph-merge.md`; còn nối `list_item`)
 - [ ] Xem lại cách Docling tự nối đoạn: trên fixture, Docling nối các vùng không có dấu kết câu qua 4 trang, vắt qua trang scan và trang chữ dọc (Feature 1.2, mục 11)
-- [ ] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
+- [x] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
 - [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
 - [ ] Nhận diện chương, mục (ưu tiên outline của PDF); gắn caption với hình, bảng; gắn footnote với đoạn tham chiếu
 
