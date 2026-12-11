@@ -26,6 +26,13 @@ _SKIPPED_TYPES = frozenset({BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockT
 _IMAGE_TYPES = frozenset({BlockType.FIGURE, BlockType.EQUATION})
 _HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h2"}
 _ROW_WIDTH_SLACK = 1.01
+_HEADING_HTML = regex.compile(r'<(h[12]) id="([^"]+)">(.*?)</\1>', regex.DOTALL)
+_TAG_HTML = regex.compile(r"<[^>]+>")
+
+
+def heading_anchor(block_id: str) -> str:
+    """Return the HTML id of a rendered heading block."""
+    return f"h-{block_id}"
 
 
 def block_marker(block_id: str) -> str:
@@ -56,7 +63,8 @@ class HtmlBuilder:
         s = self._settings
         return f"""
 @page {{ size: {s.page.size}; margin: {s.page.margin};
-  @bottom-center {{ content: counter(page); font-size: 9pt; color: #666; }} }}
+  @bottom-center {{ content: counter(page); font-size: 9pt; color: #666; }}
+  @footnote {{ border-top: 0.5pt solid #999; padding-top: 0.3em; }} }}
 html {{ font-family: {_font_stack(s.fonts.body, "serif")}; font-size: {s.text.font_size_pt}pt;
   line-height: {s.text.line_height}; color: #1a1a1a; background: #fff; }}
 body {{ max-width: 46em; margin: 0 auto; padding: 0 1em; }}
@@ -78,7 +86,17 @@ img.math {{ vertical-align: middle; }}
 .tex {{ white-space: nowrap; }}
 .tex sup, .tex sub {{ font-size: 0.75em; line-height: 0; }}
 .caption {{ font-size: 0.9em; color: #333; text-align: center; }}
-.footnote {{ font-size: 0.85em; color: #333; border-top: 1px solid #ccc; padding-top: 0.2em; }}
+.footnote {{ font-size: 0.85em; color: #333; float: footnote; footnote-display: block;
+  margin: 0 0 0.2em; text-align: left; }}
+::footnote-call {{ content: none; }}
+::footnote-marker {{ content: none; }}
+.toc {{ break-after: page; }}
+.toc h1 {{ margin-top: 0; }}
+.toc ol {{ list-style: none; padding: 0; margin: 0; }}
+.toc li {{ margin: 0.25em 0; }}
+.toc li.level-2 {{ padding-left: 1.5em; }}
+.toc a {{ color: inherit; text-decoration: none; }}
+.toc a::after {{ content: leader('.') target-counter(attr(href), page); }}
 table {{ border-collapse: collapse; margin: 0.8em auto; font-size: 0.9em; break-inside: avoid; }}
 td, th {{ border: 1px solid #999; padding: 0.2em 0.45em; vertical-align: top; }}
 th {{ background: #eee; }}
@@ -195,7 +213,7 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         """
         if block.type in _HEADING_TAGS:
             tag = _HEADING_TAGS[block.type]
-            return f"<{tag}>{body}</{tag}>"
+            return f'<{tag} id="{heading_anchor(block.id)}">{body}</{tag}>'
         if block.type == BlockType.LIST_ITEM:
             return f"<li>{body}</li>"
         if block.type == BlockType.CAPTION:
@@ -335,8 +353,29 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             parts.append(self.translated_block(block))
         if in_list:
             parts.append("</ul>")
+        body = "".join(parts)
         title = document.source.file_name
-        return self._document(title, document.translation.target_lang_code, "".join(parts))
+        return self._document(title, document.translation.target_lang_code, self._toc(body) + body)
+
+    def _toc(self, body: str) -> str:
+        """Return the table of contents of a book body, or nothing for few headings.
+
+        Args:
+            body: Book body HTML whose ``h1`` and ``h2`` headings carry an id.
+
+        Returns:
+            HTML of the table of contents page, or an empty string when the body has
+            fewer headings than ``toc_min_headings``.
+        """
+        headings = _HEADING_HTML.findall(body)
+        if len(headings) < self._settings.toc_min_headings:
+            return ""
+        items = "".join(
+            f'<li class="level-{tag[1]}"><a href="#{anchor}">{_TAG_HTML.sub("", inner).strip()}</a></li>'
+            for tag, anchor, inner in headings
+        )
+        title = escape(self._settings.labels.contents)
+        return f'<nav class="toc"><h1>{title}</h1><ol>{items}</ol></nav>'
 
     def review(self, document: RenderDocument) -> str:
         """Return a side-by-side page of source and translated blocks.

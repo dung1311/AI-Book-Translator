@@ -302,3 +302,10 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Quyết định | Phương án bị loại |
 | --- | --- |
 | Đoạn `$...$` trong ô bảng được chuyển sang HTML đơn giản (chữ nghiêng, `<sup>`/`<sub>`, ký hiệu Unicode, phân số `a/b`) bằng một bộ chuyển Python (`abt_rendering.tex`) dùng cho PDF; API gửi sẵn HTML của từng đoạn (`math`) cho web | KaTeX/MathJax (WeasyPrint không chạy JS, cần thêm Node); MathML (WeasyPrint không hỗ trợ); viết bộ chuyển thứ hai bằng TypeScript |
+
+## Footnote và mục lục trong PDF (12/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Footnote dùng `float: footnote` của WeasyPrint: nằm cuối trang chứa đoạn đứng trước nó, ẩn số gọi tự sinh vì nhãn gốc đã có trong chữ | Gom footnote cuối chương; giữ footnote ngay sau đoạn |
+| Mục lục ở trang đầu khi sách có từ `toc_min_headings` (3) heading `h1`/`h2`, số trang bằng `target-counter`, nhãn "Mục lục" trong `render.yaml` | Luôn có mục lục; chỉ dựa vào bookmark PDF |

@@ -107,8 +107,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Prototype WeasyPrint và Typst trên cùng fixture, chọn một, viết ADR
 - [x] Sinh `render.ir.json` từ nguồn + bản dịch đã chọn
 - [x] Dàn trang: heading, đoạn, list, bảng, hình + caption, code (bản thử WeasyPrint, Feature 3.1)
-- [ ] Footnote cuối trang
-- [ ] Mục lục, header, footer, số trang
+- [x] Footnote cuối trang (`float: footnote` của WeasyPrint, 12/12/2026)
+- [ ] Mục lục, header, footer, số trang (đã có: số trang, mục lục có số trang khi có từ 3 heading, bookmark PDF; chưa có header)
 - [ ] Hạn chế widow/orphan, giữ heading cùng đoạn sau
 - [x] Ba profile: `compact`, `balanced`, `comfortable` (Feature 4.1)
 - [ ] Xử lý bảng quá rộng (thu nhỏ hoặc xoay ngang)
