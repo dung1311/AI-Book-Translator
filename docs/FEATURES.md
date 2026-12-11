@@ -271,10 +271,10 @@ Cài đặt
 - [x] Mất 1 broker Kafka (Feature 5.1)
 - [x] Mất 2 broker Kafka (Feature 5.1)
 - [ ] Kafka tắt hẳn 30 phút (Feature 5.1: đã chạy bản rút gọn 3 phút, đạt; xem `docs/drills/2026-12-10-kafka.md`)
-- [ ] Redis mất dữ liệu
+- [x] Redis mất dữ liệu (`docs/drills/2026-12-12-postgres-redis.md`)
 - [ ] Cloud API trả 429 liên tục
 - [ ] Model trả JSON hỏng
-- [ ] Postgres khởi động lại
+- [x] Postgres khởi động lại (`docs/drills/2026-12-12-postgres-redis.md`)
 
 ### Tài liệu và CI
 - [ ] ADR cho mọi quyết định lớn

@@ -15,6 +15,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
 - **CI** trên GitHub Actions (12/12/2026).
+- Drill đạt: Postgres khởi động lại, Redis mất dữ liệu (`docs/drills/2026-12-12-postgres-redis.md`).
 - **Kênh cảnh báo và dashboard Hệ thống**: cảnh báo Grafana → `POST /api/alerts` → toast trên web; dashboard GPU, Redis, rate limit (11/12/2026).
 - **Translation memory trong prompt** (`docs/design/phase-5/02-translation-memory.md`) và **hình nằm cạnh nhau** trong PDF và màn duyệt (11/12/2026).
 - **Feature 6.1 — observability** (`docs/design/phase-6/01-observability.md`): OpenTelemetry trace xuyên API → Temporal → worker → model → Kafka → consumer; Grafana http://127.0.0.1:3000 (profile `observability`, container `grafana/otel-lgtm`) với 4 dashboard và 5 cảnh báo; log JSON; `/api/health`, `/api/ready`.
