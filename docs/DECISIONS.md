@@ -287,3 +287,10 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | --- | --- |
 | GitHub Actions: ruff, pyright, kiểm schema event và dashboard sinh ra khớp với mã, build web, `docker compose config` | Chạy test (chưa có test; AGENTS.md: chỉ viết test khi người dùng yêu cầu); build image Docker trong CI (lâu, cần model) |
 | Cấu hình ruff/pyright đặt ở `pyproject.toml` gốc | Cờ dòng lệnh trong script riêng |
+
+## Duyệt đoạn cần xem lại, PDF giật khi mở Thuật ngữ (12/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Đoạn bị gắn cờ có nút "Giữ nguyên" (lưu lại chính bản dịch như một lần sửa tay, xóa cờ) và "Sửa"; thanh "Cần xem lại" hiện vị trí `i/n`, bấm nhãn để tới đoạn kế, đoạn đích nháy viền | Endpoint riêng để bỏ cờ; bỏ cờ "giống hệt bản gốc" cho tên riêng (vẫn cần người xác nhận) |
+| Khung PDF giữ chỗ thanh cuộn (`scrollbar-gutter: stable`), bỏ qua thay đổi bề rộng < 4px, vẽ trang vào canvas phụ rồi mới chép sang | Debounce theo thời gian (vẫn giật khi thanh cuộn bật/tắt liên tục) |

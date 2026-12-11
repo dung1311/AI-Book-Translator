@@ -914,6 +914,7 @@ textarea:focus {
 .pdf-scroll {
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable;
   background: #e8ebe6;
   padding: 24px;
 }
@@ -1001,7 +1002,45 @@ textarea:focus {
 }
 
 .tblock .reason {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 6px;
+}
+
+.btn.btn-xs {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.tblock.flash {
+  animation: block-flash 1.6s ease-out;
+}
+
+@keyframes block-flash {
+  0%,
+  30% {
+    box-shadow: 0 0 0 4px var(--warning-strong);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.flag-nav .flag-label {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.flag-nav .flag-label:hover {
+  text-decoration: underline;
 }
 
 .tblock h1,
