@@ -13,13 +13,13 @@ from sqlalchemy import func, select
 from abt_api.container import Services, services
 from abt_api.schemas import OutboxStatus, UsageOut, UsageRow
 from abt_library.services.documents import now
+from abt_library.services.notices import NOTICE_FIELD
 from abt_storage.models import OutboxEvent, UsageDaily
 
 router = APIRouter(prefix="/api")
 ServicesDep = Annotated[Services, Depends(services)]
 
 _NEW_ENTRIES = "$"
-_NOTICE_FIELD = "notice"
 _MAX_USAGE_DAYS = 366
 
 
@@ -57,7 +57,7 @@ async def notifications(
                     continue
                 for entry_id, fields in entries:
                     cursor = str(entry_id)
-                    yield f"id: {cursor}\nevent: notice\ndata: {fields[_NOTICE_FIELD]}\n\n"
+                    yield f"id: {cursor}\nevent: notice\ndata: {fields[NOTICE_FIELD]}\n\n"
         finally:
             await client.aclose()
 

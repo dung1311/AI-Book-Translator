@@ -269,6 +269,8 @@ kafka:
     max_len: 500
     webhook_url: "${ABT_NOTIFY_WEBHOOK_URL}"
     timeout_s: 10
+    # Shared with the Grafana contact point that posts alerts to /api/alerts.
+    alerts_token: "${ABT_ALERTS_TOKEN}"
 
 # OpenTelemetry traces, metrics and logs over OTLP/HTTP (the lgtm service of the
 # observability profile). An empty endpoint turns export off; logs stay on stderr.
@@ -276,3 +278,5 @@ telemetry:
   otlp_endpoint: "${ABT_OTLP_ENDPOINT}"
   export_interval_s: 15
   environment: docker
+  # Worker processes with GPU access that export GPU load and memory (NVML).
+  gpu_metrics_queues: [cpu]

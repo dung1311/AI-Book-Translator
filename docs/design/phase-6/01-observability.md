@@ -40,18 +40,21 @@ api, worker-*, outbox-relay, consumer-*  ──OTLP/HTTP :4318──▶  lgtm (C
 - **Pipeline (Temporal)**: sách theo bước, latency activity p95, activity lỗi, thời gian chờ worker, slot worker, workflow xong/lỗi.
 - **Inference**: token/giây, latency p50/p95, request theo kết quả, tỷ lệ `InvalidOutput`, cache hit rate, token 24 giờ.
 - **Kafka và outbox**: tồn đọng và tuổi outbox, lag, DLQ, consumer theo kết quả, tốc độ relay.
+- **Hệ thống (GPU, Redis)**: tải và bộ nhớ GPU (NVML, đọc từ `worker-cpu`), bộ nhớ, client, thao tác và hit rate của Redis, thời gian chờ rate limit cloud p95.
+
+Gauge được gom bằng `max` theo nhãn nghiệp vụ trước khi cộng: mỗi lần process khởi động lại sinh chuỗi mới (`service_instance_id` khác) và chuỗi cũ còn hiện thêm tối đa 5 phút.
 
 ## 5. Cảnh báo (`infrastructure/observability/provisioning/alerting/abt.yaml`)
 
 | Cảnh báo | Điều kiện |
 | --- | --- |
 | Outbox tồn đọng | dòng cũ nhất chưa gửi > 300 giây |
-| DLQ có message mới | `delta(abt_kafka_dlq_messages[10m]) > 0` theo topic |
-| Consumer lag tăng | `deriv(abt_kafka_lag[10m]) > 0` kéo dài 10 phút |
+| DLQ có message mới | `delta(max by (topic) (abt_kafka_dlq_messages)[10m:1m]) > 0` |
+| Consumer lag tăng | `deriv(sum by (group) (max by (group, topic) (abt_kafka_lag))[10m:1m]) > 0` kéo dài 10 phút |
 | `InvalidOutput` cao | > 10% câu trả lời trong 15 phút, kéo dài 5 phút |
 | API im lặng | không có `abt_books` trong 5 phút |
 
-Cảnh báo hiện trong Grafana (Alerting). Chưa cấu hình kênh gửi (email, Slack, webhook): thêm contact point trong Grafana khi cần.
+Contact point "AI Book Translator" (webhook, provision cùng file) gửi tới `POST /api/alerts` của API với token `ALERTS_TOKEN` (`.env`). API ghi mỗi cảnh báo (bật và hết) vào stream `notifications`, nên cảnh báo hiện thành toast trên web như thông báo sách. Muốn gửi thêm email hay Slack: thêm contact point trong Grafana.
 
 ## 6. Log (spec §13.3)
 
@@ -66,5 +69,5 @@ Cảnh báo hiện trong Grafana (Alerting). Chưa cấu hình kênh gửi (emai
 ## 8. Đã kiểm
 
 - Trace thật: `POST …/retranslate` → `StartWorkflow` → `RunWorkflow` (worker-io) → `RunActivity` (worker-gpu) → `POST` tới model → `process book.translation.events` (tm-indexer, audit-log) và `process inference.usage` (cost-meter), cùng một trace id.
-- Cảnh báo DLQ chuyển sang Alerting sau khi gửi một message hỏng vào `book.document.events`, chỉ cho topic đó.
+- Cảnh báo DLQ chuyển sang Alerting sau khi gửi một message hỏng vào `book.document.events`, chỉ cho topic đó; khoảng 2 phút sau toast "Cảnh báo: DLQ có message mới…" có trong stream `notifications` (11/12/2026).
 - Worker bị tạo lại hai lần giữa lúc chuẩn bị và dịch "Attention copy" (rebuild image): workflow chạy tiếp và hoàn thành.

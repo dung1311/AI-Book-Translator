@@ -1,5 +1,25 @@
 apiVersion: 1
 
+contactPoints:
+  - orgId: 1
+    name: AI Book Translator
+    receivers:
+      - uid: abt-app-webhook
+        type: webhook
+        settings:
+          url: http://api:8765/api/alerts
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: ${ALERTS_TOKEN}
+
+policies:
+  - orgId: 1
+    receiver: AI Book Translator
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+
 groups:
   - orgId: 1
     name: abt
@@ -41,7 +61,7 @@ groups:
             relativeTimeRange: {from: 900, to: 0}
             datasourceUid: prometheus
             model:
-              expr: 'sum by (topic) (delta(abt_kafka_dlq_messages[10m]))'
+              expr: 'max by (topic) (delta(max by (topic) (abt_kafka_dlq_messages)[10m:1m]))'
               instant: true
               refId: A
           - refId: C
@@ -68,7 +88,7 @@ groups:
             relativeTimeRange: {from: 900, to: 0}
             datasourceUid: prometheus
             model:
-              expr: 'sum by (group) (deriv(abt_kafka_lag[10m]))'
+              expr: 'deriv(sum by (group) (max by (group, topic) (abt_kafka_lag))[10m:1m])'
               instant: true
               refId: A
           - refId: C

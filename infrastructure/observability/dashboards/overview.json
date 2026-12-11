@@ -33,7 +33,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(abt_books{status=~\"running|queued\"}) or vector(0)",
+          "expr": "sum(max by (status, step) (abt_books{status=~\"running|queued\"})) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -72,7 +72,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(abt_books{status=\"failed\"}) or vector(0)",
+          "expr": "sum(max by (status, step) (abt_books{status=\"failed\"})) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -111,7 +111,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(abt_outbox_backlog{measure=\"pending\"}) or vector(0)",
+          "expr": "max(abt_outbox_backlog{measure=\"pending\"}) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -150,7 +150,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(abt_kafka_dlq_messages) or vector(0)",
+          "expr": "sum(max by (topic) (abt_kafka_dlq_messages)) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -189,7 +189,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status, step) (abt_books)",
+          "expr": "max by (status, step) (abt_books)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

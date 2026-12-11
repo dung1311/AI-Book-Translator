@@ -522,12 +522,15 @@ class NotifierSettings(StrictModel):
         max_len: Approximate maximum entries kept in the stream.
         webhook_url: URL receiving a JSON POST per notification; empty disables it.
         timeout_s: Webhook request timeout.
+        alerts_token: Bearer token Grafana sends to ``POST /api/alerts``; empty
+            rejects every alert.
     """
 
     stream: str
     max_len: PositiveInt
     webhook_url: str
     timeout_s: PositiveFloat
+    alerts_token: str
 
 
 class KafkaSettings(StrictModel):
@@ -559,11 +562,13 @@ class TelemetrySettings(StrictModel):
         otlp_endpoint: Base URL of an OTLP/HTTP receiver; empty disables export.
         export_interval_s: Interval between metric exports in seconds.
         environment: ``deployment.environment.name`` resource attribute.
+        gpu_metrics_queues: Worker task queues whose process exports GPU gauges.
     """
 
     otlp_endpoint: str
     export_interval_s: PositiveInt
     environment: str
+    gpu_metrics_queues: list[str]
 
 
 class AppSettings(StrictModel):

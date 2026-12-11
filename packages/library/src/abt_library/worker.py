@@ -21,6 +21,7 @@ from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore
 from abt_library.services.translation import TranslatorFactory
 from abt_library.settings import AppSettings, load_app_settings
+from abt_library.system_metrics import GpuMonitor, register_gpu_metrics
 from abt_library.telemetry import connect_temporal, setup_telemetry
 from abt_orchestration import WORKFLOW_QUEUE, TaskQueue
 from abt_orchestration.workflows import WORKFLOWS
@@ -71,6 +72,9 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
     concurrency = settings.jobs.worker_concurrency[queue.value]
     throttle = timedelta(seconds=settings.jobs.heartbeat_throttle_s)
     client = await connect_temporal(settings)
+    gpu = GpuMonitor() if queue.value in settings.telemetry.gpu_metrics_queues else None
+    if gpu is not None:
+        register_gpu_metrics(gpu)
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
         worker = Worker(
             client,
@@ -86,6 +90,8 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
         try:
             await worker.run()
         finally:
+            if gpu is not None:
+                gpu.close()
             http.close()
             infra.close()
 

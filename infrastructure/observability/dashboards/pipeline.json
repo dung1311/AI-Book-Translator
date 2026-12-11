@@ -33,7 +33,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (step) (abt_books{status=\"running\"})",
+          "expr": "sum by (step) (max by (status, step) (abt_books{status=\"running\"}))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

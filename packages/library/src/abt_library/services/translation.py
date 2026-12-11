@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from opentelemetry import metrics
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,6 +19,9 @@ from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
 from abt_translation.translator import Translator
 
 _CLOUD = "cloud"
+_RATE_LIMIT_WAIT = metrics.get_meter("abt.ratelimit").create_histogram(
+    "abt.ratelimit.wait", unit="s", description="Time a cloud request waited for RPM and TPM"
+)
 
 
 class BucketLimiter:
@@ -36,7 +40,7 @@ class BucketLimiter:
     def acquire(self, prompt_chars: int, max_output_tokens: int) -> int:
         """Wait for one request and the estimated tokens; return the reserved tokens."""
         reserved = round(prompt_chars / self._chars_per_token) + max_output_tokens
-        self._buckets.acquire(reserved)
+        _RATE_LIMIT_WAIT.record(self._buckets.acquire(reserved))
         return reserved
 
     def settle(self, reserved: int, used: int) -> None:

@@ -33,7 +33,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(abt_outbox_backlog{measure=\"pending\"})",
+          "expr": "max(abt_outbox_backlog{measure=\"pending\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -124,7 +124,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (group, topic) (abt_kafka_lag)",
+          "expr": "max by (group, topic) (abt_kafka_lag)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -169,7 +169,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (topic) (abt_kafka_dlq_messages)",
+          "expr": "max by (topic) (abt_kafka_dlq_messages)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
