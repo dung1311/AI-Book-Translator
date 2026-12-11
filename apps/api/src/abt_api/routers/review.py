@@ -34,6 +34,7 @@ from abt_library.services.documents import counts, now
 from abt_library.services.export import ExportOptions
 from abt_library.services.glossary import affected_blocks
 from abt_library.services.review import find_block
+from abt_rendering.layout import figure_rows
 from abt_storage.models import Book, GlossaryTerm, Render
 
 router = APIRouter(prefix="/api/books/{book_id}")
@@ -54,7 +55,7 @@ def _mark_out(mark: Mark) -> MarkOut:
     return MarkOut(kind=mark.kind)
 
 
-def _block_out(block: RenderBlock, manual: set[str]) -> BlockOut:
+def _block_out(block: RenderBlock, manual: set[str], row_with_previous: bool) -> BlockOut:
     """Convert a render block into its API model."""
     translation = block.translation
     source_cells = (
@@ -87,6 +88,7 @@ def _block_out(block: RenderBlock, manual: set[str]) -> BlockOut:
         review=translation.review,
         error=translation.error,
         manual=block.id in manual,
+        row_with_previous=row_with_previous,
     )
 
 
@@ -110,10 +112,14 @@ def document(app: ServicesDep, book_id: str) -> DocumentOut:
     book = app.book(book_id)
     rendered = app.review.document(book_id)
     manual = app.review.manual_blocks(book_id)
+    min_overlap = app.review.render_settings.figure_row_min_overlap
+    blocks = [
+        _block_out(block, manual, index > 0)
+        for row in figure_rows(rendered.blocks, min_overlap)
+        for index, block in enumerate(row)
+    ]
     return DocumentOut(
-        book=app.book_out(book, now()),
-        page_count=rendered.page_count,
-        blocks=[_block_out(block, manual) for block in rendered.blocks],
+        book=app.book_out(book, now()), page_count=rendered.page_count, blocks=blocks
     )
 
 

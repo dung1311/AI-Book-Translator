@@ -17,6 +17,7 @@ from abt_contracts.ir.rendering import RenderSettings
 from abt_contracts.ir.translation import RenderBlock, RenderDocument, TranslationStatus
 from abt_rendering.crops import PdfCropper
 from abt_rendering.errors import RenderInputError
+from abt_rendering.layout import figure_rows
 
 _PLACEHOLDER = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
 _STYLE_TAGS = {"italic": "em", "bold": "strong"}
@@ -227,30 +228,6 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             return f'<div class="equation">{images}</div>'
         return f"<figure>{images}</figure>"
 
-    def side_by_side(self, first: RenderBlock, second: RenderBlock) -> bool:
-        """Return whether two figures sit next to each other on one source page.
-
-        Args:
-            first: Figure block.
-            second: Figure block that follows ``first``.
-
-        Returns:
-            Whether both are figures on the same page that do not overlap horizontally
-            and overlap vertically by at least ``figure_row_min_overlap`` of the shorter.
-        """
-        if first.type != BlockType.FIGURE or second.type != BlockType.FIGURE:
-            return False
-        a, b = first.layout.boxes[0], second.layout.boxes[0]
-        if a.page != b.page:
-            return False
-        ax0, ay0, ax1, ay1 = a.bbox
-        bx0, by0, bx1, by1 = b.bbox
-        if min(ax1, bx1) > max(ax0, bx0):
-            return False
-        shorter = min(ay1 - ay0, by1 - by0)
-        overlap = min(ay1, by1) - max(ay0, by0)
-        return shorter > 0 and overlap / shorter >= self._settings.figure_row_min_overlap
-
     def figure_row(self, blocks: list[RenderBlock]) -> str:
         """Return figures placed on one row, each preceded by its block marker.
 
@@ -340,21 +317,14 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         parts: list[str] = []
         in_list = False
         blocks = [block for block in document.blocks if block.type not in _SKIPPED_TYPES]
-        index = 0
-        while index < len(blocks):
-            block = blocks[index]
+        for row in figure_rows(blocks, self._settings.figure_row_min_overlap):
+            block = row[0]
             is_item = block.type == BlockType.LIST_ITEM
             if is_item and not in_list:
                 parts.append("<ul>")
             elif not is_item and in_list:
                 parts.append("</ul>")
             in_list = is_item
-            row = [block]
-            while index + len(row) < len(blocks) and all(
-                self.side_by_side(member, blocks[index + len(row)]) for member in row
-            ):
-                row.append(blocks[index + len(row)])
-            index += len(row)
             if len(row) > 1:
                 parts.append(self.figure_row(row))
                 continue

@@ -137,6 +137,7 @@ class BlockOut(BaseModel):
     review: list[str]
     error: str | None
     manual: bool
+    row_with_previous: bool
 
 
 class DocumentOut(BaseModel):

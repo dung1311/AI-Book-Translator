@@ -1529,3 +1529,13 @@ mark {
     grid-template-columns: 1fr;
   }
 }
+
+.figure-row-view {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.figure-row-view > div {
+  min-width: 0;
+}

@@ -63,6 +63,12 @@ function termHighlight(terms: Term[]): TermHighlight | null {
   };
 }
 
+/** Width of a block's first box in points. */
+function boxWidth(block: Block): number {
+  const [x0, , x1] = block.boxes[0].bbox;
+  return Math.max(x1 - x0, 1);
+}
+
 export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: string | null }) {
   const toast = useToast();
   const [doc, setDoc] = useState<BookDocument | null>(null);
@@ -119,6 +125,15 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
 
   const blocks = useMemo(() => (doc ? doc.blocks.filter((b) => !HIDDEN_TYPES.has(b.type)) : []), [doc]);
   const byId = useMemo(() => new Map(blocks.map((block) => [block.id, block])), [blocks]);
+  const rows = useMemo(() => {
+    const grouped: Block[][] = [];
+    for (const block of blocks) {
+      const last = grouped[grouped.length - 1];
+      if (block.row_with_previous && last) last.push(block);
+      else grouped.push([block]);
+    }
+    return grouped;
+  }, [blocks]);
   const flagged = useMemo(
     () => blocks.filter((b) => b.status === "failed" || (b.status === "translated" && b.review.length > 0)),
     [blocks],
@@ -469,22 +484,34 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
             <iframe className="out-frame" title="PDF tiếng Việt" src={`${urls.output(bookId, "book.pdf")}?t=${book.updated_at}`} />
           ) : (
             <div className="trans-scroll" ref={scrollRef} onScroll={onScroll}>
-              {blocks.map((block) => (
-                <BlockView
-                  key={block.id}
-                  block={block}
-                  bookId={bookId}
-                  hot={hot === block.id}
-                  terms={highlight}
-                  busy={busyBlock === block.id}
-                  editing={editing === block.id}
-                  onHover={hoverTranslation}
-                  onContextMenu={openMenu}
-                  onSave={(text) => saveEdit(block, text)}
-                  onCancel={() => setEditing(null)}
-                  register={register}
-                />
-              ))}
+              {rows.map((row) => {
+                const views = row.map((block) => (
+                  <BlockView
+                    key={block.id}
+                    block={block}
+                    bookId={bookId}
+                    hot={hot === block.id}
+                    terms={highlight}
+                    busy={busyBlock === block.id}
+                    editing={editing === block.id}
+                    onHover={hoverTranslation}
+                    onContextMenu={openMenu}
+                    onSave={(text) => saveEdit(block, text)}
+                    onCancel={() => setEditing(null)}
+                    register={register}
+                  />
+                ));
+                if (row.length === 1) return views[0];
+                return (
+                  <div className="figure-row-view" key={row[0].id}>
+                    {row.map((block, index) => (
+                      <div key={block.id} style={{ flex: `${boxWidth(block)} 1 0` }}>
+                        {views[index]}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
