@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python lint and type check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install workspace
+        run: uv sync --all-packages --frozen
+      - name: Ruff lint
+        run: uvx ruff@0.14.6 check .
+      - name: Ruff format
+        run: uvx ruff@0.14.6 format --check .
+      - name: Pyright
+        run: uvx pyright@1.1.407
+        env:
+          PYRIGHT_PYTHON_FORCE_VERSION: "1.1.407"
+      - name: Event schemas are up to date
+        run: |
+          uv run abt-event-schemas packages/contracts/schemas/events
+          git diff --exit-code packages/contracts/schemas/events
+      - name: Grafana dashboards are up to date
+        run: |
+          uv run python infrastructure/observability/generate_dashboards.py infrastructure/observability/dashboards
+          git diff --exit-code infrastructure/observability/dashboards
+
+  web:
+    name: Web type check and build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 12.28.0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+  compose:
+    name: Docker Compose config
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Validate compose file with the example environment
+        run: |
+          cp .env.example .env
+          docker compose config --quiet

@@ -280,3 +280,10 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | --- | --- |
 | Các hình liên tiếp cùng trang, chồng nhau theo chiều dọc ≥ 50% hình thấp hơn và không chồng theo chiều ngang thì xếp một hàng (PDF, HTML, màn duyệt) | Mỗi hình một dòng; cắt cả vùng chứa các hình thành một ảnh (mất ID khối) |
 | Hàng dùng `inline-block`, giữ cỡ gốc nếu vừa, thu nhỏ theo tỷ lệ nếu không | Flexbox (WeasyPrint hỗ trợ chưa ổn định) |
+
+## CI (12/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| GitHub Actions: ruff, pyright, kiểm schema event và dashboard sinh ra khớp với mã, build web, `docker compose config` | Chạy test (chưa có test; AGENTS.md: chỉ viết test khi người dùng yêu cầu); build image Docker trong CI (lâu, cần model) |
+| Cấu hình ruff/pyright đặt ở `pyproject.toml` gốc | Cờ dòng lệnh trong script riêng |

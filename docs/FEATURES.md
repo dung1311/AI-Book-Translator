@@ -278,7 +278,7 @@ Cài đặt
 
 ### Tài liệu và CI
 - [ ] ADR cho mọi quyết định lớn
-- [ ] CI: unit, integration, end-to-end với provider giả
+- [ ] CI: unit, integration, end-to-end với provider giả (đã có CI lint, type check, build web, kiểm cấu hình compose; chưa có test)
 - [ ] README có sơ đồ kiến trúc
 - [ ] Video demo
 
