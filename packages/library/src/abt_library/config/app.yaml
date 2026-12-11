@@ -259,6 +259,11 @@ kafka:
     model: qwen3-embedding:0.6b
     timeout_s: 120
     max_chars: 4000
+    # Approved translations of similar passages sent with each untranslated batch.
+    top_k: 2
+    max_distance: 0.35
+    max_references: 4
+    max_reference_chars: 600
   notifier:
     stream: notifications
     max_len: 500

@@ -55,6 +55,10 @@ notes:
     {entries}
   address_entry: '- {speaker} speaking to {listener}: calls themself "{self_term}", calls {listener} "{other_term}"'
   max_address_entries: 8
+  memory: |-
+    Translations the user approved for similar passages (reuse their wording and terminology where it fits):
+    {entries}
+  memory_entry: '- "{source}" => "{target}"'
 
 genres:
   technical:

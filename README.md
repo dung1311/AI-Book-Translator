@@ -187,6 +187,7 @@ Các service:
 - Phát triển giao diện: `pnpm dev` trong `apps/web` (Vite chuyển `/api` sang cổng 8765).
 - Thiết kế: `docs/design/phase-4/01-web-app.md`, `docs/design/phase-4/02-distributed-backend.md`, `docs/design/phase-2/02-book-preparation.md`, `docs/design/phase-5/01-kafka-events.md`, `docs/design/phase-6/01-observability.md`.
 - Kiểm tra sức khỏe: `GET /api/health` (process sống), `GET /api/ready` (Postgres, Redis, Temporal).
+- Sau khi Docker Desktop (WSL) khởi động lại, các container có bind mount có thể thoát với mã 127 hoặc thấy thư mục trống (`ollama` báo `unhealthy`). Tạo lại chúng: `docker compose up -d --force-recreate postgres s3 searxng lgtm ollama && docker compose up -d`.
 
 ### Dịch thử cả cuốn (bản dùng thử, CLI)
 

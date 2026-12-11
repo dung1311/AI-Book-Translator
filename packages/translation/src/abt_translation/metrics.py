@@ -21,3 +21,8 @@ REPLIES = _meter.create_counter(
 CACHE_LOOKUPS = _meter.create_counter(
     "abt.translation.cache", unit="{item}", description="Translation cache lookups by result"
 )
+MEMORY_REFERENCES = _meter.create_counter(
+    "abt.translation.memory_references",
+    unit="{reference}",
+    description="Translation memory references sent with batches",
+)

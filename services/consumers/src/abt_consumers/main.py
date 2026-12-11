@@ -16,6 +16,7 @@ from confluent_kafka import Consumer, Producer
 from abt_consumers.handlers import AuditLog, CostMeter, MemoryIndexer, Notifier
 from abt_consumers.runtime import ConsumerRunner, Handler
 from abt_library.errors import AppConfigError
+from abt_library.services.memory import EmbeddingClient
 from abt_library.settings import AppSettings, load_app_settings
 from abt_library.telemetry import setup_telemetry
 from abt_storage.db import make_engine, make_session_factory
@@ -40,7 +41,7 @@ def build_handler(name: str, settings: AppSettings, resources: ExitStack) -> Han
     if name == "cost-meter":
         return CostMeter(kafka.prices)
     if name == "tm-indexer":
-        return MemoryIndexer(kafka.memory, resources.enter_context(httpx.Client()))
+        return MemoryIndexer(EmbeddingClient(kafka.memory, resources.enter_context(httpx.Client())))
     if name == "notifier":
         client = redis.Redis.from_url(settings.infrastructure.redis_url, decode_responses=True)
         resources.callback(client.close)
