@@ -314,7 +314,11 @@ dashboards = {
                     (
                         f"sum by (model, outcome) (rate(abt_inference_requests_total[{R}])) * 60",
                         "{{model}} {{outcome}}",
-                    )
+                    ),
+                    (
+                        f"sum by (model) (rate(abt_inference_rate_limited_total[{R}])) * 60",
+                        "{{model}} HTTP 429",
+                    ),
                 ],
                 0,
                 8,

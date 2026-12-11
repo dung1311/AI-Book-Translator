@@ -68,11 +68,20 @@ class RenderCompleted(_Payload):
 
 
 class JobCompleted(_Payload):
-    """A workflow run of a book finished successfully."""
+    """A workflow run of a book finished successfully.
+
+    Attributes:
+        job_id: Job identifier.
+        kind: Job kind.
+        title: Book title.
+        failed_blocks: Blocks of the book left untranslated; 0 in events written
+            before the field existed.
+    """
 
     job_id: str
     kind: str
     title: str
+    failed_blocks: int = 0
 
 
 class JobFailed(_Payload):

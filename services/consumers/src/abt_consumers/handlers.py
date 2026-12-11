@@ -27,6 +27,7 @@ _MANUAL_EDIT = "manual"
 _NOTIFIED_JOB_KINDS = frozenset({"book"})
 _DONE_LEVEL = "success"
 _FAILED_LEVEL = "error"
+_PARTIAL_LEVEL = "warning"
 _MAX_MESSAGE_CHARS = 300
 
 _log = logging.getLogger(__name__)
@@ -175,7 +176,10 @@ class Notifier:
         job = event.parsed()
         if not isinstance(job, JobCompleted | JobFailed) or job.kind not in _NOTIFIED_JOB_KINDS:
             return
-        if isinstance(job, JobCompleted):
+        if isinstance(job, JobCompleted) and job.failed_blocks:
+            level = _PARTIAL_LEVEL
+            text = f"Đã dịch xong “{job.title}”, còn {job.failed_blocks} đoạn chưa dịch được"
+        elif isinstance(job, JobCompleted):
             level, text = _DONE_LEVEL, f"Đã dịch xong “{job.title}”"
         else:
             level = _FAILED_LEVEL

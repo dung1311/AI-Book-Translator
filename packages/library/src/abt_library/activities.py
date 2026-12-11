@@ -176,7 +176,10 @@ class Activities:
             title = book.title if book else ""
             if data.status == JobStatus.DONE:
                 payload: JobCompleted | JobFailed = JobCompleted(
-                    job_id=job.id, kind=job.kind, title=title
+                    job_id=job.id,
+                    kind=job.kind,
+                    title=title,
+                    failed_blocks=book.failed_count if book else 0,
                 )
             elif data.status == JobStatus.FAILED:
                 payload = JobFailed(job_id=job.id, kind=job.kind, title=title, message=data.message)

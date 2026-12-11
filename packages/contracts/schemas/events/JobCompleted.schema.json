@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "A workflow run of a book finished successfully.",
+  "description": "A workflow run of a book finished successfully.\n\nAttributes:\n    job_id: Job identifier.\n    kind: Job kind.\n    title: Book title.\n    failed_blocks: Blocks of the book left untranslated; 0 in events written\n        before the field existed.",
   "properties": {
     "job_id": {
       "title": "Job Id",
@@ -13,6 +13,11 @@
     "title": {
       "title": "Title",
       "type": "string"
+    },
+    "failed_blocks": {
+      "default": 0,
+      "title": "Failed Blocks",
+      "type": "integer"
     }
   },
   "required": [

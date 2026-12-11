@@ -270,7 +270,7 @@ export interface Usage {
 export interface Notice {
   event_id: string;
   book_id: string;
-  level: "success" | "error";
+  level: "success" | "warning" | "error";
   text: string;
   occurred_at: string;
 }

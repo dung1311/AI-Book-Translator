@@ -8,8 +8,8 @@ from typing import Protocol
 import httpx
 
 from abt_contracts.ir.translation import ProviderSettings
-from abt_translation.errors import OutputTruncatedError, ProviderError
-from abt_translation.metrics import REQUEST_DURATION, REQUESTS, TOKENS
+from abt_translation.errors import OutputTruncatedError, ProviderError, RateLimitedError
+from abt_translation.metrics import RATE_LIMITED, REQUEST_DURATION, REQUESTS, TOKENS
 
 _CHAT_PATH = "/chat/completions"
 _MODELS_PATH = "/models"
@@ -17,6 +17,9 @@ _FINISH_LENGTH = "length"
 _OUTCOME_OK = "ok"
 _OUTCOME_TRUNCATED = "truncated"
 _OUTCOME_ERROR = "error"
+_OUTCOME_RATE_LIMITED = "rate_limited"
+_TOO_MANY_REQUESTS = 429
+_RETRY_AFTER = "retry-after"
 
 
 def _headers(api_key: str | None) -> dict[str, str]:
@@ -83,6 +86,19 @@ class RequestLimiter(Protocol):
     def settle(self, reserved: int, used: int) -> None:
         """Correct the reservation of a sent request with its actual token use."""
         ...
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    """Return the ``Retry-After`` delay of a response in seconds, or ``None``.
+
+    Only the delay-seconds form is read; an HTTP date or a missing header gives ``None``.
+    """
+    value = response.headers.get(_RETRY_AFTER, "").strip()
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds > 0 else None
 
 
 class OpenAICompatibleProvider:
@@ -153,9 +169,12 @@ class OpenAICompatibleProvider:
         )
         started = time.monotonic()
         try:
-            result = self._post(url, payload, started, reserved)
+            result = self._post_waiting(url, payload, started, reserved)
         except OutputTruncatedError:
             self._record(started, _OUTCOME_TRUNCATED)
+            raise
+        except RateLimitedError:
+            self._record(started, _OUTCOME_RATE_LIMITED)
             raise
         except ProviderError:
             self._record(started, _OUTCOME_ERROR)
@@ -172,18 +191,59 @@ class OpenAICompatibleProvider:
         REQUEST_DURATION.record(time.monotonic() - started, attributes)
         REQUESTS.add(1, attributes)
 
+    def _post_waiting(
+        self, url: str, payload: dict[str, object], started: float, reserved: int
+    ) -> CompletionResult:
+        """Send a request, waiting and sending it again while the endpoint answers 429.
+
+        Each wait follows the ``Retry-After`` header in seconds, or doubles from
+        ``rate_limit_backoff_s`` without it, and is cut to the remaining
+        ``rate_limit_max_wait_s`` budget.
+
+        Raises:
+            RateLimitedError: If the endpoint still answers 429 when the budget is spent.
+            ProviderError: If the request fails otherwise or the response is malformed.
+            OutputTruncatedError: If the reply stopped at the output token limit.
+        """
+        settings = self._settings
+        waited = 0.0
+        backoff = settings.rate_limit_backoff_s
+        while True:
+            try:
+                return self._post(url, payload, started, reserved)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != _TOO_MANY_REQUESTS:
+                    raise ProviderError(
+                        f"Request to {url} failed with HTTP {exc.response.status_code}: "
+                        f"{exc.response.text[:300]}"
+                    ) from exc
+                RATE_LIMITED.add(1, {"model": settings.model})
+                remaining = settings.rate_limit_max_wait_s - waited
+                delay = min(_retry_after(exc.response) or backoff, remaining)
+                if delay <= 0:
+                    raise RateLimitedError(
+                        f"{settings.model} at {url} kept answering HTTP 429 (rate limit) "
+                        f"for {waited:.0f}s"
+                    ) from None
+                time.sleep(delay)
+                waited += delay
+                backoff *= 2
+
     def _post(
         self, url: str, payload: dict[str, object], started: float, reserved: int
     ) -> CompletionResult:
         """Send a chat completion request, settle the reserved tokens and parse the reply.
 
         Raises:
+            httpx.HTTPStatusError: If the endpoint answers HTTP 429.
             ProviderError: If the request fails or the response is malformed.
             OutputTruncatedError: If the reply stopped at the output token limit.
         """
         settings = self._settings
         try:
             response = self._http.post(url, json=payload)
+            if response.status_code == _TOO_MANY_REQUESTS:
+                response.raise_for_status()
             response.raise_for_status()
             data = response.json()
             choice = data["choices"][0]
@@ -195,6 +255,8 @@ class OpenAICompatibleProvider:
         except httpx.TimeoutException as exc:
             raise ProviderError(f"Request to {url} timed out after {settings.timeout_s}s") from exc
         except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == _TOO_MANY_REQUESTS:
+                raise
             raise ProviderError(
                 f"Request to {url} failed with HTTP {exc.response.status_code}: "
                 f"{exc.response.text[:300]}"
