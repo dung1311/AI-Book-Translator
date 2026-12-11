@@ -28,15 +28,44 @@ Thiết kế nằm ở page **v2** trong file Figma [AI-Book-Translator](https:/
 
 ## Kiến trúc tổng quan
 
-```
-Web UI ──► API ──► Temporal ──► Worker cpu  (extract, render, QA)
-                            ├─► Worker gpu  ──► vLLM / Ollama
-                            └─► Worker io   ──► Cloud API
+```mermaid
+flowchart LR
+    user([Người dùng]) --> web[Web UI<br/>React + Vite]
+    web -->|REST, SSE| api[API<br/>FastAPI]
+    grafana[Grafana<br/>cảnh báo] -->|webhook| api
+    api -->|start, signal| temporal[(Temporal)]
 
-API và worker dùng chung: Postgres · S3 (SeaweedFS) · Redis
+    subgraph workers[Worker theo hàng đợi Temporal]
+        cpu[worker-cpu<br/>extract: Docling + Heron, VLM bảng<br/>render: WeasyPrint, QA]
+        gpu[worker-gpu<br/>dịch bằng model local]
+        io[worker-io<br/>chuẩn bị: tra web, ghi chú dịch<br/>dịch bằng cloud API, trạng thái job]
+    end
+    temporal --> cpu & gpu & io
+    gpu --> ollama[Ollama / vLLM]
+    cpu --> ollama
+    io --> cloud[Cloud API<br/>OpenAI-compatible]
+    io --> searxng[SearXNG]
 
-Postgres (outbox) ──► Outbox relay ──► Kafka ──► Consumers (cost, TM, audit, notify)
+    subgraph storage[Lưu trữ dùng chung]
+        pg[(Postgres + pgvector<br/>sách, bản dịch, outbox)]
+        s3[(S3: SeaweedFS<br/>PDF, IR, ảnh, bản xuất)]
+        redis[(Redis<br/>tiến độ, thông báo, rate limit)]
+    end
+    api & cpu & gpu & io --- storage
+
+    pg -->|outbox| relay[Outbox relay]
+    relay --> kafka[(Kafka x3)]
+    kafka --> consumers[Consumers<br/>audit-log, cost-meter,<br/>tm-indexer, notifier]
+    consumers --> pg
+    consumers -->|thông báo| redis
+    consumers -->|embedding| ollama
+
+    api & workers & relay & consumers -.->|OTLP| lgtm[Grafana LGTM<br/>metric, trace, log]
 ```
+
+- **Luồng một cuốn sách:** API tạo workflow trong Temporal, gồm các bước extract → chuẩn bị (tóm tắt, thuật ngữ, xưng hô) → dịch theo lô → render. Mỗi activity chạy trên hàng đợi hợp với nó: CPU/GPU cho extract và render, GPU cho dịch bằng model local, IO cho cloud API và tra web.
+- **Sự kiện:** mọi thay đổi được ghi vào bảng `outbox` trong cùng transaction. Relay đẩy chúng lên Kafka, rồi các consumer ghi audit log, tính chi phí token, đưa bản sửa tay vào translation memory (pgvector) và gửi thông báo.
+- **Web cập nhật realtime** qua SSE từ Redis stream. Cảnh báo từ Grafana đi qua `POST /api/alerts` vào cùng luồng thông báo.
 
 ## Công nghệ sử dụng
 

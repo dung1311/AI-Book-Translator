@@ -279,7 +279,7 @@ Cài đặt
 ### Tài liệu và CI
 - [ ] ADR cho mọi quyết định lớn
 - [ ] CI: unit, integration, end-to-end với provider giả (đã có CI lint, type check, build web, kiểm cấu hình compose; chưa có test)
-- [ ] README có sơ đồ kiến trúc
+- [x] README có sơ đồ kiến trúc (mermaid, 12/12/2026)
 - [ ] Video demo
 
 **Điều kiện qua:** đạt Definition of Done trong spec.
