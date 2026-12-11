@@ -97,6 +97,9 @@ class NotesPrompt(StrictModel):
         address_entry: One form of address line; ``{speaker}``, ``{listener}``,
             ``{self_term}`` and ``{other_term}`` are substituted.
         max_address_entries: Most forms of address sent with one batch.
+        memory: Translation memory part; ``{entries}`` is substituted.
+        memory_entry: One translation memory line; ``{source}`` and ``{target}`` are
+            substituted.
     """
 
     section: str
@@ -105,6 +108,8 @@ class NotesPrompt(StrictModel):
     address: str
     address_entry: str
     max_address_entries: PositiveInt
+    memory: str
+    memory_entry: str
 
 
 class TranslationSettings(StrictModel):
@@ -175,6 +180,18 @@ class AddressEntry(StrictModel):
     listener: Annotated[str, Field(min_length=1)]
     self_term: Annotated[str, Field(min_length=1)]
     other_term: Annotated[str, Field(min_length=1)]
+
+
+class MemoryReference(StrictModel):
+    """A translation approved by the user for a passage similar to one being translated.
+
+    Attributes:
+        source: Source text without placeholders.
+        target: Approved translation without placeholders.
+    """
+
+    source: str
+    target: str
 
 
 class BookNotes(StrictModel):

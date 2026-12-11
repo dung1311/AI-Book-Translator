@@ -8,7 +8,7 @@ import redis
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from abt_consumers.runtime import PermanentError, utc_now
+from abt_consumers.runtime import utc_now
 from abt_contracts.events import (
     Envelope,
     InferenceCompleted,
@@ -17,8 +17,9 @@ from abt_contracts.events import (
     Topic,
     TranslationEdited,
 )
-from abt_library.settings import MemorySettings, ModelPrice, NotifierSettings
-from abt_storage.models import EMBEDDING_DIMENSIONS, AuditEntry, Book, MemoryEntry, UsageDaily
+from abt_library.services.memory import EmbeddingClient
+from abt_library.settings import ModelPrice, NotifierSettings
+from abt_storage.models import AuditEntry, Book, MemoryEntry, UsageDaily
 from abt_translation.prompts import plain_text
 
 _TOKENS_PER_PRICE_UNIT = 1_000_000
@@ -108,35 +109,13 @@ class MemoryIndexer:
     name = "tm-indexer"
     topics: list[str] = [Topic.TRANSLATION.value]  # noqa: RUF012
 
-    def __init__(self, settings: MemorySettings, client: httpx.Client) -> None:
+    def __init__(self, embedder: EmbeddingClient) -> None:
         """Create the indexer.
 
         Args:
-            settings: Translation memory settings.
-            client: HTTP client of the embeddings API.
+            embedder: Embeddings client.
         """
-        self._settings = settings
-        self._client = client
-
-    def _embed(self, text: str) -> list[float]:
-        """Return the embedding of a text.
-
-        Raises:
-            httpx.HTTPError: If the request fails.
-            PermanentError: If the vector does not have the stored dimensions.
-        """
-        response = self._client.post(
-            f"{self._settings.embedding_url.rstrip('/')}/embeddings",
-            json={"model": self._settings.model, "input": [text]},
-            timeout=self._settings.timeout_s,
-        )
-        response.raise_for_status()
-        vector = response.json()["data"][0]["embedding"]
-        if len(vector) != EMBEDDING_DIMENSIONS:
-            raise PermanentError(
-                f"Embedding has {len(vector)} dimensions, expected {EMBEDDING_DIMENSIONS}"
-            )
-        return [float(value) for value in vector]
+        self._embedder = embedder
 
     def handle(self, session: Session, event: Envelope) -> None:
         """Upsert the memory entry of a manual ``TranslationEdited`` event."""
@@ -148,14 +127,14 @@ class MemoryIndexer:
         source = plain_text(edit.source_text).strip()
         if not source:
             return
-        embedding = self._embed(source[: self._settings.max_chars])
+        embedding = self._embedder.embed([source])[0]
         statement = insert(MemoryEntry).values(
             book_id=event.aggregate_id,
             block_id=edit.block_id,
             source_text=edit.source_text,
             target_text=edit.text,
             embedding=embedding,
-            model=self._settings.model,
+            model=self._embedder.model,
             updated_at=utc_now(),
         )
         session.execute(

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from abt_contracts.ir.translation import Genre, GlossaryEntry, TranslationSettings
+from abt_library.services.memory import MemoryRetriever
 from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore, profile_key
 from abt_library.settings import RateLimitSettings
@@ -53,6 +54,7 @@ class TranslatorFactory:
         base_settings: TranslationSettings,
         cloud_buckets: TokenBuckets,
         rate_limit: RateLimitSettings,
+        memory: MemoryRetriever,
     ) -> None:
         """Create the factory.
 
@@ -62,12 +64,14 @@ class TranslatorFactory:
             base_settings: Settings loaded from ``translation.yaml``.
             cloud_buckets: Token buckets applied to cloud requests.
             rate_limit: Rate limit settings.
+            memory: Translation memory lookup sent with untranslated batches.
         """
         self._sessions = sessions
         self._profiles = profiles
         self._base = base_settings
         self._cloud_limiter = BucketLimiter(cloud_buckets, rate_limit.chars_per_token)
         self._notes = NotesStore(sessions)
+        self._memory = memory
 
     @property
     def base_settings(self) -> TranslationSettings:
@@ -109,7 +113,7 @@ class TranslatorFactory:
 
     @contextmanager
     def open(self, book: Book) -> Iterator[Translator]:
-        """Open a translator for a book with its glossary and translation notes.
+        """Open a translator for a book with its glossary, notes and translation memory.
 
         Args:
             book: Book to translate.
@@ -131,4 +135,5 @@ class TranslatorFactory:
                 cache,
                 self.glossary(book.id),
                 self._notes.book_notes(book.id),
+                lambda texts: self._memory.references(book, texts),
             )

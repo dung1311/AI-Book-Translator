@@ -7,6 +7,7 @@ from abt_contracts.ir.translation import (
     BookNotes,
     Genre,
     GlossaryEntry,
+    MemoryReference,
     TranslationSettings,
 )
 from abt_translation.batching import Item
@@ -96,21 +97,33 @@ def select_address(entries: list[AddressEntry], texts: list[str], limit: int) ->
     return [entry for _hits, _index, entry in sorted(scored, key=lambda row: row[:2])[:limit]]
 
 
-def notes_section(settings: TranslationSettings, notes: BookNotes | None, texts: list[str]) -> str:
+def notes_section(
+    settings: TranslationSettings,
+    notes: BookNotes | None,
+    texts: list[str],
+    references: list[MemoryReference] | None = None,
+) -> str:
     """Build the book notes section of a user message.
 
     Args:
         settings: Translation settings.
         notes: Book notes, or ``None`` when the book has none.
         texts: Item and context texts of the batch, used to select forms of address.
+        references: Approved translations of similar passages, or ``None``.
 
     Returns:
         Notes section, or an empty string when there is nothing to send.
     """
-    if notes is None:
-        return ""
     templates = settings.notes
     parts: list[str] = []
+    if references:
+        lines = "\n".join(
+            templates.memory_entry.format(source=reference.source, target=reference.target)
+            for reference in references
+        )
+        parts.append(templates.memory.format(entries=lines))
+    if notes is None:
+        return templates.section.format(parts="\n".join(parts)) if parts else ""
     if notes.summary.strip():
         parts.append(templates.summary.format(text=notes.summary.strip()))
     if notes.style.strip():

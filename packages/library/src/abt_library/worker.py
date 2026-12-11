@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 
+import httpx
 from temporalio.worker import Worker
 
 from abt_library.activities import Activities
@@ -15,6 +16,7 @@ from abt_library.errors import AppConfigError
 from abt_library.infrastructure import connect
 from abt_library.services.documents import BookStore
 from abt_library.services.export import ExportService
+from abt_library.services.memory import EmbeddingClient, MemoryRetriever
 from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore
 from abt_library.services.translation import TranslatorFactory
@@ -46,8 +48,17 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
         settings.rate_limit.requests_per_minute,
         settings.rate_limit.tokens_per_minute,
     )
+    http = httpx.Client()
+    memory = MemoryRetriever(
+        infra.sessions, EmbeddingClient(settings.kafka.memory, http), settings.kafka.memory
+    )
     translators = TranslatorFactory(
-        infra.sessions, profiles, load_translation_settings(None), buckets, settings.rate_limit
+        infra.sessions,
+        profiles,
+        load_translation_settings(None),
+        buckets,
+        settings.rate_limit,
+        memory,
     )
     activities = Activities(
         settings,
@@ -75,6 +86,7 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
         try:
             await worker.run()
         finally:
+            http.close()
             infra.close()
 
 

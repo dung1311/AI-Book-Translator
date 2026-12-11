@@ -262,3 +262,20 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Log JSON ra stderr luôn bật; OTLP chỉ bật khi có `OTLP_ENDPOINT` | Bắt buộc có lgtm mới chạy được |
 | Cảnh báo provision trong Grafana, chưa có kênh gửi | Alertmanager riêng; gửi qua `NOTIFY_WEBHOOK_URL` (khác mục đích) |
 | Dashboard provision chỉ đọc, sinh từ một script | Sửa tay trong UI (mất khi tạo lại container) |
+
+## Translation memory trong prompt (11/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Tra memory theo từng batch chưa có cache, gửi tối đa 4 bản đã duyệt trong khối ghi chú | Tra cho cả batch đã cache (tốn embedding vô ích); tự chép bản đã duyệt khi trùng hệt (bỏ qua ngữ cảnh) |
+| Dùng memory chéo sách cùng ngôn ngữ nguồn | Chỉ trong một sách (ít dữ liệu) |
+| Bản tham khảo không vào khóa cache | Đưa vào khóa (memory đổi là mất cache cả sách) |
+| Lỗi embedding làm activity lỗi và thử lại | Bỏ qua memory khi lỗi (che mất sự cố) |
+| Healthcheck `ollama` kiểm có model (thư mục model mount trống sau khi Docker Desktop khởi động lại) | Không kiểm (lỗi chỉ lộ ra khi dịch) |
+
+## Hình nằm cạnh nhau (11/12/2026)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Các hình liên tiếp cùng trang, chồng nhau theo chiều dọc ≥ 50% hình thấp hơn và không chồng theo chiều ngang thì xếp một hàng (PDF, HTML, màn duyệt) | Mỗi hình một dòng; cắt cả vùng chứa các hình thành một ảnh (mất ID khối) |
+| Hàng dùng `inline-block`, giữ cỡ gốc nếu vừa, thu nhỏ theo tỷ lệ nếu không | Flexbox (WeasyPrint hỗ trợ chưa ổn định) |

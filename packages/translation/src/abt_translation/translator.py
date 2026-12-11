@@ -16,6 +16,7 @@ from abt_contracts.ir.translation import (
     BookNotes,
     Genre,
     GlossaryEntry,
+    MemoryReference,
     RenderBlock,
     RenderDocument,
     TranslationInfo,
@@ -30,10 +31,11 @@ from abt_translation.errors import (
     SourceIrError,
     TranslationStopped,
 )
-from abt_translation.metrics import CACHE_LOOKUPS, REPLIES
+from abt_translation.metrics import CACHE_LOOKUPS, MEMORY_REFERENCES, REPLIES
 from abt_translation.prompts import (
     glossary_section,
     notes_section,
+    plain_text,
     select_glossary,
     system_prompt,
     user_prompt,
@@ -47,6 +49,8 @@ CACHE_FILE_NAME = "translation-cache.jsonl"
 
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
 _LETTER = regex.compile(r"\p{L}")
+
+MemoryLookup = Callable[[list[str]], list[MemoryReference]]
 
 _VALID = "valid"
 _INVALID = "invalid"
@@ -159,6 +163,7 @@ class Translator:
         cache: CacheStore,
         glossary: list[GlossaryEntry],
         notes: BookNotes | None = None,
+        memory: MemoryLookup | None = None,
     ) -> None:
         """Create a translator.
 
@@ -170,6 +175,8 @@ class Translator:
             glossary: Required term translations; entries are sent with the batches
                 whose items contain the term.
             notes: Book summary, style guide and forms of address, or ``None``.
+            memory: Lookup of approved translations of passages similar to the given
+                plain source texts, sent with the batches that are not cached, or ``None``.
         """
         self._settings = settings
         self._genre = genre
@@ -177,6 +184,7 @@ class Translator:
         self._cache = cache
         self._glossary = glossary
         self._notes = notes
+        self._memory = memory
         self._system = system_prompt(settings, genre)
         self.stats = RunStats()
 
@@ -196,7 +204,9 @@ class Translator:
             extra,
         )
 
-    def _request(self, items: list[Item], context: list[str]) -> dict[str, str]:
+    def _request(
+        self, items: list[Item], context: list[str], references: list[MemoryReference]
+    ) -> dict[str, str]:
         """Send one request for items and parse the reply.
 
         The glossary entries whose terms occur in the items are included in the prompt.
@@ -204,6 +214,7 @@ class Translator:
         Args:
             items: Items to translate.
             context: Context texts.
+            references: Approved translations of similar passages.
 
         Returns:
             Translation per item id.
@@ -214,7 +225,7 @@ class Translator:
             ProviderError: If the endpoint fails.
         """
         notes = notes_section(
-            self._settings, self._notes, [*(item.text for item in items), *context]
+            self._settings, self._notes, [*(item.text for item in items), *context], references
         )
         user = user_prompt(
             self._settings, items, context, select_glossary(self._glossary, items), notes
@@ -235,12 +246,15 @@ class Translator:
             )
         return parse_reply(result.text, self._settings.item_marker, [item.id for item in items])
 
-    def _translate(self, items: list[Item], context: list[str]) -> BatchOutcome:
+    def _translate(
+        self, items: list[Item], context: list[str], references: list[MemoryReference]
+    ) -> BatchOutcome:
         """Translate items, retrying the batch and then each failing item alone.
 
         Args:
             items: Items not found in the cache.
             context: Context texts.
+            references: Approved translations of similar passages.
 
         Returns:
             Validated translations and final errors per item id.
@@ -250,7 +264,7 @@ class Translator:
         last_errors: dict[str, str] = {}
         for _attempt in range(self._settings.max_attempts):
             try:
-                reply = self._request(remaining, context)
+                reply = self._request(remaining, context, references)
             except InvalidOutputError as exc:
                 last_errors = {item.id: str(exc) for item in remaining}
                 _log.warning("Invalid reply for %d item(s): %s", len(remaining), exc)
@@ -273,7 +287,7 @@ class Translator:
                 break
         if remaining and len(items) > 1:
             for item in remaining:
-                single = self._translate([item], context)
+                single = self._translate([item], context, references)
                 outcome.texts.update(single.texts)
                 outcome.errors.update(single.errors)
         elif remaining:
@@ -306,7 +320,13 @@ class Translator:
             CACHE_LOOKUPS.add(len(batch.items) - len(pending), {"result": _HIT})
             CACHE_LOOKUPS.add(len(pending), {"result": _MISS})
         if pending:
-            fresh = self._translate(pending, batch.context)
+            references = (
+                self._memory([plain_text(item.text) for item in pending])
+                if self._memory is not None
+                else []
+            )
+            MEMORY_REFERENCES.add(len(references))
+            fresh = self._translate(pending, batch.context, references)
             outcome.texts.update(fresh.texts)
             outcome.errors.update(fresh.errors)
         return outcome

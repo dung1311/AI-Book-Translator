@@ -162,7 +162,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Dịch theo thể loại
 - [ ] Prompt và quy tắc QA riêng cho sách kỹ thuật và văn học
-- [ ] Translation memory: tìm đoạn tương tự trong pgvector, đưa vào prompt
+- [x] Translation memory: tìm đoạn tương tự trong pgvector, đưa vào prompt (11/12/2026)
 - [x] Chỉ đưa vào prompt glossary và cặp xưng hô xuất hiện trong batch (Feature 2.2)
 - [ ] QA xưng hô sau mỗi chương bằng LLM, đánh dấu "cần xem lại"
 

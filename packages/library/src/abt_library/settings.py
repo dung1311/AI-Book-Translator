@@ -498,12 +498,20 @@ class MemorySettings(StrictModel):
         model: Embedding model identifier; its vectors have 1024 dimensions.
         timeout_s: Request timeout.
         max_chars: Longest source text embedded.
+        top_k: Nearest entries looked up per translated item.
+        max_distance: Largest cosine distance of a used entry.
+        max_references: Most entries sent with one batch.
+        max_reference_chars: Longest source or target text of a sent entry.
     """
 
     embedding_url: str
     model: str
     timeout_s: PositiveFloat
     max_chars: PositiveInt
+    top_k: PositiveInt
+    max_distance: Annotated[float, Field(gt=0.0, le=2.0)]
+    max_references: PositiveInt
+    max_reference_chars: PositiveInt
 
 
 class NotifierSettings(StrictModel):
