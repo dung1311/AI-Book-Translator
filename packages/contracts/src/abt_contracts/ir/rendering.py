@@ -57,6 +57,7 @@ class LabelSettings(StrictModel):
         source_column: Header of the source column.
         translation_column: Header of the translation column.
         status_column: Header of the status column.
+        contents: Title of the table of contents.
     """
 
     untranslated: str
@@ -64,6 +65,7 @@ class LabelSettings(StrictModel):
     source_column: str
     translation_column: str
     status_column: str
+    contents: str
 
 
 class RenderSettings(StrictModel):
@@ -79,6 +81,8 @@ class RenderSettings(StrictModel):
             which consecutive figures of one page that do not overlap horizontally are
             placed on one row.
         figure_row_gap_pt: Horizontal space between the figures of a row in points.
+        toc_min_headings: Number of chapter and section headings from which the book
+            starts with a table of contents.
         page: Page box settings.
         fonts: Font families.
         text: Body text metrics.
@@ -91,6 +95,7 @@ class RenderSettings(StrictModel):
     figure_padding_pt: Annotated[float, Field(ge=0.0)]
     figure_row_min_overlap: Annotated[float, Field(gt=0.0, le=1.0)]
     figure_row_gap_pt: Annotated[float, Field(ge=0.0)]
+    toc_min_headings: Annotated[int, Field(ge=1)]
     page: PageSettings
     fonts: FontSettings
     text: TextStyleSettings
