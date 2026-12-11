@@ -371,7 +371,8 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         if len(headings) < self._settings.toc_min_headings:
             return ""
         items = "".join(
-            f'<li class="level-{tag[1]}"><a href="#{anchor}">{_TAG_HTML.sub("", inner).strip()}</a></li>'
+            f'<li class="level-{tag[1]}">'
+            f'<a href="#{anchor}">{_TAG_HTML.sub("", inner).strip()}</a></li>'
             for tag, anchor, inner in headings
         )
         title = escape(self._settings.labels.contents)
