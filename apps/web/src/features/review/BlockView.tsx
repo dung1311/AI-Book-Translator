@@ -1,13 +1,29 @@
 /** One translated block in the translation pane, with its inline editor. */
 
 import { Loader2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { urls, type Block } from "../../api/client";
 import { reviewReason } from "../../lib/format";
 import { renderInline, type TermHighlight } from "../../lib/inline";
 
 const TABLE = "table";
 const IMAGE_TYPES = new Set(["figure", "equation"]);
+const MATH_SEGMENT = /\$([^$]+)\$/g;
+
+function cellContent(text: string, block: Block, bookId: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const inline = (part: string, key: string) => (
+    <Fragment key={key}>{renderInline(part, block.marks, (name) => urls.markImage(bookId, block.id, name))}</Fragment>
+  );
+  let position = 0;
+  for (const match of text.matchAll(MATH_SEGMENT)) {
+    nodes.push(inline(text.slice(position, match.index), `text${position}`));
+    nodes.push(<span key={`tex${match.index}`} dangerouslySetInnerHTML={{ __html: block.math[match[1]] }} />);
+    position = match.index + match[0].length;
+  }
+  nodes.push(inline(text.slice(position), `text${position}`));
+  return nodes;
+}
 
 function tableView(block: Block, bookId: string): ReactNode {
   const rows = block.source_cells ?? [];
@@ -18,7 +34,7 @@ function tableView(block: Block, bookId: string): ReactNode {
           <tr key={r}>
             {row.map((cell, c) => {
               const text = block.cells?.[r]?.[c] ?? cell.text;
-              const content = renderInline(text, block.marks, (name) => urls.markImage(bookId, block.id, name));
+              const content = cellContent(text, block, bookId);
               const props = { key: c, rowSpan: cell.row_span, colSpan: cell.col_span };
               return cell.header ? <th {...props}>{content}</th> : <td {...props}>{content}</td>;
             })}

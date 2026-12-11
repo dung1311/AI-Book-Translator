@@ -1578,3 +1578,13 @@ mark {
 .figure-row-view > div {
   min-width: 0;
 }
+
+.tex {
+  white-space: nowrap;
+}
+
+.tex sup,
+.tex sub {
+  font-size: 0.75em;
+  line-height: 0;
+}

@@ -92,6 +92,8 @@ export interface Block {
   manual: boolean;
   /** True for a figure placed on the same row as the block before it in the source. */
   row_with_previous: boolean;
+  /** HTML of each LaTeX math segment (source without `$`) found in the table cells. */
+  math: Record<string, string>;
 }
 
 export interface BookDocument {
@@ -107,6 +109,7 @@ export interface BlockTranslation {
   review: string[];
   error: string | null;
   manual: boolean;
+  math: Record<string, string>;
 }
 
 export interface Revision {

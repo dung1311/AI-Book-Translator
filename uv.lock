@@ -223,6 +223,7 @@ version = "0.1.0"
 source = { editable = "packages/rendering" }
 dependencies = [
     { name = "abt-contracts" },
+    { name = "pylatexenc" },
     { name = "pymupdf" },
     { name = "pyyaml" },
     { name = "regex" },
@@ -232,6 +233,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "abt-contracts", editable = "packages/contracts" },
+    { name = "pylatexenc", specifier = ">=2.11,<3" },
     { name = "pymupdf", specifier = ">=1.28.2,<1.29" },
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
     { name = "regex", specifier = ">=2026.11.15" },
