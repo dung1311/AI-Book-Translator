@@ -18,6 +18,9 @@ provider:
   timeout_s: 300
   max_output_tokens: 3072
   context_window: 8192
+  # Waiting on HTTP 429: total budget per request and first backoff without Retry-After.
+  rate_limit_max_wait_s: 900
+  rate_limit_backoff_s: 5
 
 batching:
   max_source_chars: 2500

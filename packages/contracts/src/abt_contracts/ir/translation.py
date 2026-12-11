@@ -34,6 +34,10 @@ class ProviderSettings(StrictModel):
         max_output_tokens: Maximum completion tokens per request.
         context_window: Context length of the served model in tokens; a request whose
             prompt plus completion reaches it is rejected as possibly truncated.
+        rate_limit_max_wait_s: Total seconds a request keeps waiting and retrying
+            while the endpoint answers HTTP 429.
+        rate_limit_backoff_s: First wait after an HTTP 429 without a ``Retry-After``
+            header; each further wait doubles.
     """
 
     base_url: str
@@ -43,6 +47,8 @@ class ProviderSettings(StrictModel):
     timeout_s: PositiveFloat
     max_output_tokens: PositiveInt
     context_window: PositiveInt
+    rate_limit_max_wait_s: Annotated[float, Field(ge=0.0)]
+    rate_limit_backoff_s: PositiveFloat
 
 
 class BatchingSettings(StrictModel):

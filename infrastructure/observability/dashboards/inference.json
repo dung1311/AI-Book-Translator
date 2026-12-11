@@ -139,6 +139,15 @@
             "uid": "prometheus"
           },
           "legendFormat": "{{model}} {{outcome}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (model) (rate(abt_inference_rate_limited_total[$__rate_interval])) * 60",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{model}} HTTP 429"
         }
       ],
       "fieldConfig": {

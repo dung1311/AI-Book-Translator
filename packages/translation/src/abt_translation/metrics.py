@@ -10,6 +10,11 @@ REQUEST_DURATION = _meter.create_histogram(
 REQUESTS = _meter.create_counter(
     "abt.inference.requests", unit="{request}", description="Chat completion requests by outcome"
 )
+RATE_LIMITED = _meter.create_counter(
+    "abt.inference.rate_limited",
+    unit="{response}",
+    description="HTTP 429 responses of the model endpoint",
+)
 TOKENS = _meter.create_counter(
     "abt.inference.tokens", unit="{token}", description="Tokens used, by direction"
 )

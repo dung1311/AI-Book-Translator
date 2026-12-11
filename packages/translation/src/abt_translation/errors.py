@@ -17,6 +17,10 @@ class ProviderError(TranslationError):
     """The model endpoint failed or returned an unusable response."""
 
 
+class RateLimitedError(ProviderError):
+    """The endpoint kept answering HTTP 429 beyond the waiting budget."""
+
+
 class OutputTruncatedError(ProviderError):
     """The model stopped because it reached the output token limit."""
 

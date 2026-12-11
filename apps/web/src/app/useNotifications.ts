@@ -14,7 +14,7 @@ export function useNotifications(): void {
       const notice = JSON.parse((event as MessageEvent<string>).data) as Notice;
       if (seen.has(notice.event_id)) return;
       seen.add(notice.event_id);
-      toast(notice.text, notice.level === "error");
+      toast(notice.text, notice.level !== "success");
     });
     return () => source.close();
   }, [toast]);
