@@ -1,6 +1,5 @@
 """Event handlers of the consumer groups."""
 
-import json
 import logging
 
 import httpx
@@ -18,6 +17,7 @@ from abt_contracts.events import (
     TranslationEdited,
 )
 from abt_library.services.memory import EmbeddingClient
+from abt_library.services.notices import publish_notice
 from abt_library.settings import ModelPrice, NotifierSettings
 from abt_storage.models import AuditEntry, Book, MemoryEntry, UsageDaily
 from abt_translation.prompts import plain_text
@@ -187,12 +187,7 @@ class Notifier:
             "text": text,
             "occurred_at": event.occurred_at.isoformat(),
         }
-        self._redis.xadd(
-            self._settings.stream,
-            {"notice": json.dumps(notice, ensure_ascii=False)},
-            maxlen=self._settings.max_len,
-            approximate=True,
-        )
+        publish_notice(self._redis, self._settings, notice)
         if self._settings.webhook_url:
             response = self._http.post(
                 self._settings.webhook_url, json=notice, timeout=self._settings.timeout_s

@@ -39,18 +39,18 @@ def dash(uid, title, panels, tags):
 R = "$__rate_interval"
 dashboards = {
 "overview": dash("abt-overview", "AI Book Translator — Tổng quan", [
-    panel(1, "Sách đang xử lý", [('sum(abt_books{status=~"running|queued"}) or vector(0)', None)], 0, 0, 6, 4, "stat"),
-    panel(2, "Sách lỗi", [('sum(abt_books{status="failed"}) or vector(0)', None)], 6, 0, 6, 4, "stat"),
-    panel(3, "Outbox chưa gửi", [('sum(abt_outbox_backlog{measure="pending"}) or vector(0)', None)], 12, 0, 6, 4, "stat"),
-    panel(4, "Message trong DLQ", [("sum(abt_kafka_dlq_messages) or vector(0)", None)], 18, 0, 6, 4, "stat"),
-    panel(5, "Sách theo trạng thái", [("sum by (status, step) (abt_books)", "{{status}} {{step}}")], 0, 4),
+    panel(1, "Sách đang xử lý", [('sum(max by (status, step) (abt_books{status=~"running|queued"})) or vector(0)', None)], 0, 0, 6, 4, "stat"),
+    panel(2, "Sách lỗi", [('sum(max by (status, step) (abt_books{status="failed"})) or vector(0)', None)], 6, 0, 6, 4, "stat"),
+    panel(3, "Outbox chưa gửi", [('max(abt_outbox_backlog{measure="pending"}) or vector(0)', None)], 12, 0, 6, 4, "stat"),
+    panel(4, "Message trong DLQ", [("sum(max by (topic) (abt_kafka_dlq_messages)) or vector(0)", None)], 18, 0, 6, 4, "stat"),
+    panel(5, "Sách theo trạng thái", [("max by (status, step) (abt_books)", "{{status}} {{step}}")], 0, 4),
     panel(6, "Token/giây theo model", [(f"sum by (model) (rate(abt_inference_tokens_total[{R}]))", "{{model}}")], 12, 4, unit="short"),
     panel(7, "API: request/giây theo mã", [(f"sum by (http_status_code) (rate(http_server_duration_milliseconds_count[{R}]))", "{{http_status_code}}")], 0, 12),
     panel(8, "API: latency p95", [(f"histogram_quantile(0.95, sum by (le, http_target) (rate(http_server_duration_milliseconds_bucket[{R}])))", "{{http_target}}")], 12, 12, unit="ms"),
     panel(9, "Log lỗi gần đây", [('{service_namespace="abt"} | severity_text=~"ERROR|CRITICAL|WARNING"', None)], 0, 20, 24, 10, "logs", ds=LOKI),
 ], ["overview"]),
 "pipeline": dash("abt-pipeline", "Pipeline (Temporal)", [
-    panel(1, "Sách theo bước", [('sum by (step) (abt_books{status="running"})', "{{step}}")], 0, 0),
+    panel(1, "Sách theo bước", [('sum by (step) (max by (status, step) (abt_books{status="running"}))', "{{step}}")], 0, 0),
     panel(2, "Thời gian activity p95", [(f"histogram_quantile(0.95, sum by (le, activity_type) (rate(temporal_activity_execution_latency_seconds_bucket[{R}])))", "{{activity_type}}")], 12, 0, unit="s"),
     panel(3, "Activity lỗi (sẽ retry)/phút", [(f"sum by (activity_type) (rate(temporal_activity_execution_failed_total[{R}])) * 60", "{{activity_type}}")], 0, 8),
     panel(4, "Chờ worker nhận activity p95", [(f"histogram_quantile(0.95, sum by (le, task_queue) (rate(temporal_activity_schedule_to_start_latency_seconds_bucket[{R}])))", "{{task_queue}}")], 12, 8, unit="s"),
@@ -66,13 +66,21 @@ dashboards = {
     panel(6, "Token 24 giờ theo model", [("sum by (model, direction) (increase(abt_inference_tokens_total[24h]))", None)], 12, 16, kind="table"),
 ], ["inference"]),
 "kafka": dash("abt-kafka", "Kafka và outbox", [
-    panel(1, "Outbox chưa gửi", [('sum(abt_outbox_backlog{measure="pending"})', "pending")], 0, 0),
+    panel(1, "Outbox chưa gửi", [('max(abt_outbox_backlog{measure="pending"})', "pending")], 0, 0),
     panel(2, "Tuổi dòng outbox cũ nhất", [('max(abt_outbox_backlog{measure="age"})', "age")], 12, 0, unit="s"),
-    panel(3, "Consumer lag", [("sum by (group, topic) (abt_kafka_lag)", "{{group}} ← {{topic}}")], 0, 8),
-    panel(4, "Message trong DLQ", [("sum by (topic) (abt_kafka_dlq_messages)", "{{topic}}")], 12, 8),
+    panel(3, "Consumer lag", [("max by (group, topic) (abt_kafka_lag)", "{{group}} ← {{topic}}")], 0, 8),
+    panel(4, "Message trong DLQ", [("max by (topic) (abt_kafka_dlq_messages)", "{{topic}}")], 12, 8),
     panel(5, "Consumer: message/phút theo kết quả", [(f"sum by (consumer, outcome) (rate(abt_consumer_messages_total[{R}])) * 60", "{{consumer}} {{outcome}}")], 0, 16),
     panel(6, "Outbox gửi/phút, batch lỗi/phút", [(f"sum(rate(abt_outbox_published_total[{R}])) * 60", "gửi"), (f"sum(rate(abt_outbox_failures_total[{R}])) * 60", "batch lỗi")], 12, 16),
 ], ["kafka"]),
+"system": dash("abt-system", "Hệ thống (GPU, Redis)", [
+    panel(1, "GPU: tải", [('max by (gpu, unit) (abt_gpu_utilization_percent)', "GPU {{gpu}} {{unit}}")], 0, 0, unit="percent"),
+    panel(2, "GPU: bộ nhớ", [('max by (gpu, kind) (abt_gpu_memory_mebibytes)', "GPU {{gpu}} {{kind}}")], 12, 0, unit="mbytes"),
+    panel(3, "Redis: bộ nhớ", [('max(abt_redis{measure="memory_bytes"})', "used")], 0, 8, unit="bytes"),
+    panel(4, "Redis: client và thao tác/giây", [('max(abt_redis{measure="clients"})', "clients"), ('max(abt_redis{measure="ops_per_second"})', "ops/s")], 12, 8),
+    panel(5, "Redis: tỷ lệ trúng keyspace", [('max(abt_redis{measure="keyspace_hits"}) / (max(abt_redis{measure="keyspace_hits"}) + max(abt_redis{measure="keyspace_misses"}))', "hit rate")], 0, 16, unit="percentunit"),
+    panel(6, "Cloud API: chờ rate limit p95", [(f"histogram_quantile(0.95, sum by (le) (rate(abt_ratelimit_wait_seconds_bucket[{R}])))", "p95")], 12, 16, unit="s"),
+], ["system"]),
 }
 OUT.mkdir(parents=True, exist_ok=True)
 for name, d in dashboards.items():

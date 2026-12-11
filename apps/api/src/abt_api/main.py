@@ -16,7 +16,7 @@ from temporalio.client import Client, WorkflowFailureError
 from abt_api.container import Services
 from abt_api.jobs import JobService
 from abt_api.metrics import register_library_metrics
-from abt_api.routers import activity, books, health, notes, review
+from abt_api.routers import activity, alerts, books, health, notes, review
 from abt_api.routers import settings as settings_routes
 from abt_library.errors import (
     AppConfigError,
@@ -34,6 +34,7 @@ from abt_library.services.profiles import ProfileStore
 from abt_library.services.review import ReviewService
 from abt_library.services.uploads import UploadService
 from abt_library.settings import AppSettings, load_app_settings
+from abt_library.system_metrics import register_redis_metrics
 from abt_library.telemetry import connect_temporal, setup_telemetry
 from abt_rendering.errors import RenderError
 from abt_rendering.settings import load_render_settings
@@ -109,6 +110,7 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
         client = await connect_temporal(settings)
         app.state.services = build_services(settings, infra, client)
         register_library_metrics(infra.sessions)
+        register_redis_metrics(infra.redis)
         try:
             yield
         finally:
@@ -138,6 +140,7 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
     app.include_router(review.router)
     app.include_router(notes.router)
     app.include_router(activity.router)
+    app.include_router(alerts.router)
     app.include_router(settings_routes.router)
     if serve_web:
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")

@@ -257,7 +257,7 @@ Cài đặt
 
 ### Observability
 - [x] OpenTelemetry trace từ API tới worker và Kafka (Feature 6.1)
-- [x] Dashboard: tổng quan, pipeline, inference (token, chi phí theo model ở thẻ Mức sử dụng), Kafka (Feature 6.1; chưa có Redis và GPU/hệ thống)
+- [x] Dashboard: tổng quan, pipeline, inference (token, chi phí theo model ở thẻ Mức sử dụng), Kafka (Feature 6.1), hệ thống: GPU, Redis, chờ rate limit (11/12/2026); chưa có CPU/RAM của WSL2
 - [x] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao (Feature 6.1)
 
 ### Benchmark

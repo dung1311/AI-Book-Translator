@@ -149,7 +149,7 @@ Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm tr
 Cần Docker có NVIDIA runtime (Docker Desktop + WSL2 hoặc NVIDIA Container Toolkit), model layout đã tải vào `models/docling` như trên, và các model Ollama `qwen3.5:9b` (dịch) và `qwen3-embedding:0.6b` (translation memory) đã có trên máy (container `ollama` dùng lại thư mục model của máy, đặt ở `OLLAMA_MODELS_DIR`).
 
 ```bash
-cp .env.example .env      # điền mật khẩu Postgres, secret S3, SearXNG (ví dụ: openssl rand -hex 24) và KAFKA_CLUSTER_ID
+cp .env.example .env      # điền mật khẩu Postgres, secret S3, SearXNG, GRAFANA_ADMIN_PASSWORD, ALERTS_TOKEN (ví dụ: openssl rand -hex 24) và KAFKA_CLUSTER_ID
 docker compose up -d --build
 docker compose exec ollama ollama pull qwen3-embedding:0.6b   # lần đầu
 ```
@@ -161,7 +161,7 @@ docker compose exec ollama ollama pull qwen3-embedding:0.6b   # lần đầu
 | http://127.0.0.1:8765 | Ứng dụng web và API |
 | http://127.0.0.1:8080 | Temporal UI: xem workflow, activity, retry |
 | http://127.0.0.1:8081 | Kafka UI: topic, consumer group, lag, DLQ |
-| http://127.0.0.1:3000 | Grafana (profile `observability`): dashboard, trace, log, cảnh báo; đăng nhập bằng `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` trong `.env` |
+| http://127.0.0.1:3000 | Grafana (profile `observability`): dashboard, trace, log, cảnh báo (cảnh báo cũng hiện thành thông báo trên web); đăng nhập bằng `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` trong `.env` |
 
 Các service:
 

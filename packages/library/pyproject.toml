@@ -21,6 +21,7 @@ dependencies = [
     "opentelemetry-exporter-otlp-proto-http>=1.46.1,<1.47",
     "opentelemetry-instrumentation-httpx>=0.67b1,<0.68",
     "opentelemetry-instrumentation-logging>=0.67b1,<0.68",
+    "nvidia-ml-py>=13.615.71,<13.616",
 ]
 
 [project.scripts]

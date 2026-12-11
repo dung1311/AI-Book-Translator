@@ -14,6 +14,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **Kênh cảnh báo và dashboard Hệ thống**: cảnh báo Grafana → `POST /api/alerts` → toast trên web; dashboard GPU, Redis, rate limit (11/12/2026).
 - **Translation memory trong prompt** (`docs/design/phase-5/02-translation-memory.md`) và **hình nằm cạnh nhau** trong PDF và màn duyệt (11/12/2026).
 - **Feature 6.1 — observability** (`docs/design/phase-6/01-observability.md`): OpenTelemetry trace xuyên API → Temporal → worker → model → Kafka → consumer; Grafana http://127.0.0.1:3000 (profile `observability`, container `grafana/otel-lgtm`) với 4 dashboard và 5 cảnh báo; log JSON; `/api/health`, `/api/ready`.
 - **Feature 2.2 — chuẩn bị bản dịch** (`docs/design/phase-2/02-book-preparation.md`): bước `prepare` giữa trích xuất và dịch; SearXNG tra cứu web (cache `book_briefs`), tóm tắt + nhân vật, thuật ngữ tự sinh, bảng xưng hô và văn phong cho sách văn học; trang "Ghi chú dịch" 4 tab; tùy chọn "Tra cứu web" và "Duyệt thuật ngữ trước khi dịch". Đã chạy thật với *Dr Jekyll and Mr Hyde*.
@@ -25,16 +26,14 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 ## Câu hỏi mở
 
 - Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1, 6.1 (DECISIONS).
-- Cảnh báo Grafana chưa có kênh gửi (email/Slack/webhook).
 - Chất lượng chuẩn bị với `qwen3.5:9b`: tên nhân vật cùng họ có thể bị gộp (ví dụ "Bennet"), một số cặp xưng hô quan trọng có thể thiếu; người dùng sửa được ở trang Ghi chú dịch. Model lớn hơn hoặc cloud sẽ tốt hơn.
 - Drill "Kafka tắt hẳn 30 phút" mới chạy bản rút gọn 3 phút.
 - Repo chưa có cấu hình ruff/pyright chung; chưa có test tự động (AGENTS.md: chỉ viết test khi người dùng yêu cầu).
 
 ## Việc tiếp theo
 
-1. Kênh gửi cảnh báo (contact point Grafana), dashboard Redis và GPU.
-2. Benchmark, các failure drill còn lại, CI (spec §14).
-3. Người dùng dùng thử và duyệt quyết định.
+1. Benchmark, các failure drill còn lại, CI (spec §14).
+2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
 

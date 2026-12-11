@@ -260,7 +260,8 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Lag và kích thước DLQ đọc bằng AdminClient trong `outbox-relay` | `kafka-exporter` (dùng sarama, rủi ro với Kafka 4); tính trong từng consumer (thiếu khi consumer chết) |
 | Trace context lưu trong cột `outbox.trace_context`, relay chuyển thành header Kafka | Thêm trường vào `Envelope` (đổi schema event); không nối trace qua Kafka |
 | Log JSON ra stderr luôn bật; OTLP chỉ bật khi có `OTLP_ENDPOINT` | Bắt buộc có lgtm mới chạy được |
-| Cảnh báo provision trong Grafana, chưa có kênh gửi | Alertmanager riêng; gửi qua `NOTIFY_WEBHOOK_URL` (khác mục đích) |
+| Cảnh báo gửi bằng webhook Grafana tới `POST /api/alerts` (token `ALERTS_TOKEN`), hiện thành toast trên web (11/12/2026) | Alertmanager riêng; chỉ xem trong Grafana; gửi thẳng `NOTIFY_WEBHOOK_URL` |
+| GPU đọc bằng NVML trong `worker-cpu` (đã có quyền GPU), Redis đọc `INFO` trong `api` | `dcgm-exporter` (không chạy ổn trên WSL2); `redis_exporter` thêm một container |
 | Dashboard provision chỉ đọc, sinh từ một script | Sửa tay trong UI (mất khi tạo lại container) |
 
 ## Translation memory trong prompt (11/12/2026, AI tự quyết)
