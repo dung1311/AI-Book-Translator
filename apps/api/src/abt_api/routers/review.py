@@ -35,6 +35,7 @@ from abt_library.services.export import ExportOptions
 from abt_library.services.glossary import affected_blocks
 from abt_library.services.review import find_block
 from abt_rendering.layout import figure_rows
+from abt_rendering.tex import math_segments
 from abt_storage.models import Book, GlossaryTerm, Render
 
 router = APIRouter(prefix="/api/books/{book_id}")
@@ -53,6 +54,15 @@ def _mark_out(mark: Mark) -> MarkOut:
     if isinstance(mark, LinkMark):
         return MarkOut(kind=mark.kind, href=mark.href)
     return MarkOut(kind=mark.kind)
+
+
+def _cell_math(block: RenderBlock) -> dict[str, str]:
+    """Return the HTML of the LaTeX math segments in the source and translated cells."""
+    if block.table is None:
+        return {}
+    texts = [cell.text for row in block.table.rows for cell in row]
+    texts += [text for row in block.translation.cells or [] for text in row]
+    return math_segments(texts)
 
 
 def _block_out(block: RenderBlock, manual: set[str], row_with_previous: bool) -> BlockOut:
@@ -89,6 +99,7 @@ def _block_out(block: RenderBlock, manual: set[str], row_with_previous: bool) ->
         error=translation.error,
         manual=block.id in manual,
         row_with_previous=row_with_previous,
+        math=_cell_math(block),
     )
 
 
@@ -103,6 +114,7 @@ def _translation_out(app: Services, book_id: str, block_id: str) -> BlockTransla
         review=translation.review,
         error=translation.error,
         manual=block_id in app.review.manual_blocks(book_id),
+        math=_cell_math(block),
     )
 
 

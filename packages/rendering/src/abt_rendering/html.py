@@ -18,6 +18,7 @@ from abt_contracts.ir.translation import RenderBlock, RenderDocument, Translatio
 from abt_rendering.crops import PdfCropper
 from abt_rendering.errors import RenderInputError
 from abt_rendering.layout import figure_rows
+from abt_rendering.tex import text_html
 
 _PLACEHOLDER = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
 _STYLE_TAGS = {"italic": "em", "bold": "strong"}
@@ -74,6 +75,8 @@ figure img {{ max-width: 100%; }}
 .equation {{ text-align: center; margin: 0.6em 0; }}
 .equation img {{ max-width: 100%; }}
 img.math {{ vertical-align: middle; }}
+.tex {{ white-space: nowrap; }}
+.tex sup, .tex sub {{ font-size: 0.75em; line-height: 0; }}
 .caption {{ font-size: 0.9em; color: #333; text-align: center; }}
 .footnote {{ font-size: 0.85em; color: #333; border-top: 1px solid #ccc; padding-top: 0.2em; }}
 table {{ border-collapse: collapse; margin: 0.8em auto; font-size: 0.9em; break-inside: avoid; }}
@@ -176,7 +179,7 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
                     spans += f' rowspan="{cell.row_span}"'
                 if cell.col_span > 1:
                     spans += f' colspan="{cell.col_span}"'
-                html_cells.append(f"<{tag}{spans}>{escape(text)}</{tag}>")
+                html_cells.append(f"<{tag}{spans}>{text_html(text)}</{tag}>")
             rows.append("<tr>" + "".join(html_cells) + "</tr>")
         return "<table>" + "".join(rows) + "</table>"
 

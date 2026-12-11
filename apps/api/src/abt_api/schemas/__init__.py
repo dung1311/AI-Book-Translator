@@ -138,6 +138,7 @@ class BlockOut(BaseModel):
     error: str | None
     manual: bool
     row_with_previous: bool
+    math: dict[str, str]
 
 
 class DocumentOut(BaseModel):
@@ -163,6 +164,7 @@ class BlockTranslationOut(BaseModel):
     review: list[str]
     error: str | None
     manual: bool
+    math: dict[str, str]
 
 
 class RevisionOut(BaseModel):

@@ -295,3 +295,9 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Đoạn bị gắn cờ có nút "Giữ nguyên" (lưu lại chính bản dịch như một lần sửa tay, xóa cờ) và "Sửa"; thanh "Cần xem lại" hiện vị trí `i/n`, bấm nhãn để tới đoạn kế, đoạn đích nháy viền | Endpoint riêng để bỏ cờ; bỏ cờ "giống hệt bản gốc" cho tên riêng (vẫn cần người xác nhận) |
 | Khung PDF giữ chỗ thanh cuộn (`scrollbar-gutter: stable`), bỏ qua thay đổi bề rộng < 4px, vẽ trang vào canvas phụ rồi mới chép sang | Debounce theo thời gian (vẫn giật khi thanh cuộn bật/tắt liên tục) |
 | Đoạn "Chưa dịch được" có nút Dịch lại, Sửa, Giữ bản gốc (lưu bản gốc như một lần sửa tay); trang HTML trả `Cache-Control: no-cache` để trình duyệt luôn lấy bản web mới | Chỉ cho dịch lại qua phím R/menu chuột phải |
+
+## Công thức LaTeX trong ô bảng (12/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Đoạn `$...$` trong ô bảng được chuyển sang HTML đơn giản (chữ nghiêng, `<sup>`/`<sub>`, ký hiệu Unicode, phân số `a/b`) bằng một bộ chuyển Python (`abt_rendering.tex`) dùng cho PDF; API gửi sẵn HTML của từng đoạn (`math`) cho web | KaTeX/MathJax (WeasyPrint không chạy JS, cần thêm Node); MathML (WeasyPrint không hỗ trợ); viết bộ chuyển thứ hai bằng TypeScript |
