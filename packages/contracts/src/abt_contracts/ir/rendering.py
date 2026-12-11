@@ -75,6 +75,10 @@ class RenderSettings(StrictModel):
             height.
         inline_math_padding_pt: Padding around inline formula crops in points.
         figure_padding_pt: Padding around figure and equation crops in points.
+        figure_row_min_overlap: Vertical overlap, relative to the shorter figure, from
+            which consecutive figures of one page that do not overlap horizontally are
+            placed on one row.
+        figure_row_gap_pt: Horizontal space between the figures of a row in points.
         page: Page box settings.
         fonts: Font families.
         text: Body text metrics.
@@ -85,6 +89,8 @@ class RenderSettings(StrictModel):
     inline_math_scale: PositiveFloat
     inline_math_padding_pt: Annotated[float, Field(ge=0.0)]
     figure_padding_pt: Annotated[float, Field(ge=0.0)]
+    figure_row_min_overlap: Annotated[float, Field(gt=0.0, le=1.0)]
+    figure_row_gap_pt: Annotated[float, Field(ge=0.0)]
     page: PageSettings
     fonts: FontSettings
     text: TextStyleSettings

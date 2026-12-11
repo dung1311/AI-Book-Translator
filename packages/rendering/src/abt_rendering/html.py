@@ -23,6 +23,7 @@ _STYLE_TAGS = {"italic": "em", "bold": "strong"}
 _SKIPPED_TYPES = frozenset({BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST})
 _IMAGE_TYPES = frozenset({BlockType.FIGURE, BlockType.EQUATION})
 _HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h2"}
+_ROW_WIDTH_SLACK = 1.01
 
 
 def block_marker(block_id: str) -> str:
@@ -65,6 +66,10 @@ pre, code {{ font-family: {_font_stack(s.fonts.mono, "monospace")}; font-size: 0
 pre {{ white-space: pre-wrap; background: #f5f5f5; padding: 0.5em; }}
 figure {{ margin: 1em 0; text-align: center; break-inside: avoid; }}
 figure img {{ max-width: 100%; }}
+.figure-row {{ margin: 1em 0; text-align: center; break-inside: avoid; }}
+.figure-row figure {{ display: inline-block; vertical-align: middle; margin-top: 0;
+  margin-bottom: 0; }}
+.figure-row figure img {{ height: auto; }}
 .equation {{ text-align: center; margin: 0.6em 0; }}
 .equation img {{ max-width: 100%; }}
 img.math {{ vertical-align: middle; }}
@@ -199,16 +204,77 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             return f"<pre>{body}</pre>"
         return f"<p>{body}</p>"
 
-    def _image_block(self, block: RenderBlock) -> str:
-        """Return a figure or equation cropped from the source PDF."""
+    def _images(self, block: RenderBlock) -> tuple[str, float]:
+        """Return the images cropped from the source PDF for a block and their total width.
+
+        Args:
+            block: Figure or equation block.
+
+        Returns:
+            Image HTML and the summed crop width in points.
+        """
         crops = self._cropper.crop(block.layout.boxes, self._settings.figure_padding_pt)
         images = "".join(
             f'<img src="{crop.data_url}" alt="" style="width: {crop.width_pt:.1f}pt">'
             for crop in crops
         )
+        return images, sum(crop.width_pt for crop in crops)
+
+    def _image_block(self, block: RenderBlock) -> str:
+        """Return a figure or equation cropped from the source PDF."""
+        images, _width = self._images(block)
         if block.type == BlockType.EQUATION:
             return f'<div class="equation">{images}</div>'
         return f"<figure>{images}</figure>"
+
+    def side_by_side(self, first: RenderBlock, second: RenderBlock) -> bool:
+        """Return whether two figures sit next to each other on one source page.
+
+        Args:
+            first: Figure block.
+            second: Figure block that follows ``first``.
+
+        Returns:
+            Whether both are figures on the same page that do not overlap horizontally
+            and overlap vertically by at least ``figure_row_min_overlap`` of the shorter.
+        """
+        if first.type != BlockType.FIGURE or second.type != BlockType.FIGURE:
+            return False
+        a, b = first.layout.boxes[0], second.layout.boxes[0]
+        if a.page != b.page:
+            return False
+        ax0, ay0, ax1, ay1 = a.bbox
+        bx0, by0, bx1, by1 = b.bbox
+        if min(ax1, bx1) > max(ax0, bx0):
+            return False
+        shorter = min(ay1 - ay0, by1 - by0)
+        overlap = min(ay1, by1) - max(ay0, by0)
+        return shorter > 0 and overlap / shorter >= self._settings.figure_row_min_overlap
+
+    def figure_row(self, blocks: list[RenderBlock]) -> str:
+        """Return figures placed on one row, each preceded by its block marker.
+
+        Figures keep their source width when the row fits and shrink in proportion
+        otherwise.
+
+        Args:
+            blocks: Figure blocks of the row, in reading order.
+
+        Returns:
+            Row HTML.
+        """
+        contents = [self._images(block) for block in blocks]
+        gap = self._settings.figure_row_gap_pt
+        natural = sum(width for _, width in contents) + gap * (len(blocks) - 1)
+        total = natural * _ROW_WIDTH_SLACK
+        figures: list[str] = []
+        for index, (block, (images, width)) in enumerate(zip(blocks, contents, strict=True)):
+            margin = f" margin-left: {gap / total * 100:.2f}%;" if index else ""
+            figures.append(
+                f'{block_marker(block.id)}<figure style="width: {width:.1f}pt; '
+                f'max-width: {width / total * 100:.2f}%;{margin}">{images}</figure>'
+            )
+        return f'<div class="figure-row">{"".join(figures)}</div>'
 
     def source_block(self, block: RenderBlock) -> str:
         """Render a block with its source text."""
@@ -261,8 +327,9 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         """Return the translated book as an HTML document.
 
         Page headers, page footers and list containers are omitted; consecutive list
-        items are grouped into one list. Each rendered block is preceded by the HTML
-        comment returned by ``block_marker``.
+        items are grouped into one list, and figures that sit side by side on a source
+        page are placed on one row. Each rendered block is preceded by the HTML comment
+        returned by ``block_marker``.
 
         Args:
             document: Render document.
@@ -272,15 +339,25 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         """
         parts: list[str] = []
         in_list = False
-        for block in document.blocks:
-            if block.type in _SKIPPED_TYPES:
-                continue
+        blocks = [block for block in document.blocks if block.type not in _SKIPPED_TYPES]
+        index = 0
+        while index < len(blocks):
+            block = blocks[index]
             is_item = block.type == BlockType.LIST_ITEM
             if is_item and not in_list:
                 parts.append("<ul>")
             elif not is_item and in_list:
                 parts.append("</ul>")
             in_list = is_item
+            row = [block]
+            while index + len(row) < len(blocks) and all(
+                self.side_by_side(member, blocks[index + len(row)]) for member in row
+            ):
+                row.append(blocks[index + len(row)])
+            index += len(row)
+            if len(row) > 1:
+                parts.append(self.figure_row(row))
+                continue
             parts.append(block_marker(block.id))
             parts.append(self.translated_block(block))
         if in_list:
