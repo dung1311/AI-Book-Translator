@@ -5,3 +5,37 @@ members = [
     "workers/*",
     "services/*",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"infrastructure/observability/generate_dashboards.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "abt_api",
+    "abt_consumers",
+    "abt_contracts",
+    "abt_extraction",
+    "abt_library",
+    "abt_orchestration",
+    "abt_outbox_relay",
+    "abt_rendering",
+    "abt_storage",
+    "abt_translation",
+    "abt_worker_cpu",
+    "abt_worker_gpu",
+    "abt_worker_io",
+]
+
+[tool.pyright]
+include = ["apps/api", "packages", "services", "workers"]
+exclude = ["**/node_modules", "**/__pycache__", "apps/web"]
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"

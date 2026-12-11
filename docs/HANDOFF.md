@@ -14,6 +14,7 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **CI** trên GitHub Actions (12/12/2026).
 - **Kênh cảnh báo và dashboard Hệ thống**: cảnh báo Grafana → `POST /api/alerts` → toast trên web; dashboard GPU, Redis, rate limit (11/12/2026).
 - **Translation memory trong prompt** (`docs/design/phase-5/02-translation-memory.md`) và **hình nằm cạnh nhau** trong PDF và màn duyệt (11/12/2026).
 - **Feature 6.1 — observability** (`docs/design/phase-6/01-observability.md`): OpenTelemetry trace xuyên API → Temporal → worker → model → Kafka → consumer; Grafana http://127.0.0.1:3000 (profile `observability`, container `grafana/otel-lgtm`) với 4 dashboard và 5 cảnh báo; log JSON; `/api/health`, `/api/ready`.
@@ -28,7 +29,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 - Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1, 6.1 (DECISIONS).
 - Chất lượng chuẩn bị với `qwen3.5:9b`: tên nhân vật cùng họ có thể bị gộp (ví dụ "Bennet"), một số cặp xưng hô quan trọng có thể thiếu; người dùng sửa được ở trang Ghi chú dịch. Model lớn hơn hoặc cloud sẽ tốt hơn.
 - Drill "Kafka tắt hẳn 30 phút" mới chạy bản rút gọn 3 phút.
-- Repo chưa có cấu hình ruff/pyright chung; chưa có test tự động (AGENTS.md: chỉ viết test khi người dùng yêu cầu).
+- CI (`.github/workflows/ci.yml`): ruff, pyright, schema event, dashboard, build web, `docker compose config`; cấu hình ruff/pyright chung ở `pyproject.toml` gốc. Chưa có test tự động (AGENTS.md: chỉ viết test khi người dùng yêu cầu).
 
 ## Việc tiếp theo
 

@@ -1,11 +1,8 @@
 """Document layout generation."""
 
 from collections.abc import Sequence
-from typing import TypeVar
 
 from abt_contracts.ir.book import Block, BlockType
-
-BlockT = TypeVar("BlockT", bound=Block)
 
 
 def side_by_side(first: Block, second: Block, min_overlap: float) -> bool:
@@ -34,7 +31,7 @@ def side_by_side(first: Block, second: Block, min_overlap: float) -> bool:
     return shorter > 0 and overlap / shorter >= min_overlap
 
 
-def figure_rows(blocks: Sequence[BlockT], min_overlap: float) -> list[list[BlockT]]:
+def figure_rows[BlockT: Block](blocks: Sequence[BlockT], min_overlap: float) -> list[list[BlockT]]:
     """Split blocks into rows: side-by-side figures share a row, every other block is alone.
 
     Args:
