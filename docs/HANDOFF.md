@@ -31,7 +31,6 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 - Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1, 6.1 (DECISIONS).
 - Chất lượng chuẩn bị với `qwen3.5:9b`: tên nhân vật cùng họ có thể bị gộp (ví dụ "Bennet"), một số cặp xưng hô quan trọng có thể thiếu; người dùng sửa được ở trang Ghi chú dịch. Model lớn hơn hoặc cloud sẽ tốt hơn.
-- Drill "Kafka tắt hẳn 30 phút" mới chạy bản rút gọn 3 phút.
 - CI (`.github/workflows/ci.yml`): ruff, pyright, schema event, dashboard, build web, `docker compose config`; cấu hình ruff/pyright chung ở `pyproject.toml` gốc. Chưa có test tự động (AGENTS.md: chỉ viết test khi người dùng yêu cầu).
 
 ## Việc tiếp theo

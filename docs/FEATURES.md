@@ -270,7 +270,7 @@ Cài đặt
 - [x] Worker chết giữa chừng (Feature 6.1: worker bị tạo lại hai lần giữa lúc chạy, workflow hoàn thành)
 - [x] Mất 1 broker Kafka (Feature 5.1)
 - [x] Mất 2 broker Kafka (Feature 5.1)
-- [ ] Kafka tắt hẳn 30 phút (Feature 5.1: đã chạy bản rút gọn 3 phút, đạt; xem `docs/drills/2026-12-10-kafka.md`)
+- [x] Kafka tắt hẳn 30 phút (thực tế tắt gần 3 ngày, đạt; `docs/drills/2026-12-10-kafka.md`)
 - [x] Redis mất dữ liệu (`docs/drills/2026-12-12-postgres-redis.md`)
 - [x] Cloud API trả 429 liên tục (`docs/drills/2026-12-12-model-output-and-429.md`)
 - [x] Model trả JSON hỏng (`docs/drills/2026-12-12-model-output-and-429.md`)
