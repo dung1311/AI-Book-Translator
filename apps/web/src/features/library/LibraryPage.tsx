@@ -83,6 +83,8 @@ function StatusCell({ book }: { book: Book }) {
       sub = `${formatNumber(book.progress_done)} / ${formatNumber(book.progress_total)} đoạn`;
       if (book.eta_s !== null) sub += ` · còn khoảng ${formatDuration(book.eta_s)}`;
     }
+    const chapter = book.step === "translate" ? book.message : "";
+
     return (
       <div>
         <div className="status-line">
@@ -93,6 +95,11 @@ function StatusCell({ book }: { book: Book }) {
           <div style={indeterminate ? undefined : { width: `${pct}%` }} />
         </div>
         <div className="status-sub">{sub}</div>
+        {chapter && (
+          <div className="status-sub" title={chapter}>
+            {chapter.length > 70 ? `${chapter.slice(0, 70)}…` : chapter}
+          </div>
+        )}
       </div>
     );
   }

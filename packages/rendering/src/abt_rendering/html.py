@@ -24,9 +24,11 @@ _PLACEHOLDER = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
 _STYLE_TAGS = {"italic": "em", "bold": "strong"}
 _SKIPPED_TYPES = frozenset({BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST})
 _IMAGE_TYPES = frozenset({BlockType.FIGURE, BlockType.EQUATION})
-_HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h2"}
+_HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h3"}
+_CHAPTER_OPEN = '<h1 id="'
+_CHAPTER_BREAK_OPEN = '<h1 class="chapter-break" id="'
 _ROW_WIDTH_SLACK = 1.01
-_HEADING_HTML = regex.compile(r'<(h[12]) id="([^"]+)">(.*?)</\1>', regex.DOTALL)
+_HEADING_HTML = regex.compile(r'<(h[123])[^>]* id="([^"]+)">(.*?)</\1>', regex.DOTALL)
 _TAG_HTML = regex.compile(r"<[^>]+>")
 
 
@@ -68,14 +70,15 @@ class HtmlBuilder:
   @bottom-center {{ content: counter(page); font-size: 9pt; color: #666; }}
   @footnote {{ border-top: 0.5pt solid #999; padding-top: 0.3em; }} }}
 @page :first {{ @top-center {{ content: none; }} }}
-h1, h2 {{ string-set: running content(text); }}
+h1, h2, h3 {{ string-set: running content(text); }}
 .toc h1 {{ string-set: none; }}
 html {{ font-family: {_font_stack(s.fonts.body, "serif")}; font-size: {s.text.font_size_pt}pt;
   line-height: {s.text.line_height}; color: #1a1a1a; background: #fff; }}
 body {{ max-width: 46em; margin: 0 auto; padding: 0 1em; }}
-h1, h2 {{ font-family: {_font_stack(s.fonts.heading, "sans-serif")}; line-height: 1.25;
+h1, h2, h3 {{ font-family: {_font_stack(s.fonts.heading, "sans-serif")}; line-height: 1.25;
   break-after: avoid; margin: 1.4em 0 0.5em; }}
-h1 {{ font-size: 1.6em; }} h2 {{ font-size: 1.25em; }}
+h1 {{ font-size: 1.6em; }} h2 {{ font-size: 1.3em; }} h3 {{ font-size: 1.1em; }}
+h1.chapter-break {{ break-before: page; margin-top: 0; }}
 p {{ margin: 0 0 0.6em; text-align: justify; orphans: 2; widows: 2; }}
 pre, code {{ font-family: {_font_stack(s.fonts.mono, "monospace")}; font-size: 0.85em; }}
 pre {{ white-space: pre-wrap; background: #f5f5f5; padding: 0.5em; }}
@@ -100,6 +103,7 @@ img.math {{ vertical-align: middle; }}
 .toc ol {{ list-style: none; padding: 0; margin: 0; }}
 .toc li {{ margin: 0.25em 0; }}
 .toc li.level-2 {{ padding-left: 1.5em; }}
+.toc li.level-3 {{ padding-left: 3em; }}
 .toc a {{ color: inherit; text-decoration: none; }}
 .toc a::after {{ content: leader('.') target-counter(attr(href), page); }}
 table {{ border-collapse: collapse; margin: 0.8em auto; font-size: 0.9em; break-inside: avoid; }}
@@ -360,20 +364,43 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         if in_list:
             parts.append("</ul>")
         body = "".join(parts)
+        if self._breaks_chapters(blocks):
+            body = body.replace(_CHAPTER_OPEN, _CHAPTER_BREAK_OPEN)
         title = document.source.file_name
         return self._document(title, document.translation.target_lang_code, self._toc(body) + body)
+
+    def _breaks_chapters(self, blocks: list[RenderBlock]) -> bool:
+        """Return whether chapters start on a new page.
+
+        Args:
+            blocks: Rendered blocks.
+
+        Returns:
+            True when the source pages per chapter average at least
+            ``chapter_break_min_pages``.
+        """
+        chapters = sum(block.type == BlockType.CHAPTER for block in blocks)
+        if not chapters:
+            return False
+        pages = {box.page for block in blocks for box in block.layout.boxes}
+        return len(pages) / chapters >= self._settings.chapter_break_min_pages
 
     def _toc(self, body: str) -> str:
         """Return the table of contents of a book body, or nothing for few headings.
 
+        Chapters and sections are listed when the body has any; otherwise the other
+        headings are.
+
         Args:
-            body: Book body HTML whose ``h1`` and ``h2`` headings carry an id.
+            body: Book body HTML whose ``h1``, ``h2`` and ``h3`` headings carry an id.
 
         Returns:
-            HTML of the table of contents page, or an empty string when the body has
-            fewer headings than ``toc_min_headings``.
+            HTML of the table of contents page, or an empty string when fewer headings
+            than ``toc_min_headings`` would be listed.
         """
         headings = _HEADING_HTML.findall(body)
+        structured = [heading for heading in headings if heading[0] != "h3"]
+        headings = structured or headings
         if len(headings) < self._settings.toc_min_headings:
             return ""
         items = "".join(

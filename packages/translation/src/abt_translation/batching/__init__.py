@@ -25,6 +25,7 @@ class Item:
         text: Source text sent to the model; inline LaTeX of table cells is replaced by
             ``<xN/>`` placeholders.
         masked: LaTeX segments replaced by ``<x1/>``, ``<x2/>``, ... in order.
+        chapter_start: Whether the item is a chapter heading.
     """
 
     id: str
@@ -32,6 +33,7 @@ class Item:
     cell: tuple[int, int] | None
     text: str
     masked: tuple[str, ...] = ()
+    chapter_start: bool = False
 
     def unmask(self, translation: str) -> str:
         """Put the masked LaTeX segments back into a translation.
@@ -72,10 +74,13 @@ class Batch:
     Attributes:
         items: Items in reading order.
         context: Preceding source texts sent as reference only.
+        chapter: Number of chapter headings before or at the batch's first item; 0 for
+            text before the first chapter.
     """
 
     items: list[Item]
     context: list[str]
+    chapter: int = 0
 
 
 def collect_items(blocks: list[Block], translate_types: set[BlockType]) -> list[Item]:
@@ -114,15 +119,24 @@ def collect_items(blocks: list[Block], translate_types: set[BlockType]) -> list[
                         )
             continue
         if block.text.strip():
-            items.append(Item(id=block.id, block_id=block.id, cell=None, text=block.text))
+            items.append(
+                Item(
+                    id=block.id,
+                    block_id=block.id,
+                    cell=None,
+                    text=block.text,
+                    chapter_start=block.type == BlockType.CHAPTER,
+                )
+            )
     return items
 
 
 def make_batches(items: list[Item], settings: BatchingSettings) -> list[Batch]:
     """Group consecutive items into batches within the configured limits.
 
-    An item longer than ``max_source_chars`` forms a batch of its own. The context of a
-    batch is the text of up to ``context_blocks`` preceding non-cell items.
+    An item longer than ``max_source_chars`` forms a batch of its own, and a chapter
+    heading always starts a batch. The context of a batch is the text of up to
+    ``context_blocks`` preceding non-cell items.
 
     Args:
         items: Items in reading order.
@@ -136,11 +150,15 @@ def make_batches(items: list[Item], settings: BatchingSettings) -> list[Batch]:
     chars = 0
     previous: list[str] = []
     context: list[str] = []
+    chapter = 0
     for item in items:
         full = len(current) >= settings.max_items
-        if current and (full or chars + len(item.text) > settings.max_source_chars):
-            batches.append(Batch(items=current, context=context))
+        too_long = chars + len(item.text) > settings.max_source_chars
+        if current and (full or too_long or item.chapter_start):
+            batches.append(Batch(items=current, context=context, chapter=chapter))
             current, chars = [], 0
+        if item.chapter_start:
+            chapter += 1
         if not current:
             context = previous[-settings.context_blocks :] if settings.context_blocks else []
         current.append(item)
@@ -148,5 +166,5 @@ def make_batches(items: list[Item], settings: BatchingSettings) -> list[Batch]:
         if item.cell is None:
             previous.append(item.text)
     if current:
-        batches.append(Batch(items=current, context=context))
+        batches.append(Batch(items=current, context=context, chapter=chapter))
     return batches

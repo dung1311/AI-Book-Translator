@@ -20,6 +20,8 @@ from abt_translation.prompts import plain_text, term_pattern
 
 _TEXT_TYPES = frozenset(
     {
+        BlockType.CHAPTER,
+        BlockType.SECTION,
         BlockType.HEADING,
         BlockType.PARAGRAPH,
         BlockType.LIST_ITEM,

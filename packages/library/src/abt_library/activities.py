@@ -30,7 +30,7 @@ from abt_contracts.events import (
     RenderCompleted,
     make_event,
 )
-from abt_contracts.ir.book import BookDocument
+from abt_contracts.ir.book import BlockType, BookDocument
 from abt_contracts.ir.translation import Genre, RenderDocument
 from abt_library import keys
 from abt_library.errors import AppError
@@ -53,6 +53,7 @@ from abt_orchestration import (
     ApplyInput,
     BatchInput,
     BlockInput,
+    ChapterPlan,
     JobRef,
     JobStatus,
     Plan,
@@ -62,6 +63,7 @@ from abt_orchestration import (
 )
 from abt_storage.models import BatchFailure, Book, Job, Render
 from abt_storage.outbox import add_events
+from abt_translation.prompts import plain_text
 from abt_translation.translator import BatchOutcome, RunStats, Translator
 
 _EXTRACT_PACKAGE = "abt_extraction"
@@ -344,7 +346,28 @@ class Activities:
         document = self._books.source_document(book)
         with self._translators.open(book) as translator:
             batches = translator.plan(document, data.block_ids)
-        return Plan(batch_count=len(batches), item_count=sum(len(batch.items) for batch in batches))
+        item_count = sum(len(batch.items) for batch in batches)
+        if data.block_ids is not None:
+            return Plan(batch_count=len(batches), item_count=item_count)
+        titles = [
+            plain_text(block.text) for block in document.blocks if block.type == BlockType.CHAPTER
+        ]
+        chapters: list[ChapterPlan] = []
+        for index, batch in enumerate(batches):
+            if chapters and chapters[-1].number == batch.chapter:
+                last = chapters[-1]
+                chapters[-1] = dataclasses.replace(last, batch_count=last.batch_count + 1)
+                continue
+            title = titles[batch.chapter - 1] if batch.chapter else ""
+            chapters.append(
+                ChapterPlan(number=batch.chapter, title=title, first_batch=index, batch_count=1)
+            )
+        return Plan(
+            batch_count=len(batches),
+            item_count=item_count,
+            chapters=chapters,
+            chapter_count=len(titles),
+        )
 
     @activity.defn(name=Activity.TRANSLATE_BATCH)
     def translate_batch(self, data: BatchInput) -> None:

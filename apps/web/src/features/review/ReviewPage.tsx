@@ -28,6 +28,8 @@ import { PdfPane } from "./PdfPane";
 
 const HIDDEN_TYPES = new Set(["page_header", "page_footer", "list"]);
 const HEADING_TYPES = new Set(["chapter", "heading", "section"]);
+const HEADING_DEPTH: Record<string, number> = { chapter: 0, section: 1, heading: 2 };
+const HEADING_INDENT = "\u00a0\u00a0\u00a0";
 const EDITABLE_TYPES_EXCLUDED = new Set(["table", "figure", "equation"]);
 const SCROLL_GUARD_MS = 600;
 const BUSY_POLL_MS = 2000;
@@ -142,6 +144,7 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
     [blocks],
   );
   const headings = useMemo(() => blocks.filter((b) => HEADING_TYPES.has(b.type) && shownText(b).trim()), [blocks]);
+  const structured = useMemo(() => headings.some((b) => b.type !== "heading"), [headings]);
   const highlight = useMemo(() => termHighlight(terms), [terms]);
   const translatable = doc ? doc.blocks.filter((b) => b.status !== "skipped").length : 0;
 
@@ -402,8 +405,10 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
             <select className="select chapter-select" value={currentHeading} onChange={(e) => jump(e.target.value)}>
               {headings.map((block) => {
                 const label = shownText(block);
+                const indent = structured ? HEADING_INDENT.repeat(HEADING_DEPTH[block.type] ?? 0) : "";
                 return (
                   <option key={block.id} value={block.id}>
+                    {indent}
                     {label.length > HEADING_LABEL_CHARS ? `${label.slice(0, HEADING_LABEL_CHARS)}…` : label}
                   </option>
                 );

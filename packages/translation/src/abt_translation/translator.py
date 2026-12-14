@@ -41,7 +41,11 @@ from abt_translation.prompts import (
     user_prompt,
 )
 from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
-from abt_translation.validation.placeholders import placeholder_error, restore_tag_case
+from abt_translation.validation.placeholders import (
+    missing_pairs,
+    placeholder_error,
+    restore_tag_case,
+)
 from abt_translation.validation.reply import parse_reply
 
 SUPPORTED_SOURCE_MAJOR = "1"
@@ -54,6 +58,7 @@ _MAX_LISTED = 5
 
 MemoryLookup = Callable[[list[str]], list[MemoryReference]]
 
+LOST_FORMATTING = "lost formatting"
 _VALID = "valid"
 _INVALID = "invalid"
 _HIT = "hit"
@@ -261,12 +266,17 @@ class Translator:
             context: Context texts.
             references: Approved translations of similar passages.
 
+        A single item still invalid after every attempt is accepted without the
+        formatting tags it dropped when those dropped ``<mN>`` pairs were its only
+        placeholder problem; such a translation is not cached.
+
         Returns:
             Validated translations and final errors per item id.
         """
         outcome = BatchOutcome()
         remaining = list(items)
         last_errors: dict[str, str] = {}
+        unformatted: dict[str, str] = {}
         for _attempt in range(self._settings.max_attempts):
             try:
                 reply = self._request(remaining, context, references)
@@ -284,6 +294,8 @@ class Translator:
                     self._cache.put(self._key(item, context), text)
                 else:
                     last_errors[item.id] = error
+                    if missing_pairs(item.text, text):
+                        unformatted[item.id] = text
                     still.append(item)
             REPLIES.add(len(remaining) - len(still), {"outcome": _VALID})
             REPLIES.add(len(still), {"outcome": _INVALID})
@@ -295,6 +307,10 @@ class Translator:
                 single = self._translate([item], context, references)
                 outcome.texts.update(single.texts)
                 outcome.errors.update(single.errors)
+        elif remaining and remaining[0].id in unformatted:
+            item = remaining[0]
+            outcome.texts[item.id] = unformatted[item.id]
+            _log.warning("Accepting %s without formatting: %s", item.id, last_errors[item.id])
         elif remaining:
             item = remaining[0]
             outcome.errors[item.id] = last_errors[item.id]
@@ -350,6 +366,8 @@ class Translator:
         reasons: list[str] = []
         plain_source = _TAG.sub("", source).strip()
         plain_translation = _TAG.sub("", translation).strip()
+        if missing_pairs(source, translation):
+            reasons.append(LOST_FORMATTING)
         if plain_source == plain_translation and _LETTER.search(plain_source):
             reasons.append("unchanged")
         else:

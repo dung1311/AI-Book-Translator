@@ -126,12 +126,17 @@ class BookJobInput:
         options: Timeouts and limits.
         review_notes: Whether the run pauses for the user after a new preparation;
             ``False`` in inputs of runs started before preparation existed.
+        resume_batch: Index of the first batch to translate in a run continued as new;
+            0 starts the pipeline from extraction.
+        paused: Whether a run continued as new starts paused.
     """
 
     job: JobRef
     profile: str
     options: JobOptions
     review_notes: bool = False
+    resume_batch: int = 0
+    paused: bool = False
 
 
 @dataclass(frozen=True)
@@ -220,16 +225,37 @@ class PlanInput:
 
 
 @dataclass(frozen=True)
+class ChapterPlan:
+    """Consecutive batches of one chapter.
+
+    Attributes:
+        number: 1-based chapter number; 0 for text before the first chapter.
+        title: Plain source text of the chapter heading; empty for number 0.
+        first_batch: Index of the chapter's first batch.
+        batch_count: Number of batches of the chapter.
+    """
+
+    number: int
+    title: str
+    first_batch: int
+    batch_count: int
+
+
+@dataclass(frozen=True)
 class Plan:
     """Translation plan of a job.
 
     Attributes:
         batch_count: Number of batches.
         item_count: Number of items in all batches.
+        chapters: Chapters in batch order; empty in plans of selected blocks.
+        chapter_count: Number of chapter headings in the book.
     """
 
     batch_count: int
     item_count: int
+    chapters: list[ChapterPlan] = field(default_factory=list)
+    chapter_count: int = 0
 
 
 @dataclass(frozen=True)

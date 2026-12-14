@@ -81,8 +81,10 @@ class RenderSettings(StrictModel):
             which consecutive figures of one page that do not overlap horizontally are
             placed on one row.
         figure_row_gap_pt: Horizontal space between the figures of a row in points.
-        toc_min_headings: Number of chapter and section headings from which the book
-            starts with a table of contents.
+        toc_min_headings: Number of headings listed in the table of contents from which
+            the book starts with one.
+        chapter_break_min_pages: Average source pages per chapter from which every
+            chapter starts on a new page.
         page: Page box settings.
         fonts: Font families.
         text: Body text metrics.
@@ -96,6 +98,7 @@ class RenderSettings(StrictModel):
     figure_row_min_overlap: Annotated[float, Field(gt=0.0, le=1.0)]
     figure_row_gap_pt: Annotated[float, Field(ge=0.0)]
     toc_min_headings: Annotated[int, Field(ge=1)]
+    chapter_break_min_pages: Annotated[float, Field(gt=0.0)]
     page: PageSettings
     fonts: FontSettings
     text: TextStyleSettings

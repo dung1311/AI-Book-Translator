@@ -1,6 +1,7 @@
 """Temporal workflows of the translation pipeline."""
 
 import asyncio
+import dataclasses
 from datetime import timedelta
 from typing import Any
 
@@ -14,6 +15,7 @@ from abt_orchestration import (
     BatchInput,
     BlockInput,
     BookJobInput,
+    ChapterPlan,
     JobOptions,
     JobRef,
     JobStatus,
@@ -28,7 +30,9 @@ from abt_orchestration import (
 )
 
 REVIEW_MESSAGE = "Chờ duyệt ghi chú dịch"
+CHAPTER_MESSAGE = "Chương {number}/{count}: {title}"
 PREPARATION_PATCH = "book-preparation"
+CHAPTERS_PATCH = "chapter-progress"
 
 _NON_RETRYABLE = [
     "TranslationError",
@@ -158,6 +162,7 @@ class BookJobWorkflow:
         """Start unpaused."""
         self._paused = False
         self._profile = ""
+        self._message = ""
 
     @workflow.signal
     def pause(self) -> None:
@@ -178,12 +183,15 @@ class BookJobWorkflow:
     async def run(self, data: BookJobInput) -> None:
         """Run the pipeline of one book."""
         self._profile = data.profile
+        self._paused = self._paused or data.paused
         pipeline = _Pipeline(data.job, data.options)
         try:
-            await self._extract(pipeline)
-            if workflow.patched(PREPARATION_PATCH):
-                await self._prepare(pipeline, data.review_notes)
-            await self._translate(pipeline)
+            if data.resume_batch == 0:
+                await self._extract(pipeline)
+                if workflow.patched(PREPARATION_PATCH):
+                    await self._prepare(pipeline, data.review_notes)
+            await self._translate(pipeline, data)
+            self._message = ""
             await self._wait_unpaused(pipeline, JobStep.RENDER)
             await pipeline.status(JobStatus.RUNNING, JobStep.RENDER, total=0)
             await pipeline.render(workflow.uuid4().hex)
@@ -203,7 +211,7 @@ class BookJobWorkflow:
             return
         await pipeline.status(JobStatus.PAUSED)
         await workflow.wait_condition(lambda: not self._paused)
-        await pipeline.status(JobStatus.RUNNING, step)
+        await pipeline.status(JobStatus.RUNNING, step, message=self._message)
 
     async def _extract(self, pipeline: _Pipeline) -> None:
         """Run extraction, cancelling and restarting it around a pause."""
@@ -248,15 +256,52 @@ class BookJobWorkflow:
             await pipeline.status(JobStatus.PAUSED, JobStep.PREPARE, message=REVIEW_MESSAGE)
             await workflow.wait_condition(lambda: not self._paused)
 
-    async def _translate(self, pipeline: _Pipeline) -> None:
-        """Translate every batch with bounded concurrency, honouring pause."""
+    async def _enter_chapter(self, pipeline: _Pipeline, chapter: ChapterPlan, count: int) -> None:
+        """Record the chapter being translated in the job status message."""
+        self._message = (
+            CHAPTER_MESSAGE.format(number=chapter.number, count=count, title=chapter.title)
+            if chapter.number
+            else ""
+        )
+        await pipeline.status(JobStatus.RUNNING, JobStep.TRANSLATE, message=self._message)
+
+    async def _translate(self, pipeline: _Pipeline, data: BookJobInput) -> None:
+        """Translate every batch with bounded concurrency, honouring pause.
+
+        Chapters are started in order and named in the status message. At a chapter
+        start, when Temporal suggests it, the run waits for its running batches and
+        continues as new from that chapter.
+        """
         plan = await pipeline.plan(None)
-        await pipeline.status(JobStatus.RUNNING, JobStep.TRANSLATE, total=plan.item_count)
+        start = data.resume_batch
+        if start == 0:
+            await pipeline.status(JobStatus.RUNNING, JobStep.TRANSLATE, total=plan.item_count)
+        chaptered = workflow.patched(CHAPTERS_PATCH)
+        chapters = {chapter.first_batch: chapter for chapter in plan.chapters} if chaptered else {}
+        if chaptered and plan.chapter_count:
+            current = [chapter for chapter in plan.chapters if chapter.first_batch <= start]
+            if current:
+                await self._enter_chapter(pipeline, current[-1], plan.chapter_count)
         pending: set[workflow.ActivityHandle[Any]] = set()
-        next_index = 0
+        next_index = start
         while next_index < plan.batch_count or pending:
             limit = pipeline.options.batch_concurrency[self._profile]
             while not self._paused and next_index < plan.batch_count and len(pending) < limit:
+                chapter = chapters.get(next_index)
+                if chapter is not None and next_index > start:
+                    if workflow.info().is_continue_as_new_suggested():
+                        if pending:
+                            break
+                        workflow.continue_as_new(
+                            dataclasses.replace(
+                                data,
+                                profile=self._profile,
+                                resume_batch=next_index,
+                                paused=self._paused,
+                            )
+                        )
+                    if plan.chapter_count:
+                        await self._enter_chapter(pipeline, chapter, plan.chapter_count)
                 pending.add(pipeline.start_batch(next_index, self._profile, None))
                 next_index += 1
             if not pending:
