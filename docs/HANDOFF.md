@@ -14,6 +14,10 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **15/12/2026:**
+  - Chia chương: nhận diện chương/mục từ outline PDF hoặc số đánh mục; PDF có `h1`/`h2`/`h3`, mục lục phân cấp, chương dài sang trang mới; dịch theo chương, thư viện hiện "Chương i/n", `continue-as-new` ở ranh giới chương.
+  - "Trích xuất lại từ PDF…": trích xuất lại sách cũ, chuyển bản sửa tay sang block mới cùng nội dung.
+  - Nối `list_item` qua trang; cảnh báo sai ngôn ngữ nguồn; nhận bản dịch chỉ mất thẻ định dạng (gắn cờ xem lại).
 - **14/12/2026:**
   - OCR cho sách scan (RapidOCR PP-OCRv6, cần `models/rapidocr`).
   - Ollama chạy 1 request một lúc, theo benchmark `docs/benchmarks/2026-12-14-ollama-concurrency.md`.
@@ -26,7 +30,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
   - QA tràn lề.
   - Drill model trả rác, HTTP 429 và Kafka tắt lâu.
 
-- **Thứ tự đọc theo cột** (XY-cut) cho sách nhiều cột (12/12/2026); sách đã thêm trước đó cần chạy lại "Chuẩn bị" để áp dụng.
+- **Thứ tự đọc theo cột** (XY-cut) cho sách nhiều cột (12/12/2026). Sách đã thêm trước một cải tiến trích xuất (thứ tự đọc, nối mục danh sách, OCR, chia chương) dùng "Trích xuất lại từ PDF…" ở menu sách để áp dụng.
 - **CI** trên GitHub Actions (12/12/2026).
 - Drill đạt: Postgres khởi động lại, Redis mất dữ liệu (`docs/drills/2026-12-12-postgres-redis.md`).
 - Drill đạt sau khi sửa: model trả output hỏng, cloud API trả 429 liên tục (`docs/drills/2026-12-12-model-output-and-429.md`).

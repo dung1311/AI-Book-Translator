@@ -151,8 +151,12 @@ class JobService:
             return False
         return description.status == WorkflowExecutionStatus.RUNNING
 
-    async def start_book(self, book: Book) -> None:
+    async def start_book(self, book: Book, reextract: bool = False) -> None:
         """Start the pipeline workflow of a book.
+
+        Args:
+            book: Book to process.
+            reextract: Whether the pipeline extracts the book again first.
 
         Raises:
             ConflictError: If its workflow is already running.
@@ -177,6 +181,7 @@ class JobService:
                 profile=book.profile,
                 review_notes=book.review_glossary,
                 options=self._options,
+                reextract=reextract,
             ),
             id=wid,
             task_queue=WORKFLOW_QUEUE,
@@ -201,6 +206,17 @@ class JobService:
         await self._ensure_idle(book)
         self._books.update(book.id, prepared_at=None)
         await self.start_book(self._books.get(book.id))
+
+    async def extract_again(self, book: Book) -> None:
+        """Extract an idle book again and run its pipeline.
+
+        Raises:
+            ConflictError: If a job of the book is active or it was never extracted.
+        """
+        await self._ensure_idle(book)
+        if book.source_ir_key is None:
+            raise ConflictError("The book has not been extracted yet")
+        await self.start_book(book, reextract=True)
 
     async def pause(self, book: Book) -> None:
         """Ask the running pipeline of a book to pause.

@@ -204,6 +204,13 @@ async def resume(app: ServicesDep, book_id: str) -> BookOut:
     return app.book_out(app.book(book_id), now())
 
 
+@router.post("/books/{book_id}/extract-again")
+async def extract_again(app: ServicesDep, book_id: str) -> BookOut:
+    """Extract a stopped or finished book again and run its pipeline; edits are kept."""
+    await app.jobs.extract_again(app.book(book_id))
+    return app.book_out(app.book(book_id), now())
+
+
 def _object_file(
     app: Services, key: str, media_type: str, filename: str | None = None
 ) -> FileResponse:

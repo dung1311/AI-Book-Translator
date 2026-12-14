@@ -45,6 +45,7 @@ from abt_library.services.documents import (
 from abt_library.services.export import ExportService
 from abt_library.services.notes import NotesStore
 from abt_library.services.preparation import Preparer, WebResearcher, book_identity
+from abt_library.services.reextraction import match_blocks, remap_records
 from abt_library.services.review import apply_retranslations
 from abt_library.services.translation import TranslatorFactory
 from abt_library.settings import AppSettings
@@ -202,6 +203,68 @@ class Activities:
         book = self._books.get(job.book_id)
         if book.source_ir_key is not None:
             return
+        key, document = self._extract_document(book, job)
+        self._books.update(
+            book.id,
+            events=[make_event(self._extracted(job, document), book.id, _workflow_id())],
+            source_ir_key=key,
+            extractor_version=document.extractor.version,
+        )
+
+    @activity.defn(name=Activity.REEXTRACT)
+    def reextract(self, job: JobRef) -> None:
+        """Extract a book again and move its revisions and memory to the new blocks.
+
+        Old blocks are matched to new blocks by type and text; revisions of unmatched
+        blocks are detached. The book keeps its old source IR until the new one and the
+        moved records are committed together. Skips a book already extracted by the job.
+
+        Raises:
+            AppError: If extraction exits with an error.
+        """
+        book = self._books.get(job.book_id)
+        if book.source_ir_key == keys.source_ir(book.id, job.job_id):
+            return
+        previous = self._books.source_document(book)
+        key, document = self._extract_document(book, job)
+        mapping = match_blocks(previous, document)
+        with self._infra.sessions.begin() as session:
+            outcome = remap_records(session, book.id, mapping)
+            row = session.get(Book, book.id)
+            if row is None:
+                return
+            row.source_ir_key = key
+            row.extractor_version = document.extractor.version
+            row.updated_at = now()
+            add_events(
+                session, [make_event(self._extracted(job, document), book.id, _workflow_id())]
+            )
+        self._infra.events.publish(book.id)
+        _log.info(
+            "Re-extracted %s: %d blocks moved, %d detached",
+            book.id,
+            outcome.moved_blocks,
+            outcome.detached_blocks,
+        )
+
+    @staticmethod
+    def _extracted(job: JobRef, document: BookDocument) -> ExtractionCompleted:
+        """Return the extraction event of a job."""
+        return ExtractionCompleted(
+            job_id=job.job_id,
+            extractor_version=document.extractor.version,
+            block_count=len(document.blocks),
+        )
+
+    def _extract_document(self, book: Book, job: JobRef) -> tuple[str, BookDocument]:
+        """Extract a book's PDF and store the source IR under the job's key.
+
+        Returns:
+            Object key and content of the stored source IR.
+
+        Raises:
+            AppError: If extraction exits with an error.
+        """
         pdf = self._books.source_pdf(book.id)
         out_dir = Path(tempfile.mkdtemp(dir=self._ensure_work("extract")))
         try:
@@ -211,17 +274,7 @@ class Activities:
             )
             key = keys.source_ir(book.id, job.job_id)
             self._infra.store.put_file(key, out_dir / _SOURCE_IR_NAME, keys.JSON_TYPE)
-            extracted = ExtractionCompleted(
-                job_id=job.job_id,
-                extractor_version=document.extractor.version,
-                block_count=len(document.blocks),
-            )
-            self._books.update(
-                book.id,
-                events=[make_event(extracted, book.id, _workflow_id())],
-                source_ir_key=key,
-                extractor_version=document.extractor.version,
-            )
+            return key, document
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
 
@@ -575,7 +628,7 @@ class Activities:
     def for_queue(self, queue: str) -> list[Callable[..., Any]]:
         """Return the activity methods served on a task queue."""
         by_queue: dict[str, list[Callable[..., Any]]] = {
-            "cpu": [self.extract, self.render],
+            "cpu": [self.extract, self.reextract, self.render],
             "gpu": [self.prepare_book, self.translate_batch, self.retranslate_block],
             "io": [
                 self.set_status,
