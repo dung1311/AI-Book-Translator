@@ -11,13 +11,26 @@ const KIND_LABELS: Record<Revision["kind"], string> = {
   retranslate: "Model dịch lại",
 };
 
+function RestoreButton({ text, current, onRestore }: { text: string; current: string | null; onRestore: (text: string) => void }) {
+  if (text === current) return <span className="chip chip-neutral">Đang dùng</span>;
+  return (
+    <button className="btn btn-ghost btn-xs" onClick={() => onRestore(text)}>
+      Dùng bản này
+    </button>
+  );
+}
+
 export function HistoryDialog({
   bookId,
   blockId,
+  current,
+  onRestore,
   onClose,
 }: {
   bookId: string;
   blockId: string;
+  current: string | null;
+  onRestore: (text: string) => void;
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -46,12 +59,20 @@ export function HistoryDialog({
             {revision.note ? ` · ${revision.note}` : ""}
           </div>
           {revision.previous_text !== null && (
-            <div className="small">
+            <div className="small history-row">
               <del>{plainText(revision.previous_text)}</del>
+              <RestoreButton text={revision.previous_text} current={current} onRestore={onRestore} />
             </div>
           )}
-          <div style={{ marginTop: 4 }}>
-            {revision.text === null ? <em className="muted">Model không dịch được</em> : plainText(revision.text)}
+          <div className="history-row" style={{ marginTop: 4 }}>
+            {revision.text === null ? (
+              <em className="muted">Model không dịch được</em>
+            ) : (
+              <>
+                <span>{plainText(revision.text)}</span>
+                <RestoreButton text={revision.text} current={current} onRestore={onRestore} />
+              </>
+            )}
           </div>
         </div>
       ))}

@@ -1588,3 +1588,14 @@ mark {
   font-size: 0.75em;
   line-height: 0;
 }
+
+.history-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.history-row > :first-child {
+  flex: 1;
+}

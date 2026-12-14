@@ -324,3 +324,4 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Quyết định | Phương án bị loại |
 | --- | --- |
 | Đếm từ chức năng của ngôn ngữ nguồn (`review.leftover_words` theo tên ngôn ngữ) trong bản dịch; từ `min_leftover_words` (3) trở lên thì gắn lý do `leftover source words: …`. Danh sách bỏ các từ trùng chữ tiếng Việt không dấu (to, an, do, in, can, con, que…). Trên 506 đoạn đã dịch (Attention, Jekyll) không có cờ sai | Phát hiện theo hệ chữ (tiếng Việt cũng dùng chữ Latin); gọi model phát hiện ngôn ngữ cho từng đoạn (chậm, cần thêm phụ thuộc) |
+| Dịch lại một đoạn đã sửa tay: hỏi xác nhận trước (bản sửa giữ trong lịch sử); Lịch sử chỉnh sửa cho khôi phục bất kỳ bản trước/sau nào bằng một lần sửa tay mới (14/12/2026) | Hiện diff hai bản và bắt chọn mỗi lần dịch lại; chặn hẳn việc dịch lại đoạn đã sửa tay |
