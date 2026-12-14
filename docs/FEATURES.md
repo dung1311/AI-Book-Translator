@@ -217,7 +217,7 @@ Duyệt bản dịch
 - [x] Đánh dấu đoạn cần xem lại: viền vàng bên bản dịch, chấm vàng trên PDF gốc, kèm lý do (Feature 4.1)
 - [ ] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong (Feature 4.1 mới có tab Thuật ngữ)
 - [x] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại (Feature 4.1, glossary tay; xem trước là bản dịch hiện tại, chưa có diff)
-- [ ] Hiển thị xung đột khi bản dịch lại khác đoạn đã sửa tay
+- [x] Hiển thị xung đột khi bản dịch lại khác đoạn đã sửa tay: dịch lại đoạn đã sửa tay phải xác nhận; Lịch sử chỉnh sửa có nút "Dùng bản này" để khôi phục mọi phiên bản (14/12/2026). Đổi thuật ngữ toàn sách vẫn bỏ qua đoạn đã sửa tay
 - [x] Tùy chọn hiện khung trích xuất (ảnh debug) trên PDF gốc (Feature 4.1)
 
 Hộp thoại Xuất PDF

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { api, urls, type Block, type BookDocument, type Term } from "../../api/client";
-import { Menu, errorText, useToast } from "../../components/ui";
+import { ConfirmDialog, Menu, errorText, useToast } from "../../components/ui";
 import { formatNumber, genreLabel, langCode } from "../../lib/format";
 import { escapeRegExp, plainText, type TermHighlight } from "../../lib/inline";
 import { navigate } from "../../lib/router";
@@ -88,6 +88,7 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   const [query, setQuery] = useState("");
   const [flagIndex, setFlagIndex] = useState(-1);
   const [flashBlock, setFlashBlock] = useState<string | null>(null);
+  const [confirmRetranslate, setConfirmRetranslate] = useState<Block | null>(null);
   const [saved, setSaved] = useState(false);
   const [topBlock, setTopBlock] = useState<string | null>(null);
   const elements = useRef(new Map<string, HTMLDivElement>());
@@ -234,11 +235,21 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   };
 
   const retranslate = async (block: Block) => {
+    if (block.manual) {
+      setConfirmRetranslate(block);
+      return;
+    }
+    await runRetranslate(block);
+  };
+
+  const runRetranslate = async (block: Block) => {
     setBusyBlock(block.id);
     try {
       const result = await api.retranslateBlock(bookId, block.id);
       replaceBlock(block.id, { ...result });
-      toast(result.status === "failed" ? "Model vẫn chưa dịch được đoạn này" : "Đã dịch lại đoạn");
+      if (result.status === "failed") toast("Model vẫn chưa dịch được đoạn này");
+      else if (block.manual) toast("Đã dịch lại đoạn · bản bạn sửa vẫn nằm trong Lịch sử");
+      else toast("Đã dịch lại đoạn");
     } catch (error) {
       toast(errorText(error), true);
     } finally {
@@ -263,7 +274,7 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
-      if (editing || menu || historyFor || exporting || !hot) return;
+      if (editing || menu || historyFor || exporting || confirmRetranslate || !hot) return;
       const block = byId.get(hot);
       if (!block) return;
       if (event.key === "Enter" && editable(block)) {
@@ -560,7 +571,28 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
         )}
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
-      {historyFor && <HistoryDialog bookId={bookId} blockId={historyFor} onClose={() => setHistoryFor(null)} />}
+      {historyFor && (
+        <HistoryDialog
+          bookId={bookId}
+          blockId={historyFor}
+          current={byId.get(historyFor)?.translation ?? null}
+          onRestore={(text) => {
+            const block = byId.get(historyFor);
+            setHistoryFor(null);
+            if (block) void saveEdit(block, text).then((ok) => ok && toast("Đã khôi phục bản dịch"));
+          }}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
+      {confirmRetranslate && (
+        <ConfirmDialog
+          title="Dịch lại đoạn đã sửa tay?"
+          message="Bản dịch mới của model sẽ thay bản bạn đã sửa. Bản sửa vẫn được giữ trong Lịch sử chỉnh sửa và khôi phục được bằng nút “Dùng bản này”."
+          confirmLabel="Dịch lại"
+          onConfirm={() => void runRetranslate(confirmRetranslate)}
+          onClose={() => setConfirmRetranslate(null)}
+        />
+      )}
       {exporting && (
         <ExportDialog
           bookId={bookId}
