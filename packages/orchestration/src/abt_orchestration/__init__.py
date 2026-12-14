@@ -47,6 +47,7 @@ class Activity(StrEnum):
 
     SET_STATUS = "set_status"
     EXTRACT = "extract"
+    REEXTRACT = "reextract"
     PREPARE_BOOK = "prepare_book"
     PLAN_TRANSLATION = "plan_translation"
     TRANSLATE_BATCH = "translate_batch"
@@ -129,6 +130,8 @@ class BookJobInput:
         resume_batch: Index of the first batch to translate in a run continued as new;
             0 starts the pipeline from extraction.
         paused: Whether a run continued as new starts paused.
+        reextract: Whether the run extracts the book again, moving its edits to the
+            new blocks.
     """
 
     job: JobRef
@@ -137,6 +140,7 @@ class BookJobInput:
     review_notes: bool = False
     resume_batch: int = 0
     paused: bool = False
+    reextract: bool = False
 
 
 @dataclass(frozen=True)

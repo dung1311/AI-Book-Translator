@@ -302,6 +302,7 @@ export const api = {
   pause: (id: string) => request<Book>(`/api/books/${id}/pause`, { method: "POST" }),
   cancel: (id: string) => request<Book>(`/api/books/${id}/cancel`, { method: "POST" }),
   resume: (id: string) => request<Book>(`/api/books/${id}/resume`, { method: "POST" }),
+  extractAgain: (id: string) => request<Book>(`/api/books/${id}/extract-again`, { method: "POST" }),
   document: (id: string) => request<BookDocument>(`/api/books/${id}/document`),
   editBlock: (id: string, blockId: string, text: string) =>
     request<BlockTranslation>(`/api/books/${id}/blocks/${blockId}`, json("PUT", { text })),

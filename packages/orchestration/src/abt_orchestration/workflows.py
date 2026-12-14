@@ -187,7 +187,7 @@ class BookJobWorkflow:
         pipeline = _Pipeline(data.job, data.options)
         try:
             if data.resume_batch == 0:
-                await self._extract(pipeline)
+                await self._extract(pipeline, data.reextract)
                 if workflow.patched(PREPARATION_PATCH):
                     await self._prepare(pipeline, data.review_notes)
             await self._translate(pipeline, data)
@@ -213,13 +213,18 @@ class BookJobWorkflow:
         await workflow.wait_condition(lambda: not self._paused)
         await pipeline.status(JobStatus.RUNNING, step, message=self._message)
 
-    async def _extract(self, pipeline: _Pipeline) -> None:
-        """Run extraction, cancelling and restarting it around a pause."""
+    async def _extract(self, pipeline: _Pipeline, again: bool) -> None:
+        """Run extraction, cancelling and restarting it around a pause.
+
+        Args:
+            pipeline: Activity calls of the run.
+            again: Whether the book is extracted again with ``reextract``.
+        """
         while True:
             await self._wait_unpaused(pipeline, JobStep.EXTRACT)
             await pipeline.status(JobStatus.RUNNING, JobStep.EXTRACT, total=0)
             handle = workflow.start_activity(
-                Activity.EXTRACT,
+                Activity.REEXTRACT if again else Activity.EXTRACT,
                 pipeline.job,
                 task_queue=TaskQueue.CPU,
                 start_to_close_timeout=timedelta(seconds=pipeline.options.extract_timeout_s),

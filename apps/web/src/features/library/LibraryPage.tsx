@@ -14,6 +14,7 @@ import {
   Ban,
   FileText,
   NotebookPen,
+  ScanText,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { api, urls, type Book } from "../../api/client";
@@ -176,6 +177,7 @@ export function LibraryPage() {
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; book: Book } | null>(null);
   const [deleting, setDeleting] = useState<Book | null>(null);
+  const [reextracting, setReextracting] = useState<Book | null>(null);
   const [changing, setChanging] = useState<Book | null>(null);
 
   const visible = useMemo(() => {
@@ -228,6 +230,12 @@ export function LibraryPage() {
         icon: <RefreshCw size={16} />,
         disabled: active,
         onSelect: () => run(() => api.resume(book.id), "Đã đưa vào hàng đợi"),
+      },
+      {
+        label: "Trích xuất lại từ PDF…",
+        icon: <ScanText size={16} />,
+        disabled: active || book.status === "paused",
+        onSelect: () => setReextracting(book),
       },
       {
         label: "Hủy dịch",
@@ -389,6 +397,21 @@ export function LibraryPage() {
       )}
       {adding && <AddBookDialog onClose={() => setAdding(false)} />}
       {changing && <ChangeModelDialog book={changing} onClose={() => setChanging(null)} />}
+      {reextracting && (
+        <ConfirmDialog
+          title="Trích xuất lại từ PDF?"
+          message={
+            <>
+              Đọc lại <strong>{reextracting.title}</strong> bằng bộ trích xuất mới nhất (chương, thứ tự đọc, OCR…) rồi
+              dịch tiếp. Đoạn có nội dung không đổi giữ nguyên bản dịch và bản sửa tay. Đoạn bị tách hoặc gộp khác trước
+              sẽ được dịch lại; bản sửa tay của chúng không còn hiện trong màn duyệt.
+            </>
+          }
+          confirmLabel="Trích xuất lại"
+          onConfirm={() => run(() => api.extractAgain(reextracting.id), "Đã đưa vào hàng đợi")}
+          onClose={() => setReextracting(null)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title="Xóa sách?"
