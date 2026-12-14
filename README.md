@@ -161,6 +161,9 @@ uv sync
 # Tải model layout Heron một lần (khoảng 330 MB), dùng offline về sau
 uv run docling-tools models download layout -o models/docling
 
+# Tải model OCR cho sách scan (khoảng 140 MB, có kiểm tra SHA-256)
+scripts/download-ocr-models.sh
+
 uv run abt-extract inspect book.pdf --out ./output [--config ngưỡng.yaml]
 
 # Vẽ vùng layout model lên từng trang: ./output/layout/page-001.png, ...
@@ -175,7 +178,7 @@ Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm tr
 
 ### Ứng dụng web (Docker Compose)
 
-Cần Docker có NVIDIA runtime (Docker Desktop + WSL2 hoặc NVIDIA Container Toolkit), model layout đã tải vào `models/docling` như trên, và các model Ollama `qwen3.5:9b` (dịch) và `qwen3-embedding:0.6b` (translation memory) đã có trên máy (container `ollama` dùng lại thư mục model của máy, đặt ở `OLLAMA_MODELS_DIR`).
+Cần Docker có NVIDIA runtime (Docker Desktop + WSL2 hoặc NVIDIA Container Toolkit), model layout đã tải vào `models/docling` và model OCR vào `models/rapidocr` như trên, và các model Ollama `qwen3.5:9b` (dịch) và `qwen3-embedding:0.6b` (translation memory) đã có trên máy (container `ollama` dùng lại thư mục model của máy, đặt ở `OLLAMA_MODELS_DIR`).
 
 ```bash
 cp .env.example .env      # điền mật khẩu Postgres, secret S3, SearXNG, GRAFANA_ADMIN_PASSWORD, ALERTS_TOKEN (ví dụ: openssl rand -hex 24) và KAFKA_CLUSTER_ID

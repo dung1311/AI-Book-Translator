@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, PositiveInt
 
 from abt_contracts.ir.book import BlockType
 from abt_contracts.ir.common import NonNegativeInt, PageNumber, Ratio, SourceInfo, StrictModel
@@ -27,6 +27,37 @@ class LayoutSettings(StrictModel):
     device: Literal["cpu", "cuda"]
     artifacts_path: str
     score_threshold: Ratio
+
+
+class OcrSettings(StrictModel):
+    """RapidOCR settings for pages without a text layer.
+
+    Attributes:
+        model_dir: Directory containing the model files, relative paths resolve against
+            the current working directory.
+        ocr_version: RapidOCR ``OCRVersion`` value of the detection and recognition models.
+        model_type: RapidOCR ``ModelType`` value of the detection and recognition models.
+        det_model: Text detection model file name.
+        rec_model: Text recognition model file name.
+        rec_keys: Recognition character dictionary file name.
+        cls_model: Text direction classification model file name.
+        device: Inference device.
+        dpi: Resolution of the page images read by OCR.
+        min_text_score: Minimum recognition confidence of a kept text line.
+        font_file: TrueType font of the invisible text layer written for OCR lines.
+    """
+
+    model_dir: str
+    ocr_version: str
+    model_type: str
+    det_model: str
+    rec_model: str
+    rec_keys: str
+    cls_model: str
+    device: Literal["cpu", "cuda"]
+    dpi: PositiveInt
+    min_text_score: Ratio
+    font_file: str
 
 
 class ScanThresholds(StrictModel):
@@ -218,6 +249,7 @@ class InspectionSettings(StrictModel):
         text: Styled text extraction settings.
         merge: Paragraph joining settings.
         reading_order: Page reading order settings.
+        ocr: OCR settings for pages without a text layer.
     """
 
     layout: LayoutSettings
@@ -231,6 +263,7 @@ class InspectionSettings(StrictModel):
     text: TextSettings
     merge: MergeSettings
     reading_order: ReadingOrderSettings
+    ocr: OcrSettings
 
 
 class ScanKind(StrEnum):

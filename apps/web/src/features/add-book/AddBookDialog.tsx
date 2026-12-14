@@ -136,12 +136,13 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
           <div style={{ marginTop: 8, fontWeight: 600, color: "var(--text)" }}>
             {uploading ? "Đang tải lên…" : "Kéo thả file PDF vào đây hoặc bấm để chọn"}
           </div>
-          <div className="small">Sách PDF có lớp văn bản</div>
+          <div className="small">Sách PDF có lớp văn bản hoặc bản scan</div>
         </div>
       )}
       {upload && !upload.has_text_layer && (
         <div className="notice notice-warning" style={{ marginTop: 12 }}>
-          File không có lớp văn bản (bản scan). Bản này chưa hỗ trợ OCR nên sẽ không trích được chữ.
+          File không có lớp văn bản (bản scan). Chữ sẽ được nhận dạng bằng OCR: không giữ được in nghiêng, in đậm, link,
+          và công thức có thể sai, nên hãy rà kỹ ở bước xem lại.
         </div>
       )}
       {upload && (upload.title || upload.author) && (

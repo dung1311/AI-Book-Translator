@@ -121,3 +121,18 @@ reading_order:
   bottom_types: [page_footer]
   min_column_gap_pt: 8.0
   min_row_gap_pt: 0.0
+
+# OCR of scanned pages (images covering the page, almost no text layer) before extraction.
+# Model files: RapidOCR 3.10 torch models from www.modelscope.cn/models/RapidAI/RapidOCR.
+ocr:
+  model_dir: models/rapidocr
+  ocr_version: PP-OCRv6
+  model_type: medium
+  det_model: PP-OCRv6_det_medium.pth
+  rec_model: PP-OCRv6_rec_medium.pth
+  rec_keys: ppocrv6_dict.txt
+  cls_model: ch_ppocr_mobile_v2.0_cls_mobile.pth
+  device: cuda
+  dpi: 200
+  min_text_score: 0.5
+  font_file: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
