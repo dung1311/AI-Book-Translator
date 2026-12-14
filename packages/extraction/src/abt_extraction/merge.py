@@ -86,7 +86,7 @@ def _strip_soft_hyphen(block: ExtractedBlock) -> ExtractedBlock:
 
 
 class ParagraphMerger:
-    """Join paragraphs that continue after a page or region break."""
+    """Join paragraphs and list items that continue after a page or region break."""
 
     def __init__(self, settings: MergeSettings) -> None:
         """Prepare the merger.
@@ -94,7 +94,9 @@ class ParagraphMerger:
         Args:
             settings: Paragraph joining settings.
         """
-        self._paragraph_types = set(settings.paragraph_types)
+        self._continuations = {
+            first: set(following) for first, following in settings.continuations.items()
+        }
         self._skip_types = set(settings.skip_types)
         self._ignorable = regex.compile(settings.ignorable_pattern)
         self._continue_end = regex.compile(settings.continue_end_pattern)
@@ -104,22 +106,21 @@ class ParagraphMerger:
         """Return whether a block may lie between two parts of a paragraph."""
         if block.type in self._skip_types:
             return True
-        return block.type in self._paragraph_types and bool(
-            self._ignorable.match(_plain(block.text))
-        )
+        return block.type in self._continuations and bool(self._ignorable.match(_plain(block.text)))
 
     def _continues(self, first: ExtractedBlock, second: ExtractedBlock) -> bool:
-        """Return whether a paragraph block continues in another block.
+        """Return whether a block continues in another block.
 
         Args:
-            first: Paragraph block.
+            first: Block of a type listed in ``continuations``.
             second: Next non-skippable block.
 
         Returns:
-            True when both are paragraph types, the first text matches
-            ``continue_end_pattern`` and the second matches ``continue_start_pattern``.
+            True when the second block's type is a continuation type of the first, the
+            first text matches ``continue_end_pattern`` and the second matches
+            ``continue_start_pattern``.
         """
-        if second.type not in self._paragraph_types:
+        if second.type not in self._continuations[first.type]:
             return False
         head, tail = _plain(first.text), _plain(second.text)
         if not head or not tail:
@@ -144,7 +145,7 @@ class ParagraphMerger:
         while index < len(blocks):
             current = blocks[index]
             index += 1
-            if current.type not in self._paragraph_types or self._skippable(current):
+            if current.type not in self._continuations or self._skippable(current):
                 result.append(current)
                 continue
             moved: list[ExtractedBlock] = []
