@@ -72,11 +72,18 @@ class ReviewThresholds(StrictModel):
         min_length_ratio: Minimum translated/source character length ratio.
         max_length_ratio: Maximum translated/source character length ratio.
         min_chars_for_ratio: Minimum source length for the ratio check to apply.
+        leftover_words: Function words per source language name whose presence in a
+            translation shows untranslated source text; languages without an entry
+            are not checked.
+        min_leftover_words: Number of such words, case-insensitive, from which a
+            translation is flagged.
     """
 
     min_length_ratio: PositiveFloat
     max_length_ratio: PositiveFloat
     min_chars_for_ratio: PositiveInt
+    leftover_words: dict[str, list[str]]
+    min_leftover_words: PositiveInt
 
 
 class GenrePrompt(StrictModel):

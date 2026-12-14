@@ -318,3 +318,9 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Gặp HTTP 429, provider chờ theo `Retry-After` (giây), không có thì `rate_limit_backoff_s` nhân đôi, tổng tối đa `rate_limit_max_wait_s` (900 giây) mỗi request, rồi báo `RateLimitedError` | Để Temporal retry (job thất bại sau khoảng 90 giây khi 429 kéo dài); tăng `max_attempts` của Temporal (ảnh hưởng mọi loại lỗi) |
 | `JobCompleted` thêm `failed_blocks` (mặc định 0 cho event cũ); job xong mà còn đoạn chưa dịch thì thông báo mức `warning` kèm số đoạn | Coi là job thất bại; giữ thông báo "Đã dịch xong" |
 | Endpoint giả cho drill nằm trong repo (`infrastructure/drills/openai_stub.py`) | Chỉ để trong thư mục tạm |
+
+## Phát hiện chữ chưa dịch (14/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Đếm từ chức năng của ngôn ngữ nguồn (`review.leftover_words` theo tên ngôn ngữ) trong bản dịch; từ `min_leftover_words` (3) trở lên thì gắn lý do `leftover source words: …`. Danh sách bỏ các từ trùng chữ tiếng Việt không dấu (to, an, do, in, can, con, que…). Trên 506 đoạn đã dịch (Attention, Jekyll) không có cờ sai | Phát hiện theo hệ chữ (tiếng Việt cũng dùng chữ Latin); gọi model phát hiện ngôn ngữ cho từng đoạn (chậm, cần thêm phụ thuộc) |
