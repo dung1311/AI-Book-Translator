@@ -44,7 +44,7 @@ extraction:
 # Temporal workflow and activity settings.
 jobs:
   # Translation batches running at the same time per profile kind.
-  batch_concurrency: {local: 2, cloud: 4}
+  batch_concurrency: {local: 1, cloud: 4}
   # Activities running at the same time per worker process and task queue.
   worker_concurrency: {cpu: 1, gpu: 4, io: 8}
   extract_timeout_s: 7200
