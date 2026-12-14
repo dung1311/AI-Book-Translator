@@ -10,9 +10,21 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 4. Tài liệu thiết kế của feature đang làm (xem bên dưới)
 5. Khi cần: `docs/AI_Book_Translator_Spec.md`, `docs/FEATURES.md`
 
-## Trạng thái hiện tại (10/12/2026, đêm)
+## Trạng thái hiện tại (14/12/2026)
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
+
+- **14/12/2026:**
+  - OCR cho sách scan (RapidOCR PP-OCRv6, cần `models/rapidocr`).
+  - Ollama chạy 1 request một lúc, theo benchmark `docs/benchmarks/2026-12-14-ollama-concurrency.md`.
+  - Cờ "còn sót chữ chưa dịch".
+  - Hỏi xác nhận trước khi dịch lại đoạn đã sửa tay; khôi phục bản cũ từ Lịch sử.
+  - Header trang PDF và QA "tiêu đề sát cuối trang".
+- **13/12/2026:**
+  - LaTeX trong bảng.
+  - Footnote ở cuối trang và mục lục có số trang trong PDF.
+  - QA tràn lề.
+  - Drill model trả rác, HTTP 429 và Kafka tắt lâu.
 
 - **Thứ tự đọc theo cột** (XY-cut) cho sách nhiều cột (12/12/2026); sách đã thêm trước đó cần chạy lại "Chuẩn bị" để áp dụng.
 - **CI** trên GitHub Actions (12/12/2026).
@@ -35,7 +47,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Benchmark, các failure drill còn lại, CI (spec §14).
+1. Còn lại: chia chương cho sách dài, công thức → LaTeX bằng VLM, CJK/RTL, đo chi phí cloud (cần key thật), benchmark vLLM, OCR trên bản scan thật (nghiêng, nhiễu).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
