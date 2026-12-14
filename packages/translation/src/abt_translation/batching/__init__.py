@@ -11,6 +11,10 @@ _HAS_WORD = regex.compile(r"\p{L}{2,}")
 _INLINE_LATEX = regex.compile(r"\$[^$]+\$")
 _MASK_PREFIX = "x"
 _PLACEHOLDER_FREE = regex.compile(r"<x\d+/>")
+_TAG = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
+_INNERMOST_PAIR = regex.compile(r"<(m\d+)>([^<]*)</\1>")
+_WORD = regex.compile(r"\p{L}+")
+_WHOLE_TEXT = ""
 
 
 @dataclass(frozen=True)
@@ -26,6 +30,9 @@ class Item:
             ``<xN/>`` placeholders.
         masked: LaTeX segments replaced by ``<x1/>``, ``<x2/>``, ... in order.
         chapter_start: Whether the item is a chapter heading.
+        capitals: Names of the ``<mN>`` pairs whose all-capital source text is sent
+            with only initial capitals, or ``""`` for the whole text; their
+            translation is restored to capitals.
     """
 
     id: str
@@ -34,19 +41,89 @@ class Item:
     text: str
     masked: tuple[str, ...] = ()
     chapter_start: bool = False
+    capitals: tuple[str, ...] = ()
 
-    def unmask(self, translation: str) -> str:
-        """Put the masked LaTeX segments back into a translation.
+    def restore(self, translation: str) -> str:
+        """Put capitals and masked LaTeX segments back into a translation.
 
         Args:
-            translation: Translation containing the item's ``<xN/>`` placeholders.
+            translation: Translation containing the item's placeholders.
 
         Returns:
-            Translation with every placeholder replaced by its LaTeX segment.
+            Translation with the text of every pair in ``capitals`` (or all text) in
+            capitals and every ``<xN/>`` placeholder replaced by its LaTeX segment.
         """
+        if _WHOLE_TEXT in self.capitals:
+            translation = _upper_outside_tags(translation)
+        else:
+            for name in self.capitals:
+                translation = regex.sub(
+                    rf"<{name}>([^<]*)</{name}>",
+                    lambda match, name=name: f"<{name}>{match.group(1).upper()}</{name}>",
+                    translation,
+                )
         for number, segment in enumerate(self.masked, start=1):
             translation = translation.replace(f"<{_MASK_PREFIX}{number}/>", segment)
         return translation
+
+
+def _upper_outside_tags(text: str) -> str:
+    """Return a text in capitals with its tags unchanged."""
+    parts: list[str] = []
+    position = 0
+    for match in _TAG.finditer(text):
+        parts.extend((text[position : match.start()].upper(), match.group(0)))
+        position = match.end()
+    parts.append(text[position:].upper())
+    return "".join(parts)
+
+
+def _initial_capitals(text: str) -> str:
+    """Return a text with each word lowered after its first letter."""
+    return _WORD.sub(lambda match: match.group(0)[0] + match.group(0)[1:].lower(), text)
+
+
+def _all_capitals(text: str, min_words: int) -> bool:
+    """Return whether a text has at least ``min_words`` words, all in capitals."""
+    words = _WORD.findall(text)
+    return len(words) >= min_words and all(word.isupper() for word in words)
+
+
+def ease_capitals(text: str, min_words: int) -> tuple[str, tuple[str, ...]]:
+    """Lower all-capital runs of a text after their initial letters.
+
+    Args:
+        text: Source text with placeholders.
+        min_words: Fewest words of a run in capitals that is lowered.
+
+    Returns:
+        The text with the whole text, or else the text of each innermost ``<mN>``
+        pair, lowered when it is in capitals, and the lowered pair names (``""`` for
+        the whole text).
+    """
+    if _all_capitals(_TAG.sub(" ", text), min_words):
+        return _lower_outside_tags(text), (_WHOLE_TEXT,)
+    names: list[str] = []
+
+    def lower(match: regex.Match[str]) -> str:
+        name, inner = match.group(1), match.group(2)
+        if not _all_capitals(inner, min_words):
+            return match.group(0)
+        names.append(name)
+        return f"<{name}>{_initial_capitals(inner)}</{name}>"
+
+    return _INNERMOST_PAIR.sub(lower, text), tuple(names)
+
+
+def _lower_outside_tags(text: str) -> str:
+    """Return a text with initial capitals only and its tags unchanged."""
+    parts: list[str] = []
+    position = 0
+    for match in _TAG.finditer(text):
+        parts.extend((_initial_capitals(text[position : match.start()]), match.group(0)))
+        position = match.end()
+    parts.append(_initial_capitals(text[position:]))
+    return "".join(parts)
 
 
 def mask_latex(text: str) -> tuple[str, tuple[str, ...]]:
@@ -83,16 +160,20 @@ class Batch:
     chapter: int = 0
 
 
-def collect_items(blocks: list[Block], translate_types: set[BlockType]) -> list[Item]:
+def collect_items(
+    blocks: list[Block], translate_types: set[BlockType], min_capital_words: int
+) -> list[Item]:
     """List the texts to translate in reading order.
 
     Text blocks yield one item when their text is not empty. Tables yield one item per
     cell whose text, outside inline LaTeX, contains a word of at least two letters;
-    inline LaTeX of such cells is masked.
+    inline LaTeX of such cells is masked. All-capital runs are eased by
+    ``ease_capitals``.
 
     Args:
         blocks: Source blocks in reading order.
         translate_types: Block types to translate.
+        min_capital_words: Fewest words of an all-capital run that is eased.
 
     Returns:
         Items in reading order.
@@ -108,24 +189,28 @@ def collect_items(blocks: list[Block], translate_types: set[BlockType]) -> list[
                 for cell_index, cell in enumerate(row):
                     masked_text, segments = mask_latex(cell.text)
                     if _HAS_WORD.search(_PLACEHOLDER_FREE.sub(" ", masked_text)):
+                        eased, capitals = ease_capitals(masked_text, min_capital_words)
                         items.append(
                             Item(
                                 id=f"{block.id}.r{row_index}c{cell_index}",
                                 block_id=block.id,
                                 cell=(row_index, cell_index),
-                                text=masked_text,
+                                text=eased,
                                 masked=segments,
+                                capitals=capitals,
                             )
                         )
             continue
         if block.text.strip():
+            eased, capitals = ease_capitals(block.text, min_capital_words)
             items.append(
                 Item(
                     id=block.id,
                     block_id=block.id,
                     cell=None,
-                    text=block.text,
+                    text=eased,
                     chapter_start=block.type == BlockType.CHAPTER,
+                    capitals=capitals,
                 )
             )
     return items
