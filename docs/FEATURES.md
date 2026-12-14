@@ -41,7 +41,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Hình ảnh và hình vẽ
 - [ ] Ảnh raster: lấy nguyên byte gốc bằng `extract_image`, tọa độ bằng `get_image_info`
-- [ ] Hình vẽ vector: render vùng hình bằng `get_pixmap(clip=…)` ở 300 DPI
+- [x] Hình (raster và vector) và công thức: cắt vùng từ PDF gốc bằng `get_pixmap(clip=…)` lúc render, theo `render.image_dpi`
 - [ ] Công thức phức tạp: cắt vùng thành ảnh (xem mục "Công thức": hướng chính là LaTeX bằng VLM)
 - [ ] Block `figure` có `asset_key`, `asset_kind`, `dpi`; lưu ảnh vào MinIO
 - [ ] Loại ảnh trùng lặp bằng hash nội dung
@@ -50,13 +50,13 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] OCR cho trang scan (ảnh phủ trang, gần như không có chữ): RapidOCR PP-OCRv6 medium trên GPU, ghi lớp chữ ẩn vào bản sao PDF rồi chạy pipeline như PDF thường; khoảng 1.7 giây/trang, khớp 98–100% từ trên bản scan giả lập của Attention (14/12/2026)
 - [ ] So sánh chữ từ text layer với chữ OCR trên từng vùng
 - [ ] Text layer trống hoặc ra ký tự rác thì dùng OCR cho vùng đó và hạ `confidence`
-- [ ] Phát hiện ngôn ngữ, cảnh báo nếu lệch với lựa chọn của người dùng
+- [x] Phát hiện ngôn ngữ lúc upload (tỷ lệ hệ chữ, rồi từ dừng), cảnh báo kèm nút sửa nếu người dùng chọn ngôn ngữ khác; bản scan thì nhắc chọn đúng (15/12/2026)
 
 ### Đầu ra
 - [ ] Lưu block vào Postgres (append-only)
-- [ ] Sinh `source.ir.json` có `schema_version` và hash
+- [x] Sinh `source.ir.json` có `schema_version` và SHA-256 của file nguồn
 - [ ] Vẽ ảnh debug từng trang: bounding box, thứ tự đọc, loại block, khung vùng hình
-- [ ] CLI: `extract book.pdf --lang en --out ./output`
+- [x] CLI: `abt-extract extract book.pdf --out ./output` (ngôn ngữ chọn ở bước dịch, không cần lúc trích)
 
 ### Kiểm thử
 - [ ] Bộ fixture 30–50 PDF, có ground truth cho vài trang mỗi file
@@ -75,19 +75,19 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 2 — Dịch lõi
 
 ### Provider
-- [ ] Interface `TranslationProvider`
+- [x] Một provider `openai_compatible` dùng chung cho Ollama, vLLM và cloud (không cần interface riêng khi chỉ có một cài đặt)
 - [x] Provider `openai_compatible` dùng chung cho Ollama, vLLM, cloud (bản thử, Feature 2.1)
-- [ ] Chuẩn hóa lỗi: `RateLimited`, `Timeout`, `ContextTooLong`, `InvalidOutput`, `ProviderDown`
+- [x] Chuẩn hóa lỗi: `ProviderError`, `RateLimitedError`, `OutputTruncatedError`, `InvalidOutputError` (timeout và mất kết nối là `ProviderError`)
 - [x] Coi `finish_reason = length` là lỗi
-- [ ] Ghi token vào, token ra, latency cho mỗi lần gọi
+- [x] Ghi token vào, token ra, latency cho mỗi lần gọi (metric OpenTelemetry `abt.inference.*`, dashboard Inference; token theo sách qua consumer `cost-meter`)
 - [ ] Provider giả (trả bản dịch cố định, giả lập lỗi) cho test
 
 ### Dịch
 - [ ] Chia segment theo section, gom vài đoạn liền nhau thành một batch (bản thử: gom đoạn liền nhau theo giới hạn ký tự, chưa theo section)
-- [ ] Kiểm tra ngân sách token trước khi gửi
-- [ ] Prompt template có version, lưu trong `prompt_templates`
-- [ ] Đầu ra JSON có ràng buộc schema (bản thử dùng khối `@@ <id>`, xem DECISIONS)
-- [ ] Tính `cache_key`, bỏ qua đoạn đã dịch, ghi bằng `ON CONFLICT DO NOTHING`
+- [ ] Kiểm tra ngân sách token trước khi gửi (hiện chỉ kiểm tra sau: prompt + trả lời chạm `provider.context_window` thì coi là bị cắt và chia nhỏ batch; batch giới hạn theo số ký tự)
+- [x] Prompt template có version (`prompt_version`, nằm trong cache key); lưu trong file cấu hình thay vì bảng `prompt_templates`
+- [x] Đầu ra có cấu trúc: khối `@@ <id>` thay cho JSON schema (DECISIONS: model hay để dấu `"` không escape trong lời thoại làm hỏng JSON)
+- [x] Tính `cache_key`, bỏ qua đoạn đã dịch (cache bản dịch theo nguồn + prompt + model)
 
 ### Validation
 - [x] Đủ ID, không thừa, không trùng
@@ -105,7 +105,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ## Giai đoạn 3 — Render
 
-- [ ] Prototype WeasyPrint và Typst trên cùng fixture, chọn một, viết ADR
+- [x] Chọn WeasyPrint (DECISIONS: Feature 3.1); không làm prototype Typst
 - [x] Sinh `render.ir.json` từ nguồn + bản dịch đã chọn
 - [x] Dàn trang: heading, đoạn, list, bảng, hình + caption, code (bản thử WeasyPrint, Feature 3.1)
 - [x] Footnote cuối trang (`float: footnote` của WeasyPrint, 12/12/2026)
@@ -133,7 +133,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Heartbeat cho activity gọi model (Feature 4.2)
 - [x] Retry policy theo loại lỗi (Feature 4.2)
 - [ ] Continue-as-new cho workflow chương
-- [ ] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.2: pause, resume, cancel, đổi provider qua Temporal; Feature 2.2: duyệt ghi chú dịch bằng resume)
+- [x] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.2: pause, resume, cancel, đổi provider qua Temporal; Feature 2.2: duyệt ghi chú dịch bằng resume)
 
 ### Nghiên cứu sách trên web
 - [x] SearXNG tự host trong Docker Compose (Feature 2.2)
