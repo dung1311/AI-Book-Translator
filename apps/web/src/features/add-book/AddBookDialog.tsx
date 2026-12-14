@@ -91,6 +91,9 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
   };
 
   const detected = upload?.detected_lang && upload.detected_lang === lang;
+  const mismatch = upload?.detected_lang && upload.detected_lang !== lang ? upload.detected_lang : null;
+  const languageLabel = (name: string) =>
+    options?.languages.find((option) => option.name === name)?.label ?? name;
   const noModel = options !== null && options.models.every((choice) => !choice.model);
 
   return (
@@ -175,6 +178,9 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
             </select>
             {detected && <span className="chip chip-success">tự nhận diện</span>}
           </div>
+          {upload && !upload.detected_lang && (
+            <span className="field-hint">Không tự nhận diện được ngôn ngữ của file, hãy chọn đúng ngôn ngữ của sách.</span>
+          )}
         </label>
         <div className="field">
           <span className="field-label">Thể loại</span>
@@ -188,6 +194,15 @@ export function AddBookDialog({ onClose }: { onClose: () => void }) {
           />
         </div>
       </div>
+      {mismatch && (
+        <div className="notice notice-warning" style={{ marginBottom: 12 }}>
+          Nội dung file có vẻ là {languageLabel(mismatch)}, nhưng bạn đang chọn {languageLabel(lang)}. Chọn sai ngôn
+          ngữ nguồn sẽ làm bản dịch và thuật ngữ kém đi.{" "}
+          <button className="btn btn-ghost btn-xs" onClick={() => setLang(mismatch)}>
+            Dùng {languageLabel(mismatch)}
+          </button>
+        </div>
+      )}
       <label className="field" style={{ marginBottom: 0 }}>
         <span className="field-label">Model</span>
         <select className="select" value={model} onChange={(e) => setModel(e.target.value)}>
