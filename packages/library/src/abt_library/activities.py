@@ -534,7 +534,8 @@ class Activities:
             render_id=data.render_id,
             warning_count=len(report.missing_glyphs)
             + len(report.blank_pages)
-            + len(report.overflow_pages),
+            + len(report.overflow_pages)
+            + len(report.stranded_heading_pages),
         )
         self._books.update(
             book.id,

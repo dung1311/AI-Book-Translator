@@ -14,11 +14,12 @@ from abt_contracts.ir.rendering import RenderSettings
 from abt_contracts.ir.translation import RenderDocument, TranslationStatus
 from abt_library.errors import InvalidRequestError
 from abt_library.settings import ExportSettings
-from abt_rendering.html import block_marker
+from abt_rendering.html import block_marker, heading_anchor
 from abt_rendering.render import RenderOutputs, render
 
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
 _SKIPPED_TYPES = frozenset({BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST})
+_HEADING_TYPES = frozenset({BlockType.CHAPTER, BlockType.SECTION, BlockType.HEADING})
 _FC_MATCH = "fc-match"
 _FC_FORMAT = "%{family}\n%{file}"
 _FC_TIMEOUT_S = 10
@@ -55,6 +56,8 @@ class QaReport:
         blank_pages: 1-based numbers of output pages without text or images.
         overflow_pages: 1-based numbers of output pages with text, images or lines
             beyond the left or right page margin.
+        stranded_heading_pages: 1-based numbers of output pages ending with a
+            heading that has too little room for body text after it.
         expected_blocks: Blocks of the render IR that must appear in the output.
         rendered_blocks: Blocks found in the generated HTML.
         failed_blocks: Blocks shown untranslated.
@@ -65,6 +68,7 @@ class QaReport:
     missing_glyphs: list[str]
     blank_pages: list[int]
     overflow_pages: list[int]
+    stranded_heading_pages: list[int]
     expected_blocks: int
     rendered_blocks: int
     failed_blocks: int
@@ -72,14 +76,14 @@ class QaReport:
     page_count: int
 
 
-def side_margins(margin: str) -> tuple[float, float]:
-    """Return the left and right widths of a CSS ``margin`` shorthand in points.
+def page_margins(margin: str) -> tuple[float, float, float, float]:
+    """Return the widths of a CSS ``margin`` shorthand in points.
 
     Args:
         margin: One to four lengths in ``mm``, ``cm``, ``in``, ``pt`` or ``px``.
 
     Returns:
-        Left and right margins in points.
+        Top, right, bottom and left margins in points.
 
     Raises:
         InvalidRequestError: If the value is not one to four such lengths.
@@ -92,9 +96,11 @@ def side_margins(margin: str) -> tuple[float, float]:
         values.append(float(match.group(1)) * _POINTS_PER_UNIT[match.group(2)])
     if not 1 <= len(values) <= 4:
         raise InvalidRequestError(f"Invalid page margin: {margin}")
-    right = values[1] if len(values) > 1 else values[0]
+    top = values[0]
+    right = values[1] if len(values) > 1 else top
+    bottom = values[2] if len(values) > 2 else top
     left = values[3] if len(values) == 4 else right
-    return left, right
+    return top, right, bottom, left
 
 
 def _overflows(page: pymupdf.Page, left: float, right: float) -> bool:
@@ -114,6 +120,36 @@ def _overflows(page: pymupdf.Page, left: float, right: float) -> bool:
     boxes += [pymupdf.Rect(info["bbox"]) for info in page.get_image_info()]
     boxes += [drawing["rect"] for drawing in page.get_drawings()]
     return any(box.x0 < low or box.x1 > high for box in boxes)
+
+
+def _stranded_headings(
+    pdf: pymupdf.Document, document: RenderDocument, bottom: float, room: float
+) -> list[int]:
+    """Return the pages whose headings sit too close to the bottom margin.
+
+    Heading positions come from the named destinations of the rendered heading ids.
+
+    Args:
+        pdf: Rendered book PDF.
+        document: Render document of the book.
+        bottom: Bottom page margin in points.
+        room: Minimum space in points between a heading's top and the bottom margin.
+
+    Returns:
+        Sorted 1-based page numbers.
+    """
+    anchors = {
+        heading_anchor(block.id) for block in document.blocks if block.type in _HEADING_TYPES
+    }
+    pages: set[int] = set()
+    for name, target in pdf.resolve_names().items():
+        if name not in anchors:
+            continue
+        page = pdf[target["page"]]
+        heading_top = page.rect.height - target["to"][1]
+        if page.rect.height - bottom - heading_top < room:
+            pages.add(target["page"] + 1)
+    return sorted(pages)
 
 
 def _font_file(family: str) -> str:
@@ -189,7 +225,7 @@ class ExportService:
         if options.font_size_pt is not None and options.font_size_pt <= 0:
             raise InvalidRequestError("Font size must be positive")
         margin = options.margin or profile.margin
-        side_margins(margin)
+        page_margins(margin)
         page = self._base.page.model_copy(update={"size": paper.css, "margin": margin})
         text = self._base.text.model_copy(
             update={
@@ -245,16 +281,21 @@ class ExportService:
                 for index in range(pdf.page_count)
                 if not str(pdf[index].get_text("text")).strip() and not pdf[index].get_images()
             ]
-            left, right = side_margins(settings.page.margin)
+            _top, right, bottom, left = page_margins(settings.page.margin)
             overflow = [
                 index + 1 for index in range(pdf.page_count) if _overflows(pdf[index], left, right)
             ]
+            line = settings.text.font_size_pt * settings.text.line_height
+            stranded = _stranded_headings(
+                pdf, document, bottom, line * self._choices.min_lines_after_heading
+            )
             page_count = pdf.page_count
         statuses = [block.translation for block in document.blocks]
         return outputs, QaReport(
             missing_glyphs=missing,
             blank_pages=blank,
             overflow_pages=overflow,
+            stranded_heading_pages=stranded,
             expected_blocks=len(expected),
             rendered_blocks=rendered,
             failed_blocks=sum(t.status == TranslationStatus.FAILED for t in statuses),
