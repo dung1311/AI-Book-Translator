@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt
+from pydantic import Field, PositiveFloat, PositiveInt
 
 from abt_contracts.ir.book import BlockType
 from abt_contracts.ir.common import NonNegativeInt, PageNumber, Ratio, SourceInfo, StrictModel
@@ -223,6 +223,37 @@ class MergeSettings(StrictModel):
     continue_start_pattern: Annotated[str, Field(min_length=1)]
 
 
+class StructureSettings(StrictModel):
+    """Settings for marking headings as chapters or sections.
+
+    Attributes:
+        min_title_similarity: Minimum similarity ratio between an outline title and a
+            heading text, both without numbering, case and punctuation.
+        min_word_coverage: Minimum share of outline title words found in a heading that
+            does not reach ``min_title_similarity``.
+        max_heading_words_ratio: Maximum heading word count, relative to the outline
+            title's, for a match by word coverage.
+        page_tolerance: Pages an outline target may differ from the heading's page.
+        min_outline_match: Fraction of outline entries that must match a heading for
+            the outline to be used.
+        numbering_pattern: Regular expression matching the leading section number of a
+            heading, with the dotted number in group ``number``.
+        chapter_pattern: Regular expression matching a heading that names a chapter,
+            matched case-insensitively at the start.
+        min_chapters: Chapter-level headings required to use numbering when there is no
+            usable outline.
+    """
+
+    min_title_similarity: Ratio
+    min_word_coverage: Ratio
+    max_heading_words_ratio: PositiveFloat
+    page_tolerance: NonNegativeInt
+    min_outline_match: Ratio
+    numbering_pattern: Annotated[str, Field(min_length=1)]
+    chapter_pattern: Annotated[str, Field(min_length=1)]
+    min_chapters: PositiveInt
+
+
 class ReadingOrderSettings(StrictModel):
     """Settings for ordering the blocks of a page by recursive XY-cut.
 
@@ -257,6 +288,7 @@ class InspectionSettings(StrictModel):
         merge: Paragraph joining settings.
         reading_order: Page reading order settings.
         ocr: OCR settings for pages without a text layer.
+        structure: Chapter and section detection settings.
     """
 
     layout: LayoutSettings
@@ -271,6 +303,7 @@ class InspectionSettings(StrictModel):
     merge: MergeSettings
     reading_order: ReadingOrderSettings
     ocr: OcrSettings
+    structure: StructureSettings
 
 
 class ScanKind(StrEnum):

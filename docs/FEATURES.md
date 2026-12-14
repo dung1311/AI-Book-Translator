@@ -32,7 +32,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Xem lại cách Docling tự nối đoạn: trên fixture, Docling nối các vùng không có dấu kết câu qua 4 trang, vắt qua trang scan và trang chữ dọc (Feature 1.2, mục 11)
 - [x] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
 - [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
-- [ ] Nhận diện chương, mục (ưu tiên outline của PDF); gắn caption với hình, bảng; gắn footnote với đoạn tham chiếu
+- [x] Nhận diện chương, mục: theo outline của PDF (bỏ mục gốc trỏ trang 1 là tên sách), nếu không có thì theo cách đánh số (`3`, `3.2`, `Chapter N`); đúng trên 5 sách mẫu (15/12/2026). Caption và footnote đã gắn ở Feature 1.5
 
 ### Công thức
 - [ ] Công thức hiển thị (block `equation`): cắt vùng thành ảnh, VLM chuyển sang LaTeX, đối chiếu với text layer (hiện `text = ""`)
@@ -123,16 +123,16 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ## Giai đoạn 4 — Temporal, Redis, UI
 
 ### Workflow
-- [ ] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render (Feature 4.2: extract → dịch theo batch → render, Feature 2.2 thêm bước chuẩn bị; chưa chia chương)
+- [x] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render. Batch không vắt qua chương, thư viện hiện "Chương i/n" (15/12/2026)
 - [ ] `ExtractionWorkflow`: extract theo lô 20 trang rồi gộp
 - [ ] `PreparationWorkflow`: nghiên cứu web, tóm tắt sách và chương, sinh glossary và bảng xưng hô, tự duyệt (chỉ chờ duyệt khi bật tùy chọn)
-- [ ] `ChapterTranslationWorkflow`: child workflow, giới hạn số chương chạy cùng lúc
+- [x] Không dùng child workflow theo chương: chương chạy lần lượt trong `BookJobWorkflow`, giới hạn số batch cùng lúc dùng chung (DECISIONS 15/12/2026)
 - [x] `RenderWorkflow`: render lại được với profile khác (Feature 4.2)
 - [x] `ApplyRevisionWorkflow`: dịch lại có chọn lọc các đoạn bị ảnh hưởng sau khi sửa toàn cục (Feature 4.2: `RevisionWorkflow`)
 - [x] Ba task queue `cpu`, `gpu`, `io` với worker riêng (Feature 4.2)
 - [x] Heartbeat cho activity gọi model (Feature 4.2)
 - [x] Retry policy theo loại lỗi (Feature 4.2)
-- [ ] Continue-as-new cho workflow chương
+- [x] Continue-as-new ở ranh giới chương khi Temporal gợi ý (lịch sử dài); đã thử bằng ngưỡng 40 event: chạy tiếp đúng từ chương sau, không mất tiến độ (15/12/2026)
 - [x] Signal: pause, resume, cancel, đổi provider, duyệt glossary (Feature 4.2: pause, resume, cancel, đổi provider qua Temporal; Feature 2.2: duyệt ghi chú dịch bằng resume)
 
 ### Nghiên cứu sách trên web

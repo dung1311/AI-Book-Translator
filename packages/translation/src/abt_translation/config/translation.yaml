@@ -6,7 +6,7 @@ target_lang_code: vi
 prompt_version: "app-2"
 item_marker: "@@"
 
-translate_types: [heading, paragraph, list_item, caption, footnote, table]
+translate_types: [chapter, section, heading, paragraph, list_item, caption, footnote, table]
 
 max_attempts: 3
 

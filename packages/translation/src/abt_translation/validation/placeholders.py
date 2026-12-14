@@ -74,3 +74,33 @@ def placeholder_error(source: str, translation: str) -> str | None:
     if stack:
         return f"unclosed tags: {stack}"
     return None
+
+
+def missing_pairs(source: str, translation: str) -> list[str]:
+    """Return the paired tags of a source that a translation drops entirely.
+
+    Args:
+        source: Source text.
+        translation: Translated text.
+
+    Returns:
+        Sorted names of ``<mN>`` pairs whose opening and closing tags are both absent
+        from the translation, when that is its only placeholder problem; otherwise an
+        empty list.
+    """
+    missing = tag_tokens(source) - tag_tokens(translation)
+    if not missing or tag_tokens(translation) - tag_tokens(source):
+        return []
+    names: set[str] = set()
+    for token in missing:
+        match = _TAG.fullmatch(token)
+        if match is None or match.group(3) or not _PAIRED_NAME.match(match.group(2)):
+            return []
+        names.add(match.group(2))
+    for name in names:
+        if missing[f"<{name}>"] != missing[f"</{name}>"]:
+            return []
+    reduced = _TAG.sub(lambda match: "" if match.group(2) in names else match.group(0), source)
+    if placeholder_error(reduced, translation) is not None:
+        return []
+    return sorted(names)
