@@ -1,13 +1,14 @@
 """Model profiles saved on the Settings page."""
 
 from pydantic import ValidationError
+from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
 from abt_contracts.ir.common import StrictModel
 from abt_contracts.ir.translation import ProviderSettings, TranslationSettings
 from abt_library.errors import InvalidRequestError
 from abt_library.settings import AppSettings, Endpoint, LocalProfile, ProfileKey
-from abt_storage.models import Setting
+from abt_storage.models import Book, Setting
 
 _PROFILE_KEYS: tuple[ProfileKey, ...] = ("local", "cloud")
 _PROFILES_KEY = "profiles"
@@ -81,13 +82,22 @@ class ProfileStore:
     def save(self, state: ProfileState, api_key: str | None) -> None:
         """Save the profiles and, when given, a new cloud API key.
 
+        Books of the local profile switch to the model of the selected local runtime
+        when that model changes and is not empty.
+
         Args:
             state: Profiles to save.
             api_key: New API key; ``None`` keeps the saved key, an empty string removes
                 it.
         """
+        previous = self.endpoint("local").model
+        local_model = state.local.runtimes[state.local.runtime].model
         with self._sessions.begin() as session:
             session.merge(Setting(key=_PROFILES_KEY, value=state.model_dump(mode="json")))
+            if local_model and local_model != previous:
+                session.execute(
+                    update(Book).where(Book.profile == "local").values(model=local_model)
+                )
             if api_key is not None:
                 existing = session.get(Setting, _API_KEY_KEY)
                 if api_key == "":

@@ -148,7 +148,10 @@ export function SettingsPage() {
               onChange={(e) => setLocal({ model: e.target.value })}
             />
           )}
-          <span className="field-hint">Bấm Kiểm tra kết nối để lấy danh sách model đang chạy.</span>
+          <span className="field-hint">
+            Bấm Kiểm tra kết nối để lấy danh sách model đang chạy. Khi lưu, mọi sách dùng AI local
+            chuyển sang runtime và model này.
+          </span>
         </label>
         <button
           className="btn btn-secondary"

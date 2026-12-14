@@ -58,11 +58,14 @@ class BatchingSettings(StrictModel):
         max_source_chars: Maximum total source characters per batch.
         max_items: Maximum items per batch.
         context_blocks: Number of preceding source blocks sent as reference context.
+        min_capital_words: Fewest words of an all-capital run that is sent with only
+            initial capitals and restored to capitals in the translation.
     """
 
     max_source_chars: PositiveInt
     max_items: PositiveInt
     context_blocks: NonNegativeInt
+    min_capital_words: PositiveInt
 
 
 class ReviewThresholds(StrictModel):

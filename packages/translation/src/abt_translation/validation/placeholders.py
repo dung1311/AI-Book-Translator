@@ -41,6 +41,59 @@ def restore_tag_case(source: str, translation: str) -> str:
     return _TAG.sub(rename, translation)
 
 
+def restore_pair_name(source: str, translation: str) -> str:
+    """Rename one misnamed tag pair of a translation to the missing source pair.
+
+    Args:
+        source: Source text.
+        translation: Translated text.
+
+    Returns:
+        The translation with its only unexpected tag pair renamed to the source's only
+        missing ``<mN>`` pair when each pair occurs once and the renamed translation
+        passes ``placeholder_error``; otherwise the translation unchanged.
+    """
+    source_tokens = tag_tokens(source)
+    translation_tokens = tag_tokens(translation)
+    missing = source_tokens - translation_tokens
+    unexpected = translation_tokens - source_tokens
+    missing_name = _pair_name(missing)
+    unexpected_name = _pair_name(unexpected)
+    if missing_name is None or unexpected_name is None or not _PAIRED_NAME.match(missing_name):
+        return translation
+
+    def rename(match: regex.Match[str]) -> str:
+        closing, name, self_closing = match.groups()
+        if name != unexpected_name:
+            return match.group(0)
+        return f"<{closing}{missing_name}{self_closing}>"
+
+    renamed = _TAG.sub(rename, translation)
+    return renamed if placeholder_error(source, renamed) is None else translation
+
+
+def _pair_name(tokens: Counter[str]) -> str | None:
+    """Return the name of a multiset holding exactly one opening and one closing tag.
+
+    Args:
+        tokens: Tag tokens.
+
+    Returns:
+        The shared tag name, or ``None`` for any other multiset.
+    """
+    if sorted(tokens.values()) != [1, 1]:
+        return None
+    names: set[str] = set()
+    closings: set[str] = set()
+    for token in tokens:
+        match = _TAG.fullmatch(token)
+        if match is None or match.group(3):
+            return None
+        names.add(match.group(2))
+        closings.add(match.group(1))
+    return names.pop() if len(names) == 1 and closings == {"", "/"} else None
+
+
 def placeholder_error(source: str, translation: str) -> str | None:
     """Check that a translation keeps the placeholders of its source.
 

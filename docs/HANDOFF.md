@@ -15,6 +15,8 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
 - **15/12/2026:**
+  - vLLM: service `vllm` (profile `gpu-vllm`), benchmark gấp 4.5 lần Ollama, `batch_concurrency` theo runtime, đổi runtime thì sách local đổi model theo. Mặc định vẫn Ollama; container vLLM đang tắt, model đã tải ở `models/huggingface`.
+  - Tiêu đề viết hoa toàn bộ dịch qua dạng chữ thường; sửa tên cặp thẻ bị model đổi; bản dịch mất định dạng giờ được ghi cache (trước đó bị tính là lỗi khi dịch cả cuốn).
   - Chia chương: nhận diện chương/mục từ outline PDF hoặc số đánh mục; PDF có `h1`/`h2`/`h3`, mục lục phân cấp, chương dài sang trang mới; dịch theo chương, thư viện hiện "Chương i/n", `continue-as-new` ở ranh giới chương.
   - "Trích xuất lại từ PDF…": trích xuất lại sách cũ, chuyển bản sửa tay sang block mới cùng nội dung.
   - Nối `list_item` qua trang; cảnh báo sai ngôn ngữ nguồn; nhận bản dịch chỉ mất thẻ định dạng (gắn cờ xem lại).
@@ -51,7 +53,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: chia chương cho sách dài, công thức → LaTeX bằng VLM, CJK/RTL, đo chi phí cloud (cần key thật), benchmark vLLM, OCR trên bản scan thật (nghiêng, nhiễu).
+1. Còn lại: công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), CJK/RTL, đo chi phí cloud (cần key thật), OCR trên bản scan thật (nghiêng, nhiễu).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới

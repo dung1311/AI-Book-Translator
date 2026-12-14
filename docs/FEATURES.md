@@ -262,7 +262,7 @@ Cài đặt
 - [x] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao (Feature 6.1)
 
 ### Benchmark
-- [x] Ollama ở mức đồng thời 1, 2, 4, 8, 16: `docs/benchmarks/2026-12-14-ollama-concurrency.md` (song song không tăng throughput, đã chỉnh về 1). vLLM chưa đo
+- [x] Ollama ở mức đồng thời 1, 2, 4, 8, 16: `docs/benchmarks/2026-12-14-ollama-concurrency.md` (song song không tăng throughput, đã chỉnh về 1). vLLM: `docs/benchmarks/2026-12-15-vllm-concurrency.md` (8 request cùng lúc, nhanh gấp 4.5 lần Ollama; service `vllm` profile `gpu-vllm`, `batch_concurrency` theo runtime)
 - [ ] Chất lượng dịch theo cặp ngôn ngữ và thể loại (chấm tay)
 - [ ] Chi phí cloud cho một cuốn 300 trang
 - [ ] Thời gian end-to-end và peak RAM

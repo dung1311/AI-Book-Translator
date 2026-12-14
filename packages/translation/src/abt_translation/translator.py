@@ -44,6 +44,7 @@ from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
 from abt_translation.validation.placeholders import (
     missing_pairs,
     placeholder_error,
+    restore_pair_name,
     restore_tag_case,
 )
 from abt_translation.validation.reply import parse_reply
@@ -268,7 +269,7 @@ class Translator:
 
         A single item still invalid after every attempt is accepted without the
         formatting tags it dropped when those dropped ``<mN>`` pairs were its only
-        placeholder problem; such a translation is not cached.
+        placeholder problem.
 
         Returns:
             Validated translations and final errors per item id.
@@ -287,7 +288,7 @@ class Translator:
                 continue
             still: list[Item] = []
             for item in remaining:
-                text = restore_tag_case(item.text, reply[item.id])
+                text = restore_pair_name(item.text, restore_tag_case(item.text, reply[item.id]))
                 error = placeholder_error(item.text, text)
                 if error is None:
                     outcome.texts[item.id] = text
@@ -310,7 +311,12 @@ class Translator:
         elif remaining and remaining[0].id in unformatted:
             item = remaining[0]
             outcome.texts[item.id] = unformatted[item.id]
-            _log.warning("Accepting %s without formatting: %s", item.id, last_errors[item.id])
+            self._cache.put(self._key(item, context), unformatted[item.id])
+            _log.warning(
+                "Accepting %s without formatting tags %s",
+                item.id,
+                missing_pairs(item.text, unformatted[item.id]),
+            )
         elif remaining:
             item = remaining[0]
             outcome.errors[item.id] = last_errors[item.id]
@@ -392,7 +398,7 @@ class Translator:
         Args:
             block: Source block.
             outcome: Translations and errors of all items.
-            items: Items per item id, used to restore masked table cell LaTeX.
+            items: Items per item id, used to restore capitals and masked LaTeX.
 
         Returns:
             Translation of the block.
@@ -414,7 +420,7 @@ class Translator:
                         errors.append(f"{item_id}: {outcome.errors[item_id]}")
                     translated = outcome.texts.get(item_id)
                     texts.append(
-                        cell.text if translated is None else items[item_id].unmask(translated)
+                        cell.text if translated is None else items[item_id].restore(translated)
                     )
                 cells.append(texts)
             if errors:
@@ -428,7 +434,7 @@ class Translator:
             return BlockTranslation(
                 status=TranslationStatus.FAILED, text=None, error=outcome.errors[block.id]
             )
-        text = outcome.texts[block.id]
+        text = items[block.id].restore(outcome.texts[block.id])
         return BlockTranslation(
             status=TranslationStatus.TRANSLATED, text=text, review=self._review(block.text, text)
         )
@@ -446,7 +452,11 @@ class Translator:
         Returns:
             Batches in reading order.
         """
-        items = collect_items(document.blocks, set(self._settings.translate_types))
+        items = collect_items(
+            document.blocks,
+            set(self._settings.translate_types),
+            self._settings.batching.min_capital_words,
+        )
         if block_ids is None:
             return make_batches(items, self._settings.batching)
         return _selected_batches(items, set(block_ids), self._settings.batching)
@@ -477,7 +487,11 @@ class Translator:
         Returns:
             Render document with one translation record per block.
         """
-        items = collect_items(document.blocks, set(self._settings.translate_types))
+        items = collect_items(
+            document.blocks,
+            set(self._settings.translate_types),
+            self._settings.batching.min_capital_words,
+        )
         by_id = {item.id: item for item in items}
         blocks = [
             RenderBlock(
@@ -517,7 +531,11 @@ class Translator:
             Translation per selected block id.
         """
         wanted = set(block_ids)
-        items = collect_items(document.blocks, set(self._settings.translate_types))
+        items = collect_items(
+            document.blocks,
+            set(self._settings.translate_types),
+            self._settings.batching.min_capital_words,
+        )
         by_id = {item.id: item for item in items}
         return {
             block.id: self._block_translation(block, outcome, by_id)

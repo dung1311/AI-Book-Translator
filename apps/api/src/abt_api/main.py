@@ -83,7 +83,7 @@ def build_services(settings: AppSettings, infra: Infrastructure, client: Client)
         review=ReviewService(infra.sessions, books_store, render_settings),
         glossary=GlossaryService(infra.sessions),
         notes=NotesStore(infra.sessions),
-        jobs=JobService(client, infra.sessions, books_store, settings),
+        jobs=JobService(client, infra.sessions, books_store, profiles, settings),
     )
 
 
