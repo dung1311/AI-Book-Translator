@@ -197,8 +197,9 @@ class MergeSettings(StrictModel):
     """Settings for joining paragraphs split by page or region breaks.
 
     Attributes:
-        paragraph_types: Block types that can be joined with a following block of the
-            same type.
+        continuations: Block types that can be joined with a following block, mapped to
+            the types the following block may have; the joined block keeps the first
+            block's type.
         skip_types: Block types that may lie between the two parts; they are moved
             after the joined block.
         ignorable_pattern: Regular expression matching the whole text of a paragraph
@@ -209,7 +210,13 @@ class MergeSettings(StrictModel):
             text must match for it to be a continuation.
     """
 
-    paragraph_types: Annotated[list[Annotated[BlockType, Field(strict=False)]], Field(min_length=1)]
+    continuations: Annotated[
+        dict[
+            Annotated[BlockType, Field(strict=False)],
+            list[Annotated[BlockType, Field(strict=False)]],
+        ],
+        Field(min_length=1),
+    ]
     skip_types: list[Annotated[BlockType, Field(strict=False)]]
     ignorable_pattern: Annotated[str, Field(min_length=1)]
     continue_end_pattern: Annotated[str, Field(min_length=1)]

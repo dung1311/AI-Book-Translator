@@ -110,11 +110,13 @@ text:
   min_vertical_overlap: 0.3
 
 merge:
-  paragraph_types: [paragraph]
+  continuations:
+    paragraph: [paragraph]
+    list_item: [list_item, paragraph]
   skip_types: [page_header, page_footer, figure, caption, footnote, table]
   ignorable_pattern: "^[0-9]{1,4}$"
   continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad-]$"
-  continue_start_pattern: "^\\p{Ll}"
+  continue_start_pattern: "^\\p{Ll}(?![.)]\\s)"
 
 reading_order:
   top_types: [page_header]
