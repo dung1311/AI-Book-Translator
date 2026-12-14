@@ -92,7 +92,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Đủ ID, không thừa, không trùng
 - [x] Placeholder khớp với nguồn
 - [x] Tỷ lệ độ dài bản dịch so với nguồn
-- [ ] Phát hiện câu còn sót ngôn ngữ nguồn
+- [x] Phát hiện câu còn sót ngôn ngữ nguồn: đếm từ chức năng của ngôn ngữ nguồn (Anh, Pháp, Đức, Tây Ban Nha) trong bản dịch, từ 3 từ thì gắn cờ "cần xem lại" (14/12/2026)
 - [x] Retry theo loại lỗi, tách nhỏ batch khi lỗi lặp lại
 
 ### Script

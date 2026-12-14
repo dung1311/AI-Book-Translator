@@ -31,6 +31,21 @@ review:
   min_length_ratio: 0.5
   max_length_ratio: 3.0
   min_chars_for_ratio: 40
+  # Source-language function words that do not occur as Vietnamese words written
+  # without diacritics; this many of them in one translation flag it for review.
+  leftover_words:
+    English: [the, of, and, is, are, was, were, that, this, with, for, from, by, as, which,
+      at, or, not, but, have, has, had, will, would, could, should, these, those, their,
+      there, been, being, into, than, they, she, his, her, you, we, our, him, them, who,
+      whom, what, when, where, why, how, does, did, if, all, any, such, only, also, very,
+      more, most]
+    French: [les, des, est, une, dans, pour, avec, sur, pas, aux, ces, cette, sont, leur, mais,
+      ont, nous, vous, elle, ils, elles, qu, du]
+    German: [der, die, und, das, ist, nicht, ein, eine, mit, von, sich, auf, werden, wird,
+      nach, auch, dem, den, des, wir, sie, ich, oder, aber, wenn]
+    Spanish: [los, las, del, por, una, para, como, pero, sus, este, esta, es, el, ella, ellos,
+      tambien, cuando, donde, porque, muy]
+  min_leftover_words: 3
 
 user_prompt: |
   {notes}Context (preceding text, for reference only, do not translate):

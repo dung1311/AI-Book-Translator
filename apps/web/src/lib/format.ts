@@ -95,6 +95,8 @@ export const STEP_LABELS: Record<string, string> = {
 
 export function reviewReason(reason: string): string {
   if (reason === "unchanged") return "bản dịch giống hệt bản gốc";
+  const leftover = /^leftover source words: (.+)$/.exec(reason);
+  if (leftover) return `còn sót chữ chưa dịch (${leftover[1]})`;
   const ratio = /^length ratio ([\d.]+)$/.exec(reason);
   if (ratio) {
     return Number(ratio[1]) < 1 ? "bản dịch ngắn bất thường" : "bản dịch dài bất thường";

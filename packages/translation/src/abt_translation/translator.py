@@ -49,6 +49,8 @@ CACHE_FILE_NAME = "translation-cache.jsonl"
 
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
 _LETTER = regex.compile(r"\p{L}")
+_WORD = regex.compile(r"\p{L}+")
+_MAX_LISTED = 5
 
 MemoryLookup = Callable[[list[str]], list[MemoryReference]]
 
@@ -186,6 +188,9 @@ class Translator:
         self._notes = notes
         self._memory = memory
         self._system = system_prompt(settings, genre)
+        self._leftover_words = {
+            word.lower() for word in settings.review.leftover_words.get(settings.source_lang, [])
+        }
         self.stats = RunStats()
 
     def _key(self, item: Item, context: list[str]) -> str:
@@ -347,6 +352,14 @@ class Translator:
         plain_translation = _TAG.sub("", translation).strip()
         if plain_source == plain_translation and _LETTER.search(plain_source):
             reasons.append("unchanged")
+        else:
+            leftovers = [
+                word
+                for word in _WORD.findall(plain_translation)
+                if word.lower() in self._leftover_words
+            ]
+            if len(leftovers) >= thresholds.min_leftover_words:
+                reasons.append("leftover source words: " + ", ".join(leftovers[:_MAX_LISTED]))
         if len(plain_source) >= thresholds.min_chars_for_ratio:
             ratio = len(plain_translation) / len(plain_source)
             if not thresholds.min_length_ratio <= ratio <= thresholds.max_length_ratio:
