@@ -47,6 +47,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Loại ảnh trùng lặp bằng hash nội dung
 
 ### OCR theo vùng
+- [x] OCR cho trang scan (ảnh phủ trang, gần như không có chữ): RapidOCR PP-OCRv6 medium trên GPU, ghi lớp chữ ẩn vào bản sao PDF rồi chạy pipeline như PDF thường; khoảng 1.7 giây/trang, khớp 98–100% từ trên bản scan giả lập của Attention (14/12/2026)
 - [ ] So sánh chữ từ text layer với chữ OCR trên từng vùng
 - [ ] Text layer trống hoặc ra ký tự rác thì dùng OCR cho vùng đó và hạ `confidence`
 - [ ] Phát hiện ngôn ngữ, cảnh báo nếu lệch với lựa chọn của người dùng
@@ -261,7 +262,7 @@ Cài đặt
 - [x] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao (Feature 6.1)
 
 ### Benchmark
-- [ ] Ollama và vLLM ở mức đồng thời 1, 4, 8, 16
+- [x] Ollama ở mức đồng thời 1, 2, 4, 8, 16: `docs/benchmarks/2026-12-14-ollama-concurrency.md` (song song không tăng throughput, đã chỉnh về 1). vLLM chưa đo
 - [ ] Chất lượng dịch theo cặp ngôn ngữ và thể loại (chấm tay)
 - [ ] Chi phí cloud cho một cuốn 300 trang
 - [ ] Thời gian end-to-end và peak RAM

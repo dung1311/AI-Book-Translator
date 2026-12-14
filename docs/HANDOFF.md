@@ -25,7 +25,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 - **Feature 5.1 — Kafka** (`docs/design/phase-5/01-kafka-events.md`): outbox cùng transaction, relay, 3 node KRaft, 4 consumer (`audit-log`, `cost-meter`, `tm-indexer`, `notifier`), DLQ, Kafka UI, thẻ "Mức sử dụng model" ở Cài đặt, toast khi sách dịch xong. Drill đạt 4/4: `docs/drills/2026-12-10-kafka.md`.
 - **Feature 4.2 — backend phân tán** (`docs/design/phase-4/02-distributed-backend.md`): Postgres, S3 (SeaweedFS), Temporal, Redis, worker `cpu`/`gpu`/`io`, Ollama trong container.
 - Feature 4.1, 2.1, 3.1, 1.x: đã merge (1.3 tạm dừng).
-- **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret + `KAFKA_CLUSTER_ID`; model layout trong `models/docling`; Ollama có `qwen3.5:9b` và `qwen3-embedding:0.6b` ở `OLLAMA_MODELS_DIR`; `GRAFANA_ADMIN_PASSWORD` trong `.env`.
+- **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret + `KAFKA_CLUSTER_ID`; model layout trong `models/docling`; model OCR trong `models/rapidocr` (`scripts/download-ocr-models.sh`); Ollama có `qwen3.5:9b` và `qwen3-embedding:0.6b` ở `OLLAMA_MODELS_DIR`; `GRAFANA_ADMIN_PASSWORD` trong `.env`.
 
 ## Câu hỏi mở
 

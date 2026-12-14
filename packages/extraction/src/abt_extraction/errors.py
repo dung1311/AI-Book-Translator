@@ -25,6 +25,10 @@ class LayoutModelError(ExtractionError):
     """Raised when the layout model files or the configured device are unavailable."""
 
 
+class OcrModelError(ExtractionError):
+    """Raised when the OCR model files, font or configured device are unavailable."""
+
+
 class LayoutAnalysisError(ExtractionError):
     """Raised when Docling layout analysis fails or disagrees with the PDF structure."""
 
