@@ -118,6 +118,8 @@ render:
     B5: {label: "B5 (176 × 250 mm)", css: B5}
     Letter: {label: "Letter (216 × 279 mm)", css: letter}
   body_fonts: ["DejaVu Serif", "Noto Serif", "Noto Sans", "DejaVu Sans"]
+  # QA: a heading followed by room for fewer body lines before the bottom margin is reported.
+  min_lines_after_heading: 2
 
 # Preparation before translation: book brief (optionally from the web), generated
 # glossary, forms of address between characters (literary books) and a style guide.

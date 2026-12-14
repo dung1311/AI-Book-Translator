@@ -63,8 +63,13 @@ class HtmlBuilder:
         s = self._settings
         return f"""
 @page {{ size: {s.page.size}; margin: {s.page.margin};
+  @top-center {{ content: string(running); font-size: 8.5pt; color: #777;
+    font-family: {_font_stack(s.fonts.heading, "sans-serif")}; }}
   @bottom-center {{ content: counter(page); font-size: 9pt; color: #666; }}
   @footnote {{ border-top: 0.5pt solid #999; padding-top: 0.3em; }} }}
+@page :first {{ @top-center {{ content: none; }} }}
+h1, h2 {{ string-set: running content(text); }}
+.toc h1 {{ string-set: none; }}
 html {{ font-family: {_font_stack(s.fonts.body, "serif")}; font-size: {s.text.font_size_pt}pt;
   line-height: {s.text.line_height}; color: #1a1a1a; background: #fff; }}
 body {{ max-width: 46em; margin: 0 auto; padding: 0 1em; }}

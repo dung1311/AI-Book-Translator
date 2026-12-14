@@ -108,11 +108,11 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Sinh `render.ir.json` từ nguồn + bản dịch đã chọn
 - [x] Dàn trang: heading, đoạn, list, bảng, hình + caption, code (bản thử WeasyPrint, Feature 3.1)
 - [x] Footnote cuối trang (`float: footnote` của WeasyPrint, 12/12/2026)
-- [ ] Mục lục, header, footer, số trang (đã có: số trang, mục lục có số trang khi có từ 3 heading, bookmark PDF; chưa có header)
-- [ ] Hạn chế widow/orphan, giữ heading cùng đoạn sau
+- [x] Mục lục, header, footer, số trang: số trang, mục lục có số trang khi có từ 3 heading, bookmark PDF, header là heading gần nhất (14/12/2026)
+- [x] Hạn chế widow/orphan, giữ heading cùng đoạn sau (`orphans`/`widows` 2, `break-after: avoid` cho heading)
 - [x] Ba profile: `compact`, `balanced`, `comfortable` (Feature 4.1)
 - [x] Xử lý bảng quá rộng: chữ trong ô được ngắt ở bất kỳ đâu khi cần, QA báo trang tràn lề (12/12/2026); chưa thu nhỏ hay xoay ngang (chưa gặp bảng nào cần)
-- [ ] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang (đã có: glyph thiếu, trang trống, số đoạn, tràn lề; chưa có heading cuối trang)
+- [x] QA: glyph thiếu, trang trống, tràn lề, số đoạn khớp IR, heading cuối trang (14/12/2026)
 - [x] Lưu kết quả QA vào `renders.qa_report` (Feature 4.2)
 
 **Điều kiện qua:** PDF chương mẫu không có lỗi QA.

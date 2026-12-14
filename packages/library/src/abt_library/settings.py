@@ -311,6 +311,8 @@ class ExportSettings(StrictModel):
         profiles: Layout profiles by key.
         paper_sizes: Paper sizes by key.
         body_fonts: Body font families offered.
+        min_lines_after_heading: Body lines that must fit between a heading and the
+            bottom margin; a heading with less room is reported by the QA check.
     """
 
     default_profile: str
@@ -318,6 +320,7 @@ class ExportSettings(StrictModel):
     profiles: dict[str, LayoutProfile]
     paper_sizes: dict[str, PaperSize]
     body_fonts: Annotated[list[str], Field(min_length=1)]
+    min_lines_after_heading: Annotated[float, Field(gt=0.0)]
 
 
 class ResearchSettings(StrictModel):
