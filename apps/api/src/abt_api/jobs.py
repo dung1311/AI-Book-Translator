@@ -17,7 +17,8 @@ from abt_contracts.events import API_ORIGIN, Envelope, GlossaryApproved, make_ev
 from abt_library.errors import ConflictError
 from abt_library.services.documents import BookStore, now
 from abt_library.services.export import ExportOptions
-from abt_library.settings import AppSettings, JobSettings
+from abt_library.services.profiles import ProfileStore
+from abt_library.settings import AppSettings, JobSettings, Runtime
 from abt_orchestration import (
     WORKFLOW_QUEUE,
     BlockInput,
@@ -43,11 +44,22 @@ from abt_storage.models import AddressTerm, Book, GlossaryTerm, Job, Render
 ACTIVE_STATUSES = frozenset({JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.PAUSED})
 
 
-def job_options(settings: JobSettings, prepare_timeout_s: float) -> JobOptions:
-    """Convert the job settings into workflow options."""
+def job_options(settings: JobSettings, prepare_timeout_s: float, runtime: Runtime) -> JobOptions:
+    """Convert the job settings into workflow options.
+
+    Args:
+        settings: Job settings.
+        prepare_timeout_s: Longest preparation activity.
+        runtime: Selected local runtime, whose batch concurrency applies to the local
+            profile.
+
+    Returns:
+        Workflow options.
+    """
     retry = settings.retry
+    concurrency = settings.batch_concurrency
     return JobOptions(
-        batch_concurrency={str(key): value for key, value in settings.batch_concurrency.items()},
+        batch_concurrency={"local": concurrency[runtime], "cloud": concurrency["cloud"]},
         extract_timeout_s=settings.extract_timeout_s,
         prepare_timeout_s=prepare_timeout_s,
         batch_timeout_s=settings.batch_timeout_s,
@@ -76,6 +88,7 @@ class JobService:
         client: Client,
         sessions: sessionmaker[Session],
         books: BookStore,
+        profiles: ProfileStore,
         settings: AppSettings,
     ) -> None:
         """Create the service.
@@ -84,13 +97,20 @@ class JobService:
             client: Connected Temporal client.
             sessions: Database session factory.
             books: Book store.
+            profiles: Model profile store.
             settings: Application settings.
         """
         self._client = client
         self._sessions = sessions
         self._books = books
-        self._options = job_options(settings.jobs, settings.preparation.timeout_s)
+        self._profiles = profiles
+        self._jobs = settings.jobs
+        self._prepare_timeout_s = settings.preparation.timeout_s
         self._wait = timedelta(seconds=settings.jobs.wait_timeout_s)
+
+    def _options(self) -> JobOptions:
+        """Return workflow options for the local runtime selected now."""
+        return job_options(self._jobs, self._prepare_timeout_s, self._profiles.load().local.runtime)
 
     def _new_job(self, book: Book, kind: JobKind, config: dict[str, Any]) -> JobRef:
         """Record a new job of a book and return its reference."""
@@ -180,7 +200,7 @@ class JobService:
                 job=job,
                 profile=book.profile,
                 review_notes=book.review_glossary,
-                options=self._options,
+                options=self._options(),
                 reextract=reextract,
             ),
             id=wid,
@@ -296,7 +316,7 @@ class JobService:
                 profile=book.profile,
                 block_ids=block_ids,
                 note=note,
-                options=self._options,
+                options=self._options(),
             ),
             id=workflow_id(JobKind.REVISION, job.job_id),
             task_queue=WORKFLOW_QUEUE,
@@ -319,7 +339,7 @@ class JobService:
                     profile=book.profile,
                     block_id=block_id,
                     note=note,
-                    options=self._options,
+                    options=self._options(),
                 ),
                 id=workflow_id(JobKind.BLOCK, job.job_id),
                 task_queue=WORKFLOW_QUEUE,
@@ -356,7 +376,7 @@ class JobService:
             job,
             self._client.execute_workflow(
                 RenderWorkflow.run,
-                RenderInput(job=job, render_id=render_id, options=self._options),
+                RenderInput(job=job, render_id=render_id, options=self._options()),
                 id=workflow_id(JobKind.RENDER, job.job_id),
                 task_queue=WORKFLOW_QUEUE,
                 execution_timeout=self._wait,

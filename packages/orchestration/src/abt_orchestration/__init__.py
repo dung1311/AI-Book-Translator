@@ -83,7 +83,8 @@ class JobOptions:
     """Timeouts and limits of a workflow run, fixed when the run starts.
 
     Attributes:
-        batch_concurrency: Translation batches running at once per profile kind.
+        batch_concurrency: Translation batches running at once per profile kind; the
+            local value is the one of the local runtime selected when the run starts.
         extract_timeout_s: Longest extraction activity.
         batch_timeout_s: Longest translation batch activity.
         render_timeout_s: Longest render activity.

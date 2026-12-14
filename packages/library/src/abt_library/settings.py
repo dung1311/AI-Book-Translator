@@ -20,6 +20,7 @@ PositiveFloat = Annotated[float, Field(gt=0.0)]
 NonNegativeFloat = Annotated[float, Field(ge=0.0)]
 Runtime = Literal["ollama", "vllm"]
 ProfileKey = Literal["local", "cloud"]
+ConcurrencyKey = Literal["ollama", "vllm", "cloud"]
 
 
 class ServerSettings(StrictModel):
@@ -134,7 +135,8 @@ class JobSettings(StrictModel):
     """Workflow and activity settings.
 
     Attributes:
-        batch_concurrency: Translation batches running at once per profile kind.
+        batch_concurrency: Translation batches running at once per local runtime and
+            for the cloud profile.
         worker_concurrency: Concurrent activities per worker process and task queue.
         extract_timeout_s: Longest extraction activity.
         batch_timeout_s: Longest translation batch activity.
@@ -148,7 +150,7 @@ class JobSettings(StrictModel):
         wait_timeout_s: Longest wait of the API for a workflow result.
     """
 
-    batch_concurrency: dict[ProfileKey, PositiveInt]
+    batch_concurrency: dict[ConcurrencyKey, PositiveInt]
     worker_concurrency: dict[Literal["cpu", "gpu", "io"], PositiveInt]
     extract_timeout_s: PositiveFloat
     batch_timeout_s: PositiveFloat
@@ -667,8 +669,8 @@ def load_app_settings(path: Path | None) -> AppSettings:
         raise AppConfigError("render.default_profile is not a key of render.profiles")
     if settings.render.default_paper not in settings.render.paper_sizes:
         raise AppConfigError("render.default_paper is not a key of render.paper_sizes")
-    if set(settings.jobs.batch_concurrency) != {"local", "cloud"}:
-        raise AppConfigError("jobs.batch_concurrency must define local and cloud")
+    if set(settings.jobs.batch_concurrency) != {"ollama", "vllm", "cloud"}:
+        raise AppConfigError("jobs.batch_concurrency must define ollama, vllm and cloud")
     if set(settings.jobs.worker_concurrency) != {"cpu", "gpu", "io"}:
         raise AppConfigError("jobs.worker_concurrency must define cpu, gpu and io")
     if set(settings.profiles.local.runtimes) != {"ollama", "vllm"}:

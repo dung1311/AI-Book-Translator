@@ -260,6 +260,39 @@ services:
     gpus: all
     mem_limit: 10g
 
+  # Alternative local runtime: start with `--profile gpu-vllm`; it shares the GPU with
+  # Ollama, which keeps serving embeddings for the translation memory.
+  vllm:
+    image: vllm/vllm-openai:v0.35.0
+    profiles: ["gpu-vllm"]
+    restart: unless-stopped
+    ipc: host
+    environment:
+      HF_HUB_OFFLINE: "1"
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - ./models/huggingface:/root/.cache/huggingface
+    command:
+      - ${VLLM_MODEL:-cyankiwi/Qwen3.5-9B-AWQ-4bit}
+      - --revision=${VLLM_MODEL_REVISION:-e4d2d39cede8c5d1716d824cd843e2889c648083}
+      - --max-model-len=8192
+      - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.8}
+      - --max-num-seqs=${VLLM_MAX_NUM_SEQS:-8}
+      - --max-cudagraph-capture-size=${VLLM_MAX_NUM_SEQS:-8}
+      - --language-model-only
+      - --enable-prefix-caching
+      - --reasoning-parser=qwen3
+      - '--default-chat-template-kwargs={"enable_thinking": false}'
+      - '--override-generation-config={"presence_penalty": 1.5, "top_k": 20, "top_p": 0.95}'
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s
+    gpus: all
+    mem_limit: 12g
+
   kafka-1:
     <<: *kafka
     environment:

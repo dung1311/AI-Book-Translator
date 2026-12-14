@@ -188,6 +188,17 @@ docker compose exec ollama ollama pull qwen3-embedding:0.6b   # lần đầu
 
 `COMPOSE_PROFILES` trong `.env` chọn phần chạy kèm: `gpu-ollama` (model local), `kafka` (đường event) và `observability` (Grafana, Prometheus, Tempo, Loki). Bỏ `kafka` thì sách vẫn dịch được; event chờ trong bảng `outbox` tới khi bật lại.
 
+### Dịch nhanh hơn bằng vLLM
+
+vLLM gửi 8 batch cùng lúc và dịch nhanh hơn Ollama khoảng 4.5 lần trên RTX 3060 12 GB (`docs/benchmarks/2026-12-15-vllm-concurrency.md`). Nó giữ 80% VRAM trong suốt thời gian chạy; Ollama vẫn chạy kèm để tính embedding cho translation memory.
+
+```bash
+scripts/download-vllm-model.sh                 # khoảng 9 GB vào models/huggingface
+docker compose --profile gpu-vllm up -d vllm   # lần đầu khởi động khoảng 1–2 phút
+```
+
+Sau đó vào **Cài đặt → AI local**, chọn runtime vLLM, bấm Kiểm tra kết nối, chọn model `cyankiwi/Qwen3.5-9B-AWQ-4bit` rồi Lưu. Mọi sách dùng AI local chuyển sang model này. Muốn quay lại thì chọn Ollama, Lưu, rồi `docker compose stop vllm` để trả VRAM. Model, revision, phần VRAM và số request đồng thời đặt trong `.env` (`VLLM_*`).
+
 | Địa chỉ | Dịch vụ |
 | --- | --- |
 | http://127.0.0.1:8765 | Ứng dụng web và API |
@@ -210,6 +221,7 @@ Các service:
 | `worker-gpu` | Dịch bằng model local |
 | `worker-io` | Workflow, dịch bằng cloud API, ghép bản dịch |
 | `ollama` | Model local (profile `gpu-ollama`, bật sẵn trong `.env`) |
+| `vllm` | Model local chạy song song (profile `gpu-vllm`, bật khi cần) |
 | `kafka-1..3`, `kafka-init`, `kafka-ui` | Cluster Kafka 3 node KRaft và topic event (profile `kafka`) |
 | `outbox-relay` | Đọc bảng `outbox`, gửi event lên Kafka |
 | `lgtm` | OpenTelemetry Collector, Prometheus, Tempo, Loki, Grafana trong một container (profile `observability`) |
