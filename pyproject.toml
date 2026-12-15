@@ -39,3 +39,14 @@ exclude = ["**/node_modules", "**/__pycache__", "apps/web"]
 pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/*/tests", "tests/integration"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider --import-mode=importlib"
+filterwarnings = ["ignore::urllib3.exceptions.DependencyWarning"]

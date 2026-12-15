@@ -32,6 +32,8 @@ jobs:
         run: uvx pyright@1.1.407
         env:
           PYRIGHT_PYTHON_FORCE_VERSION: "1.1.407"
+      - name: Tests
+        run: uv run pytest
       - name: Event schemas are up to date
         run: |
           uv run abt-event-schemas packages/contracts/schemas/events

@@ -82,7 +82,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Chuẩn hóa lỗi: `ProviderError`, `RateLimitedError`, `OutputTruncatedError`, `InvalidOutputError` (timeout và mất kết nối là `ProviderError`)
 - [x] Coi `finish_reason = length` là lỗi
 - [x] Ghi token vào, token ra, latency cho mỗi lần gọi (metric OpenTelemetry `abt.inference.*`, dashboard Inference; token theo sách qua consumer `cost-meter`)
-- [ ] Provider giả (trả bản dịch cố định, giả lập lỗi) cho test
+- [x] Provider giả (trả bản dịch cố định, giả lập lỗi) cho test: `tests/fakes.py` (16/12/2026)
 
 ### Dịch
 - [ ] Chia segment theo section, gom vài đoạn liền nhau thành một batch (bản thử: gom đoạn liền nhau theo giới hạn ký tự, chưa theo section)
@@ -301,7 +301,8 @@ Cài đặt
 
 ### Tài liệu và CI
 - [ ] ADR cho mọi quyết định lớn
-- [ ] CI: unit, integration, end-to-end với provider giả (đã có CI lint, type check, build web, kiểm cấu hình compose; chưa có test)
+- [x] CI chạy `uv run pytest`: unit test trong `packages/*/tests` (bảng HTML, ghép chữ và code, khôi phục code/chữ hoa/LaTeX, ISBN, viết tắt, thứ tự thuật ngữ, đọc reply) và integration `tests/integration` (Translator với provider giả: dịch, giữ code, thử lại khi reply hỏng, mất footnote, kiểm tra số, cache) (16/12/2026)
+- [ ] End-to-end qua API và worker với provider giả (cần stack Docker; chưa làm)
 - [x] README có sơ đồ kiến trúc (mermaid, 12/12/2026)
 - [ ] Video demo
 
