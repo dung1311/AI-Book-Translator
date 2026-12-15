@@ -358,3 +358,17 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Không chuyển dấu tanwin ở đầu dòng về cuối dòng | Chuyển (trên mẫu WeasyPrint chữ căn đều, dấu đầu dòng không thuộc từ cuối dòng một cách nhất quán) |
 | Bỏ block chữ không có chữ mà mọi hộp đều rộng hoặc cao 0 pt (Docling sinh ra trên trang Ả Rập) | Giữ block rỗng |
 | Chưa làm chữ dọc tiếng Nhật/Trung: không có PDF mẫu chữ dọc có text layer đúng để đo; trang chữ dọc vẫn được phát hiện ở bước kiểm tra | Viết thứ tự đọc dọc mà không có dữ liệu đo |
+
+## Bộ PDF mẫu và sửa trích xuất cho sách tiếng Anh (15/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Fixture sinh bằng WeasyPrint từ văn bản public domain (Jekyll, Relativity) cùng một file nguồn, nên đáp án đúng tuyệt đối; commit cả PDF (bản scan 3,2 MB, JPEG 150 dpi) | Gắn nhãn tay trên PDF thật (tốn công, không chắc đúng, sách có bản quyền không commit được) |
+| Người dùng chủ yếu dịch sách tiếng Anh có lớp chữ, ít dùng bản scan: không tối ưu thêm OCR/bản scan; công thức giữ dạng ảnh, không chuyển LaTeX | Deskew/khử nhiễu trước OCR; VLM chuyển công thức sang LaTeX |
+| Chuẩn hóa U+2010/U+2011 về `-` khi đọc span | Thêm U+2010 vào từng quy tắc nối từ |
+| Tách vùng `paragraph` trước dòng thụt 7–36 pt so với lề trái nhỏ nhất trong ±3 dòng, khi dòng trước ngắn ≥ 12 pt hoặc kết thúc câu, và dòng đó không chồng lên dòng trước quá 30%; bỏ qua vùng có dưới nửa số dòng bám lề trái | So với lề trái của cả vùng (tách nhầm trên trang nghiêng); ngưỡng 4 pt (tách nhầm do khung chữ OCR); không có điều kiện chồng dòng (tách phân số inline) |
+| Nối từ ngắt dòng cả qua ranh giới vùng trong một block; giữ gạch nối khi dạng có gạch xuất hiện trong tài liệu nhiều hơn dạng viết liền | Không nối qua vùng; chỉ giữ khi phần trước đã có gạch nối |
+| Gộp dòng text layer cùng hàng (chồng ≥ 80% chiều cao dòng cao hơn) theo chiều ngang, giữ thứ tự text layer cho các hàng | Xếp lại mọi dòng theo y (làm lệch tử số phân số); ngưỡng 50% so với dòng thấp hơn |
+| Mục outline gốc duy nhất ở trang 1 chỉ là tên sách khi PDF không có metadata title hoặc mục đó khớp title | Luôn coi là tên sách (mất "Part I") |
+| Block chỉ có số trang (Ả Rập/La Mã) trong 12% chiều cao trang sát mép trên/dưới thành header/footer | Để nguyên (số trang trang đầu lọt vào bản dịch) |
+| Nối đoạn qua cột khi đoạn trước kết thúc bằng chữ rồi dấu đóng nháy/ngoặc | Chỉ khi kết thúc bằng chữ |

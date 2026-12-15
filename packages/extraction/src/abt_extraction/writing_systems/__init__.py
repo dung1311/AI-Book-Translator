@@ -9,6 +9,7 @@ _UNSPACED = regex.compile(
     r"\u3000-\u303f\uff00-\uffef\u30fc]"
 )
 _SPACE = " "
+_HYPHENS = str.maketrans({"\u2010": "-", "\u2011": "-"})
 _RTL_LETTER = regex.compile(r"[\p{Arabic}\p{Hebrew}\p{Syriac}\p{Thaana}\p{Nko}]")
 _LETTER = regex.compile(r"\p{L}")
 _LEADING_PUNCTUATION = regex.compile(r"^(\s*)([.,:;!?\u060c\u061b\u061f\u06d4]+)")
@@ -28,6 +29,18 @@ def normalize_ideographs(text: str) -> str:
         such as fullwidth punctuation, are unchanged.
     """
     return _VARIANT_IDEOGRAPH.sub(lambda match: unicodedata.normalize("NFKC", match.group(0)), text)
+
+
+def normalize_hyphens(text: str) -> str:
+    """Replace the Unicode hyphen and non-breaking hyphen by the ASCII hyphen-minus.
+
+    Args:
+        text: Text from a PDF text layer.
+
+    Returns:
+        The text with U+2010 and U+2011 replaced by ``-``.
+    """
+    return text.translate(_HYPHENS)
 
 
 def normalize_presentation_forms(text: str) -> str:

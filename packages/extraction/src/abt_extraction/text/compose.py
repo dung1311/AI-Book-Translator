@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import regex
 
 from abt_contracts.ir.book import Box, FootnoteRefMark, LinkMark, Mark, MathMark, StyleMark
+from abt_extraction.text.hyphenation import Hyphenation
 from abt_extraction.text.spans import LinkTarget, Span, SpanKind
 from abt_extraction.writing_systems import (
     attach_marks,
@@ -125,24 +126,23 @@ def _fix_rtl_line(line: list[_Token]) -> None:
     last.text = last.text.rstrip() + punctuation
 
 
-def _join_lines(lines: list[list[_Token]], dehyphenate: list[bool]) -> list[_Token]:
-    """Concatenate line tokens, joining hyphenated words where allowed.
+def _join_lines(lines: list[list[_Token]], hyphenation: Hyphenation) -> list[_Token]:
+    """Concatenate line tokens, joining hyphenated words.
 
-    A line ending in a soft hyphen is always joined to the next line without the soft
-    hyphen, also across boxes; a line ending in a letter and ``-`` is joined when
-    allowed and the next line starts with a lowercase letter. Other text lines are
-    separated by ``writing_systems.separator``.
+    A line ending in a soft hyphen is joined to the next line without the soft hyphen;
+    a line ending in a letter and ``-`` is joined when the next line starts with a
+    lowercase letter, keeping the hyphen when ``hyphenation`` says it belongs to the
+    word. Other text lines are separated by ``writing_systems.separator``.
 
     Args:
         lines: Tokens of each line.
-        dehyphenate: For each line after the first, whether a hyphenated word may be
-            joined with the previous line.
+        hyphenation: Vocabulary of the document.
 
     Returns:
         Tokens of all lines with separators between lines.
     """
     joined: list[_Token] = []
-    for index, line in enumerate(lines):
+    for line in lines:
         if not line:
             continue
         if joined:
@@ -161,14 +161,13 @@ def _join_lines(lines: list[list[_Token]], dehyphenate: list[bool]) -> list[_Tok
                 previous.text = previous.text.rstrip()[: -len(_SOFT_HYPHEN)]
                 first.text = first.text.lstrip()
             elif (
-                dehyphenate[index - 1]
-                and match is not None
+                match is not None
                 and isinstance(previous, _Text)
                 and isinstance(first, _Text)
                 and _STARTS_LOWERCASE.match(first.text.lstrip())
             ):
                 stripped = previous.text.rstrip()
-                keep_hyphen = _HYPHEN in match.group(1)
+                keep_hyphen = hyphenation.keeps_hyphen(stripped, first.text)
                 previous.text = stripped if keep_hyphen else stripped[: -len(_HYPHEN)]
                 first.text = first.text.lstrip()
             elif isinstance(previous, _Text) and isinstance(first, _Text):
@@ -361,27 +360,24 @@ def _emit(tokens: list[_Token]) -> ComposedText:
     return ComposedText(text=body + trailing, marks=marks)
 
 
-def compose(boxes: list[tuple[int, list[list[Span]]]]) -> ComposedText:
+def compose(boxes: list[tuple[int, list[list[Span]]]], hyphenation: Hyphenation) -> ComposedText:
     """Compose the spans of a block into text with placeholders.
 
-    Lines inside a box are joined with hyphenation handling; boxes are joined with a
-    space.
+    Lines are joined with hyphenation handling, also across boxes.
 
     Args:
         boxes: For each box of the block, its 1-based page number and its lines of spans.
+        hyphenation: Vocabulary of the document.
 
     Returns:
         Composed text and marks.
     """
     lines: list[list[_Token]] = []
-    dehyphenate: list[bool] = []
-    for box_index, (page, box_lines) in enumerate(boxes):
-        for line_index, line in enumerate(box_lines):
-            if lines:
-                dehyphenate.append(not (line_index == 0 and box_index > 0))
+    for page, box_lines in boxes:
+        for line in box_lines:
             tokens = _line_tokens(line, page)
             _fix_rtl_line(tokens)
             lines.append(tokens)
-    tokens = _join_lines(lines, dehyphenate)
+    tokens = _join_lines(lines, hyphenation)
     _drop_full_coverage(tokens)
     return _emit(_segments(tokens))

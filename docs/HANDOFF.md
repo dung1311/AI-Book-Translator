@@ -19,6 +19,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
   - OCR theo vùng cho block có vài ký tự hỏng (ví dụ chỉ tiêu đề in đậm dùng font hỏng).
   - CJK: không chèn khoảng trắng giữa chữ Hán/Kana khi nối dòng; chuẩn hóa chữ Hán tương thích; tỷ lệ độ dài theo ngôn ngữ; bản dịch còn chữ Hán/chữ nguồn được dịch lại rồi gắn cờ; quy tắc tên riêng (Hán-Việt, Hepburn…).
   - RTL: thêm tiếng Ả Rập, Hebrew; cột đọc từ phải sang trái; sửa dấu câu đầu dòng. Chưa làm chữ dọc.
+  - Bộ PDF mẫu có đáp án và lệnh chấm điểm (`scripts/evaluate-extraction.sh`); sửa 8 lỗi trích xuất tìm ra (đoạn chỉ thụt đầu dòng bị gộp, gạch nối U+2010, số danh sách cuối câu, số trang lọt, "Part I"…), xem `docs/benchmarks/2026-12-15-extraction-fixtures.md`. Người dùng ít dùng bản scan, công thức giữ dạng ảnh.
 - **15/12/2026:**
   - vLLM: service `vllm` (profile `gpu-vllm`), benchmark gấp 4.5 lần Ollama, `batch_concurrency` theo runtime, đổi runtime thì sách local đổi model theo. Mặc định vẫn Ollama; container vLLM đang tắt, model đã tải ở `models/huggingface`.
   - Màn duyệt: khung bên phải có tab Thuật ngữ, Xưng hô, Văn phong.
@@ -61,7 +62,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), OCR trên bản scan thật (nghiêng, nhiễu), thứ tự đọc chữ dọc, từ điển Hán-Việt cho tên riêng, đưa mẫu CJK/RTL vào fixture.
+1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), xưng hô theo khoảng chương và kiểm tra xưng hô sau mỗi chương, sửa toàn cục (người dùng đã giao, 15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu.
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới

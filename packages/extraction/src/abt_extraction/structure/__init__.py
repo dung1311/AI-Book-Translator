@@ -56,7 +56,7 @@ class StructureDetector:
         return _NON_WORD.sub(" ", plain).casefold().strip()
 
     def apply(
-        self, blocks: list[ExtractedBlock], outline: list[OutlineEntry]
+        self, blocks: list[ExtractedBlock], outline: list[OutlineEntry], title: str
     ) -> list[ExtractedBlock]:
         """Return the blocks with chapter and section headings retyped.
 
@@ -66,12 +66,13 @@ class StructureDetector:
         Args:
             blocks: Blocks in reading order.
             outline: PDF outline entries in order.
+            title: Title in the PDF metadata; empty when absent.
 
         Returns:
             Blocks where chapter-level headings have type ``chapter`` and section-level
             headings type ``section``; other blocks are unchanged.
         """
-        depths = self._outline_depths(blocks, outline)
+        depths = self._outline_depths(blocks, outline, title)
         if depths is None:
             depths = self._numbering_depths(blocks)
         return [
@@ -82,18 +83,20 @@ class StructureDetector:
         ]
 
     def _outline_depths(
-        self, blocks: list[ExtractedBlock], outline: list[OutlineEntry]
+        self, blocks: list[ExtractedBlock], outline: list[OutlineEntry], title: str
     ) -> dict[int, int] | None:
         """Match outline entries to heading blocks.
 
         A single top-level entry targeting page 1 above deeper entries is a book title
-        and is ignored. Entries are matched in order to the best-scoring later heading
+        and is ignored, unless the PDF metadata has a title that the entry does not
+        match. Entries are matched in order to the best-scoring later heading
         block within ``page_tolerance`` pages of the entry's page; ties go to the
         earlier block.
 
         Args:
             blocks: Blocks in reading order.
             outline: PDF outline entries.
+            title: Title in the PDF metadata; empty when absent.
 
         Returns:
             Structure depth per matched block index, or ``None`` when the outline is
@@ -104,6 +107,9 @@ class StructureDetector:
             top = min(entry.level for entry in entries)
             roots = [entry for entry in entries if entry.level == top]
             if len(roots) != 1 or len(entries) == 1 or roots[0].page != 1:
+                break
+            book = self._key(title)
+            if book and not self._title_score(book, self._key(roots[0].title)):
                 break
             entries = [entry for entry in entries if entry.level != top]
         if not entries:

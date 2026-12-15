@@ -5,6 +5,7 @@ import regex
 from abt_contracts.ir.book import BlockLayout, Mark
 from abt_contracts.ir.extraction import ExtractedBlock
 from abt_contracts.ir.inspection import MergeSettings
+from abt_extraction.text.hyphenation import Hyphenation
 from abt_extraction.writing_systems import separator
 
 _PLACEHOLDER = regex.compile(r"<(/?)(m|fn|x)(\d+)(/?)>")
@@ -45,16 +46,19 @@ def _renumber(block: ExtractedBlock, offset: int) -> tuple[str, dict[str, Mark]]
     return text, marks
 
 
-def _join(first: ExtractedBlock, second: ExtractedBlock) -> ExtractedBlock:
+def _join(
+    first: ExtractedBlock, second: ExtractedBlock, hyphenation: Hyphenation
+) -> ExtractedBlock:
     """Join two parts of a paragraph into one block.
 
     A word broken by a soft hyphen or a hyphen at the end of the first part is joined
-    with the second part without the hyphen; other parts are joined with
-    ``writing_systems.separator``.
+    with the second part, without the hyphen unless ``hyphenation`` says it belongs to
+    the word; other parts are joined with ``writing_systems.separator``.
 
     Args:
         first: First part.
         second: Continuation.
+        hyphenation: Vocabulary of the document.
 
     Returns:
         Joined block with both layouts' boxes and the lower confidence.
@@ -68,7 +72,12 @@ def _join(first: ExtractedBlock, second: ExtractedBlock) -> ExtractedBlock:
     if head.endswith(_SOFT_HYPHEN):
         text = head[: -len(_SOFT_HYPHEN)] + second_text.lstrip()
     elif _ENDS_HYPHENATED.search(head):
-        text = head[: -len(_HYPHEN)] + second_text.lstrip()
+        kept = (
+            head
+            if hyphenation.keeps_hyphen(_plain(head), _plain(second_text))
+            else head[: -len(_HYPHEN)]
+        )
+        text = kept + second_text.lstrip()
     else:
         tail = second_text.lstrip()
         text = f"{head}{separator(_plain(head), _plain(tail))}{tail}"
@@ -143,6 +152,7 @@ class ParagraphMerger:
             Blocks with continued paragraphs joined and soft hyphens ending a text
             removed.
         """
+        hyphenation = Hyphenation(_plain(block.text) for block in blocks)
         result: list[ExtractedBlock] = []
         index = 0
         while index < len(blocks):
@@ -159,7 +169,7 @@ class ParagraphMerger:
                 if probe >= len(blocks) or not self._continues(current, blocks[probe]):
                     break
                 moved.extend(blocks[index:probe])
-                current = _join(current, blocks[probe])
+                current = _join(current, blocks[probe], hyphenation)
                 index = probe + 1
             result.append(current)
             result.extend(moved)
