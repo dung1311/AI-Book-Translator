@@ -40,13 +40,13 @@ class NotesStore:
             return session.get(BookProfile, book_id)
 
     def address(self, book_id: str) -> list[AddressTerm]:
-        """Return the forms of address of a book ordered by speaker and listener."""
+        """Return the forms of address of a book ordered by speaker, listener and chapter."""
         with self._sessions() as session:
             return list(
                 session.scalars(
                     select(AddressTerm)
                     .where(AddressTerm.book_id == book_id)
-                    .order_by(AddressTerm.speaker, AddressTerm.listener)
+                    .order_by(AddressTerm.speaker, AddressTerm.listener, AddressTerm.from_chapter)
                 )
             )
 
@@ -59,6 +59,7 @@ class NotesStore:
                 listener=row.listener,
                 self_term=row.self_term,
                 other_term=row.other_term,
+                from_chapter=row.from_chapter,
             )
             for row in self.address(book_id)
         ]
@@ -161,7 +162,6 @@ class NotesStore:
             for entry in result.address:
                 if (entry.speaker, entry.listener) in pairs:
                     continue
-                pairs.add((entry.speaker, entry.listener))
                 session.add(
                     AddressTerm(
                         book_id=book_id,
@@ -169,6 +169,7 @@ class NotesStore:
                         listener=entry.listener,
                         self_term=entry.self_term,
                         other_term=entry.other_term,
+                        from_chapter=entry.from_chapter,
                         origin=AUTO_ORIGIN,
                         created_at=stamp,
                         updated_at=stamp,
@@ -194,15 +195,30 @@ class NotesStore:
         return profile
 
     def save_address(
-        self, book_id: str, speaker: str, listener: str, self_term: str, other_term: str
+        self,
+        book_id: str,
+        speaker: str,
+        listener: str,
+        self_term: str,
+        other_term: str,
+        from_chapter: int,
     ) -> AddressTerm:
         """Create or change a form of address entered by the user.
+
+        Args:
+            book_id: Book identifier.
+            speaker: Speaking character.
+            listener: Character spoken to.
+            self_term: Word the speaker uses for themself.
+            other_term: Word the speaker uses for the listener.
+            from_chapter: First chapter the entry applies to; 0 for the whole book.
 
         Returns:
             The stored entry.
 
         Raises:
-            InvalidRequestError: If a field is empty or both characters are the same.
+            InvalidRequestError: If a field is empty, both characters are the same or
+                the chapter is negative.
             ConflictError: If the entry was created concurrently.
         """
         fields = [value.strip() for value in (speaker, listener, self_term, other_term)]
@@ -211,6 +227,8 @@ class NotesStore:
         speaker, listener, self_term, other_term = fields
         if speaker.casefold() == listener.casefold():
             raise InvalidRequestError("Speaker and listener must be different characters")
+        if from_chapter < 0:
+            raise InvalidRequestError("The first chapter of a form of address cannot be negative")
         stamp = now()
         try:
             with self._sessions.begin() as session:
@@ -219,11 +237,16 @@ class NotesStore:
                         AddressTerm.book_id == book_id,
                         AddressTerm.speaker == speaker,
                         AddressTerm.listener == listener,
+                        AddressTerm.from_chapter == from_chapter,
                     )
                 ).one_or_none()
                 if row is None:
                     row = AddressTerm(
-                        book_id=book_id, speaker=speaker, listener=listener, created_at=stamp
+                        book_id=book_id,
+                        speaker=speaker,
+                        listener=listener,
+                        from_chapter=from_chapter,
+                        created_at=stamp,
                     )
                     session.add(row)
                 row.self_term = self_term

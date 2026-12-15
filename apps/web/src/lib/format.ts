@@ -95,6 +95,59 @@ export const STEP_LABELS: Record<string, string> = {
   retranslate: "Đang dịch lại",
 };
 
+/** Return the chapters a form of address applies to, e.g. "từ chương 12". */
+export function addressChapters(fromChapter: number): string {
+  return fromChapter > 0 ? `từ chương ${fromChapter}` : "cả sách";
+}
+
+/** Draft text fields of a form of address being edited. */
+export interface AddressDraft {
+  speaker: string;
+  listener: string;
+  self_term: string;
+  other_term: string;
+  from_chapter: string;
+}
+
+export const EMPTY_ADDRESS: AddressDraft = {
+  speaker: "",
+  listener: "",
+  self_term: "",
+  other_term: "",
+  from_chapter: "",
+};
+
+/** Return whether a draft has every required field and a valid first chapter. */
+export function addressComplete(draft: AddressDraft): boolean {
+  const { from_chapter: chapter, ...required } = draft;
+  return (
+    Object.values(required).every((value) => value.trim()) &&
+    /^\d*$/.test(chapter.trim())
+  );
+}
+
+/** Convert a form of address into an editable draft. */
+export function addressDraft(entry: {
+  speaker: string;
+  listener: string;
+  self_term: string;
+  other_term: string;
+  from_chapter: number;
+}): AddressDraft {
+  return {
+    speaker: entry.speaker,
+    listener: entry.listener,
+    self_term: entry.self_term,
+    other_term: entry.other_term,
+    from_chapter: entry.from_chapter > 0 ? String(entry.from_chapter) : "",
+  };
+}
+
+/** Convert a draft into the request body of a saved form of address. */
+export function addressBody(draft: AddressDraft) {
+  return { ...draft, from_chapter: Number(draft.from_chapter.trim() || 0) };
+}
+
 export function reviewReason(reason: string): string {
   if (reason === "unchanged") return "bản dịch giống hệt bản gốc";
   if (reason === "lost formatting") return "mất in đậm, in nghiêng hoặc link so với bản gốc";
@@ -104,6 +157,8 @@ export function reviewReason(reason: string): string {
   if (letters) return `còn sót chữ gốc chưa dịch (${letters[1]})`;
   const stray = /^stray letters: (.+)$/.exec(reason);
   if (stray) return `có chữ nước ngoài không có trong bản gốc (${stray[1]})`;
+  const address = /^address: (.+)$/.exec(reason);
+  if (address) return `xưng hô chưa đúng (${address[1]})`;
   const ratio = /^length ratio ([\d.]+)$/.exec(reason);
   if (ratio) {
     return Number(ratio[1]) < 1 ? "bản dịch ngắn bất thường" : "bản dịch dài bất thường";

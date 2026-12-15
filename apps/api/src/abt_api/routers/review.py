@@ -16,27 +16,33 @@ from abt_api.schemas import (
     BoxOut,
     CellOut,
     ChoiceOut,
+    DecisionOut,
     DocumentOut,
     ExportIn,
     ExportInfo,
     MarkOut,
     PreviewOut,
+    ProposalDecision,
+    ProposalOut,
     QaOut,
     RevisionOut,
     TermIn,
     TermOut,
     TermSave,
 )
+from abt_contracts.events import API_ORIGIN
 from abt_contracts.ir.book import FootnoteRefMark, LinkMark, Mark
-from abt_contracts.ir.translation import RenderBlock, RenderDocument
+from abt_contracts.ir.translation import BlockTranslation, RenderBlock, RenderDocument
 from abt_library.errors import ConflictError
 from abt_library.services.documents import counts, now
 from abt_library.services.export import ExportOptions
 from abt_library.services.glossary import affected_blocks
+from abt_library.services.proposals import Proposal
 from abt_library.services.review import find_block
 from abt_rendering.layout import figure_rows
 from abt_rendering.tex import math_segments
 from abt_storage.models import Book, GlossaryTerm, Render
+from abt_translation.prompts import plain_text
 
 router = APIRouter(prefix="/api/books/{book_id}")
 
@@ -236,7 +242,7 @@ async def save_term(app: ServicesDep, book_id: str, request: TermSave) -> TermOu
         targets = [block.block_id for block in found if not block.manual]
         if targets:
             note = _TERM_NOTE.format(source=term.source, target=term.target)
-            await app.jobs.start_revision(book, targets, note)
+            await app.jobs.start_revision(book, targets, note, propose=True)
     return term_out(term, rendered)
 
 
@@ -245,6 +251,56 @@ def delete_term(app: ServicesDep, book_id: str, term_id: int) -> None:
     """Delete a glossary term; existing translations are kept."""
     app.book(book_id)
     app.glossary.delete(book_id, term_id)
+
+
+def _translation_text(translation: BlockTranslation) -> str:
+    """Return the plain text of a translation, joining table cells with `` | ``."""
+    if translation.cells is not None:
+        return " | ".join(plain_text(cell) for row in translation.cells for cell in row)
+    return plain_text(translation.text or "")
+
+
+def _proposal_out(proposal: Proposal, current: BlockTranslation) -> ProposalOut:
+    """Convert a proposal into its API model, comparing with the current translation."""
+    return ProposalOut(
+        id=proposal.id,
+        block_id=proposal.block_id,
+        page=proposal.page,
+        source=plain_text(proposal.source),
+        before=None
+        if current.text is None and current.cells is None
+        else _translation_text(current),
+        after=_translation_text(proposal.translation),
+        note=proposal.note,
+        stale=proposal.stale,
+    )
+
+
+@router.get("/proposals")
+def proposals(app: ServicesDep, book_id: str) -> list[ProposalOut]:
+    """Return the proposed translations of a book in reading order."""
+    app.book(book_id)
+    document = app.review.document(book_id)
+    current = {block.id: block.translation for block in document.blocks}
+    return [
+        _proposal_out(proposal, current[proposal.block_id])
+        for proposal in app.proposals.pending(book_id)
+    ]
+
+
+@router.post("/proposals/accept")
+def accept_proposals(app: ServicesDep, book_id: str, request: ProposalDecision) -> DecisionOut:
+    """Write proposed translations into the book; proposals of changed blocks are kept."""
+    app.book(book_id)
+    decision = app.proposals.accept(book_id, request.ids, API_ORIGIN)
+    return DecisionOut(applied=decision.applied, stale=decision.stale)
+
+
+@router.post("/proposals/reject", status_code=204)
+def reject_proposals(app: ServicesDep, book_id: str, request: ProposalDecision) -> None:
+    """Discard proposed translations."""
+    app.book(book_id)
+    app.proposals.reject(book_id, request.ids)
 
 
 def _read_qa(app: Services, render_id: str | None) -> QaOut | None:

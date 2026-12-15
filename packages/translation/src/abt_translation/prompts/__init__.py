@@ -70,8 +70,31 @@ def glossary_section(settings: TranslationSettings, entries: list[GlossaryEntry]
     return settings.glossary_prompt.format(entries=lines)
 
 
-def select_address(entries: list[AddressEntry], texts: list[str], limit: int) -> list[AddressEntry]:
-    """Return the forms of address whose speaker or listener is named in the texts.
+def address_in_chapter(entries: list[AddressEntry], chapter: int) -> list[AddressEntry]:
+    """Return the forms of address in force in a chapter.
+
+    Args:
+        entries: Forms of address of the book.
+        chapter: Chapter number; 0 for text before the first chapter.
+
+    Returns:
+        For each speaker and listener, the entry with the highest ``from_chapter`` not
+        above ``chapter``, in the order of ``entries``.
+    """
+    current: dict[tuple[str, str], AddressEntry] = {}
+    for entry in entries:
+        key = (entry.speaker, entry.listener)
+        if entry.from_chapter <= chapter and (
+            key not in current or entry.from_chapter > current[key].from_chapter
+        ):
+            current[key] = entry
+    return [entry for entry in entries if current.get((entry.speaker, entry.listener)) is entry]
+
+
+def select_address(
+    entries: list[AddressEntry], texts: list[str], limit: int, chapter: int
+) -> list[AddressEntry]:
+    """Return the forms of address in force whose speaker or listener is named in the texts.
 
     Entries naming both characters come first.
 
@@ -79,10 +102,12 @@ def select_address(entries: list[AddressEntry], texts: list[str], limit: int) ->
         entries: Forms of address of the book.
         texts: Item and context texts of a batch.
         limit: Most entries returned.
+        chapter: Chapter number of the batch.
 
     Returns:
         Selected entries.
     """
+    entries = address_in_chapter(entries, chapter)
     plain = [plain_text(text) for text in texts]
 
     def named(name: str) -> bool:
@@ -101,6 +126,7 @@ def notes_section(
     settings: TranslationSettings,
     notes: BookNotes | None,
     texts: list[str],
+    chapter: int,
     references: list[MemoryReference] | None = None,
 ) -> str:
     """Build the book notes section of a user message.
@@ -109,6 +135,7 @@ def notes_section(
         settings: Translation settings.
         notes: Book notes, or ``None`` when the book has none.
         texts: Item and context texts of the batch, used to select forms of address.
+        chapter: Chapter number of the batch, used to select forms of address.
         references: Approved translations of similar passages, or ``None``.
 
     Returns:
@@ -128,7 +155,7 @@ def notes_section(
         parts.append(templates.summary.format(text=notes.summary.strip()))
     if notes.style.strip():
         parts.append(templates.style.format(text=notes.style.strip()))
-    address = select_address(notes.address, texts, templates.max_address_entries)
+    address = select_address(notes.address, texts, templates.max_address_entries, chapter)
     if address:
         lines = "\n".join(
             templates.address_entry.format(

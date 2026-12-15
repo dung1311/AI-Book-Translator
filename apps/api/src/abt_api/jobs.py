@@ -300,8 +300,16 @@ class JobService:
             handle = await self._running_handle(book)
             await handle.terminate("Book deleted")
 
-    async def start_revision(self, book: Book, block_ids: list[str], note: str) -> None:
+    async def start_revision(
+        self, book: Book, block_ids: list[str], note: str, propose: bool
+    ) -> None:
         """Start a workflow translating blocks again after a glossary change.
+
+        Args:
+            book: Book row.
+            block_ids: Blocks to translate again.
+            note: Revision note.
+            propose: Whether the new translations wait for the user as proposals.
 
         Raises:
             ConflictError: If the book's pipeline is running.
@@ -317,6 +325,7 @@ class JobService:
                 block_ids=block_ids,
                 note=note,
                 options=self._options(),
+                propose=propose,
             ),
             id=workflow_id(JobKind.REVISION, job.job_id),
             task_queue=WORKFLOW_QUEUE,

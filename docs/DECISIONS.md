@@ -372,3 +372,17 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Mục outline gốc duy nhất ở trang 1 chỉ là tên sách khi PDF không có metadata title hoặc mục đó khớp title | Luôn coi là tên sách (mất "Part I") |
 | Block chỉ có số trang (Ả Rập/La Mã) trong 12% chiều cao trang sát mép trên/dưới thành header/footer | Để nguyên (số trang trang đầu lọt vào bản dịch) |
 | Nối đoạn qua cột khi đoạn trước kết thúc bằng chữ rồi dấu đóng nháy/ngoặc | Chỉ khi kết thúc bằng chữ |
+
+## Xưng hô theo chương, kiểm tra xưng hô, sửa toàn cục có duyệt (15/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Mỗi mục xưng hô có `from_chapter` (0 = cả sách); mục sau của cùng cặp thay mục trước từ chương của nó. Số chương đếm heading `chapter` như batch dịch, nên khớp số "Chương N/M" ở trạng thái job | Khoảng chương có cả điểm đầu và điểm cuối (dễ hở/chồng khoảng); gắn xưng hô theo block |
+| Model tự thêm dòng "from chapter: N" khi thấy quan hệ đổi, dựa trên 3 đoạn trích rải đều trong sách có ghi số chương; mục sớm nhất luôn áp dụng từ đầu sách, mục trùng từ với mục trước bị bỏ | Hỏi model riêng cho từng chương (tốn N lần request) |
+| Kiểm tra xưng hô chạy một activity sau khi dịch xong và trước khi dựng PDF, xét từng chương với bảng đang hiệu lực ở chương đó; kết quả là lý do review `address: …` | Chạy sau mỗi chương trong lúc dịch (các batch của nhiều chương chạy song song nên "chương xong" không rõ thời điểm; thêm phức tạp cho workflow) |
+| Model chỉ khai `<id> \| người nói -> người nghe \| self/listener \| từ đã dùng`; code tra từ đúng trong bảng của đúng cặp và vai, chỉ giữ cờ khi từ đã dùng khác từ đúng, nằm giữa dấu thoại, không theo sau bởi `third_person_words` hay chữ viết hoa (danh xưng trước tên), không bắt đầu bằng `plural_prefixes`; lý do review do code viết | Tin nguyên văn model (lần thử đầu với qwen3.5 9B: 21 cờ, đa số nhầm lời kể, "ông ấy", "chúng tôi"); để model tự nêu từ đúng (model so nhầm vai: lấy "tôi" so với từ gọi người nghe) |
+| Kiểm tra xưng hô mặc định chỉ chạy với hồ sơ cloud (`address_check.profiles`) | Chạy cả với model cục bộ (qwen3.5 9B cho 0, 0, 3 cờ qua 3 lần chạy trên cùng sách, đôi khi lặp tới giới hạn token; tốn GPU mà không đáng tin) |
+| Reply bị cắt ở giới hạn token: bỏ qua nhóm đoạn đó, ghi log cảnh báo kèm số request bỏ qua, như bước chuẩn bị | Làm hỏng cả job |
+| Đổi thuật ngữ có dịch lại tạo đề xuất (`revision_proposals`), không ghi thẳng vào bản dịch; nhận thì ghi revision vào lịch sử; đề xuất của đoạn đã đổi sau đó không nhận được | Ghi thẳng như trước (không xem được diff); hỏi lại từng đoạn trước khi dịch |
+| Diff theo từ, tính ở trình duyệt (LCS) | Diff theo ký tự (khó đọc với tiếng Việt có dấu); diff ở server |
+| Dịch lại một đoạn (menu chuột phải) vẫn áp dụng ngay | Cũng qua đề xuất (thêm một bước cho thao tác người dùng đã chủ động chọn) |

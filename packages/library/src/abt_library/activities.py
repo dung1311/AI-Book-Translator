@@ -35,6 +35,7 @@ from abt_contracts.ir.translation import Genre, RenderDocument
 from abt_library import keys
 from abt_library.errors import AppError
 from abt_library.infrastructure import Infrastructure
+from abt_library.services.address_check import AddressChecker, apply_flags
 from abt_library.services.documents import (
     BookStore,
     manual_texts,
@@ -45,6 +46,8 @@ from abt_library.services.documents import (
 from abt_library.services.export import ExportService
 from abt_library.services.notes import NotesStore
 from abt_library.services.preparation import Preparer, WebResearcher, book_identity
+from abt_library.services.profiles import profile_key
+from abt_library.services.proposals import ProposalStore
 from abt_library.services.reextraction import match_blocks, remap_records
 from abt_library.services.review import apply_retranslations
 from abt_library.services.translation import TranslatorFactory
@@ -79,6 +82,7 @@ _CACHED_RESEARCH = "Dùng kết quả tra cứu web đã lưu"
 _FINAL = frozenset({JobStatus.DONE, JobStatus.FAILED, JobStatus.CANCELLED})
 _TRANSLATE_PURPOSE = "translate"
 _PREPARE_PURPOSE = "prepare"
+_ADDRESS_CHECK_PURPOSE = "address_check"
 
 _log = logging.getLogger(__name__)
 
@@ -154,6 +158,7 @@ class Activities:
         self._translators = translators
         self._exporter = exporter
         self._notes = notes
+        self._proposals = ProposalStore(infra.sessions, books)
         self._work = settings.infrastructure.work_dir
 
     @activity.defn(name=Activity.SET_STATUS)
@@ -535,6 +540,66 @@ class Activities:
 
         self._books.write_render(book.id, replace, [])
 
+    @activity.defn(name=Activity.CHECK_ADDRESS)
+    def check_address(self, job: JobRef) -> int:
+        """Mark translated dialogue that contradicts the book's forms of address.
+
+        Books of genres outside ``address_check.genres``, of profiles outside
+        ``address_check.profiles``, without forms of address or without a render IR
+        are left as they are.
+
+        Returns:
+            Number of flagged blocks.
+        """
+        book = self._books.get(job.book_id)
+        settings = self._settings.address_check
+        notes = self._notes.book_notes(book.id)
+        if book.genre not in settings.genres or profile_key(book.profile) not in settings.profiles:
+            return 0
+        if notes is None or not notes.address:
+            return 0
+        if book.render_ir_key is None:
+            return 0
+        checked = self._books.render_document(book)
+        usage = [0, 0, 0]
+        with (
+            _heartbeating(self._settings.jobs.heartbeat_interval_s),
+            self._translators.provider(book) as (_translation, provider),
+        ):
+
+            def complete(system: str, user: str) -> str:
+                result = provider.complete(system, user)
+                usage[0] += 1
+                usage[1] += result.tokens_in
+                usage[2] += result.tokens_out
+                return result.text
+
+            checker = AddressChecker(settings, self._settings.preparation.dialogue_marks)
+            flags = checker.check(complete, checked, notes.address)
+
+        def update_render(current: RenderDocument | None) -> RenderDocument:
+            return apply_flags(current or checked, checked, flags)
+
+        self._books.write_render(book.id, update_render, [])
+        with self._infra.sessions.begin() as session:
+            session.execute(
+                update(Job)
+                .where(Job.id == job.job_id)
+                .values(
+                    requests=Job.requests + usage[0],
+                    tokens_in=Job.tokens_in + usage[1],
+                    tokens_out=Job.tokens_out + usage[2],
+                )
+            )
+            add_events(session, _usage_event(job, book, _ADDRESS_CHECK_PURPOSE, *usage))
+        _log.info(
+            "Address check flagged %d block(s) of book %s; %d truncated request(s) ignored",
+            len(flags),
+            book.id,
+            checker.skipped,
+        )
+        return len(flags)
+
     @activity.defn(name=Activity.APPLY_REVISION)
     def apply_revision(self, data: ApplyInput) -> None:
         """Write the translations of a revision's blocks into the render IR."""
@@ -544,6 +609,16 @@ class Activities:
             outcome = self._outcome(translator, document, data.job.job_id, data.block_ids)
             results = translator.block_translations(document, data.block_ids, outcome)
         apply_retranslations(self._books, book.id, results, data.note, _workflow_id())
+
+    @activity.defn(name=Activity.PROPOSE_REVISION)
+    def propose_revision(self, data: ApplyInput) -> None:
+        """Store the translations of a revision's blocks as proposals."""
+        book = self._books.get(data.job.book_id)
+        document = self._books.source_document(book)
+        with self._translators.open(book) as translator:
+            outcome = self._outcome(translator, document, data.job.job_id, data.block_ids)
+            results = translator.block_translations(document, data.block_ids, outcome)
+        self._proposals.store(book.id, self._books.render_document(book), results, data.note)
 
     @activity.defn(name=Activity.RETRANSLATE_BLOCK)
     def retranslate_block(self, data: BlockInput) -> None:
@@ -629,14 +704,21 @@ class Activities:
         """Return the activity methods served on a task queue."""
         by_queue: dict[str, list[Callable[..., Any]]] = {
             "cpu": [self.extract, self.reextract, self.render],
-            "gpu": [self.prepare_book, self.translate_batch, self.retranslate_block],
+            "gpu": [
+                self.prepare_book,
+                self.translate_batch,
+                self.retranslate_block,
+                self.check_address,
+            ],
             "io": [
                 self.set_status,
                 self.prepare_book,
                 self.plan_translation,
                 self.translate_batch,
                 self.assemble_translation,
+                self.check_address,
                 self.apply_revision,
+                self.propose_revision,
                 self.retranslate_block,
             ],
         }

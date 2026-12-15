@@ -4,7 +4,7 @@ import hashlib
 import logging
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from urllib.parse import urlparse
 
@@ -160,12 +160,14 @@ class Address:
         listener: Character spoken to.
         self_term: Word for the speaker.
         other_term: Word for the listener.
+        from_chapter: First chapter the form applies to; 0 for the whole book.
     """
 
     speaker: str
     listener: str
     self_term: str
     other_term: str
+    from_chapter: int = 0
 
 
 @dataclass
@@ -202,6 +204,23 @@ def text_blocks(document: BookDocument) -> list[str]:
         for block in document.blocks
         if block.type in _TEXT_TYPES and plain_text(block.text).strip()
     ]
+
+
+def numbered_blocks(document: BookDocument) -> list[tuple[int, str]]:
+    """Return the plain text of every prose block with its chapter number.
+
+    The chapter number counts the non-empty chapter headings before or at the block,
+    as translation batches do; text before the first chapter is chapter 0.
+    """
+    numbered: list[tuple[int, str]] = []
+    chapter = 0
+    for block in document.blocks:
+        text = plain_text(block.text).strip()
+        if block.type == BlockType.CHAPTER and text:
+            chapter += 1
+        if block.type in _TEXT_TYPES and text:
+            numbered.append((chapter, text))
+    return numbered
 
 
 def chapter_texts(document: BookDocument) -> list[str]:
@@ -352,19 +371,55 @@ def parse_translations(reply: str) -> dict[str, str]:
 
 
 def parse_address(reply: str) -> list[Address]:
-    """Parse ``<speaker> -> <listener> | <self> | <other>`` lines."""
+    """Parse ``<speaker> -> <listener> [| <first chapter>] | <self> | <other>`` lines."""
     found = []
     for line in _lines(reply):
         fields = [
             _LABEL.sub("", part.strip()).strip()
             for part in _ARROWS.sub(f" {_PAIR_SEPARATOR} ", line).split(_FIELD_SEPARATOR)
         ]
+        from_chapter = 0
+        if len(fields) == 4 and fields[1].isdecimal():
+            from_chapter = int(fields[1])
+            del fields[1]
         if len(fields) != 3 or _PAIR_SEPARATOR not in fields[0] or _BLANK in fields[1:]:
             continue
         speaker, listener = (part.strip() for part in fields[0].split(_PAIR_SEPARATOR, 1))
         if speaker and listener and fields[1] and fields[2]:
-            found.append(Address(speaker, listener, fields[1], fields[2]))
+            found.append(Address(speaker, listener, fields[1], fields[2], from_chapter))
     return found
+
+
+def address_changes(entries: list[Address]) -> list[Address]:
+    """Return the forms of address of each pair as a chain of changes.
+
+    The earliest entry of a speaker and listener applies from the start of the book,
+    and a later entry is kept only when its words differ from the one before it.
+
+    Args:
+        entries: Parsed forms of address in reply order.
+
+    Returns:
+        Entries ordered by speaker, listener and first chapter.
+    """
+    chains: dict[tuple[str, str], dict[int, Address]] = {}
+    for entry in entries:
+        chains.setdefault((entry.speaker, entry.listener), {})[entry.from_chapter] = entry
+    result: list[Address] = []
+    for chain in chains.values():
+        previous: Address | None = None
+        for chapter in sorted(chain):
+            entry = chain[chapter]
+            if previous is None:
+                entry = replace(entry, from_chapter=0)
+            elif (entry.self_term, entry.other_term) == (
+                previous.self_term,
+                previous.other_term,
+            ):
+                continue
+            result.append(entry)
+            previous = entry
+    return result
 
 
 class WebResearcher:
@@ -638,16 +693,18 @@ class Preparer:
         return groups[: self._settings.max_characters]
 
     def pairs(
-        self, blocks: list[str], groups: list[CharacterGroup]
-    ) -> list[tuple[str, str, list[str]]]:
+        self, blocks: list[tuple[int, str]], groups: list[CharacterGroup]
+    ) -> list[tuple[str, str, list[tuple[int, str]]]]:
         """Find character pairs that appear together near dialogue, with excerpts.
 
         Args:
-            blocks: Prose blocks of the book.
+            blocks: Prose blocks of the book with their chapter numbers.
             groups: Characters with their names.
 
         Returns:
-            ``(first, second, excerpts)`` display names for the most frequent pairs.
+            ``(first, second, excerpts)`` display names for the most frequent pairs;
+            the ``evidence_per_pair`` excerpts are ``(chapter, text)`` windows spread
+            evenly over the pair's windows in reading order.
         """
         settings = self._settings
         patterns = {
@@ -661,46 +718,58 @@ class Preparer:
                 if any(pattern.search(text) for pattern in alias_patterns)
             }
 
+        def window(start: int) -> str:
+            texts = (text for _chapter, text in blocks[start : start + settings.pair_window_blocks])
+            return " ".join(texts)
+
         marks = set(settings.dialogue_marks)
-        counts: Counter[tuple[str, str]] = Counter()
-        evidence: dict[tuple[str, str], list[str]] = {}
-        for start in range(len(blocks)):
-            window = " ".join(blocks[start : start + settings.pair_window_blocks])
-            if not marks.intersection(window):
+        starts: dict[tuple[str, str], list[int]] = {}
+        for start, (_chapter, text) in enumerate(blocks):
+            joined = window(start)
+            if not marks.intersection(joined):
                 continue
-            present = mentioned(blocks[start])
+            present = mentioned(text)
             if not present:
                 continue
-            for first, second in combinations(sorted(present | mentioned(window)), 2):
-                key = (first, second)
-                counts[key] += 1
-                excerpts = evidence.setdefault(key, [])
-                if len(excerpts) < settings.evidence_per_pair:
-                    excerpts.append(window[: settings.evidence_chars])
-        return [
-            (first, second, evidence[(first, second)])
-            for (first, second), _count in counts.most_common(settings.max_pairs)
-        ]
+            for pair in combinations(sorted(present | mentioned(joined)), 2):
+                starts.setdefault(pair, []).append(start)
+        ranked = sorted(starts.items(), key=lambda row: -len(row[1]))[: settings.max_pairs]
+        result = []
+        for (first, second), found in ranked:
+            count = min(settings.evidence_per_pair, len(found))
+            picked = [
+                found[(index * (len(found) - 1)) // max(count - 1, 1)] for index in range(count)
+            ]
+            excerpts = [
+                (blocks[start][0], window(start)[: settings.evidence_chars])
+                for start in dict.fromkeys(picked)
+            ]
+            result.append((first, second, excerpts))
+        return result
 
     def address(
         self,
         complete: Complete,
         brief: Brief,
         groups: list[CharacterGroup],
-        pairs: list[tuple[str, str, list[str]]],
+        pairs: list[tuple[str, str, list[tuple[int, str]]]],
         progress: Callable[[], None],
     ) -> list[Address]:
         """Decide the forms of address of character pairs in both directions.
+
+        The model may add an entry starting at a later chapter when a pair's forms of
+        address change during the book.
 
         Args:
             complete: Chat completion function.
             brief: Book brief.
             groups: Characters with their names.
-            pairs: Character pairs with excerpts.
+            pairs: Character pairs with ``(chapter, text)`` excerpts.
             progress: Called after each request.
 
         Returns:
-            Forms of address between known characters, keyed by display names.
+            Forms of address between known characters, keyed by display names, as
+            chains of changes (see ``address_changes``).
         """
         roles = {
             alias: character
@@ -719,12 +788,15 @@ class Preparer:
             for group in groups
         )
         known = {alias.casefold(): group.name for group in groups for alias in group.aliases}
-        found: dict[tuple[str, str], Address] = {}
+        found: list[Address] = []
         for start in range(0, len(pairs), self._settings.pair_batch):
             batch = pairs[start : start + self._settings.pair_batch]
             excerpts = "\n\n".join(
                 f"{first} / {second}:\n"
-                + "\n".join(f"<<<\n{excerpt}\n>>>" for excerpt in pair_excerpts)
+                + "\n".join(
+                    self._prompts.address_excerpt.format(chapter=chapter, text=excerpt)
+                    for chapter, excerpt in pair_excerpts
+                )
                 for first, second, pair_excerpts in batch
             )
             lines = "\n".join(
@@ -743,11 +815,9 @@ class Preparer:
                 speaker = known.get(entry.speaker.casefold())
                 listener = known.get(entry.listener.casefold())
                 if speaker and listener and speaker != listener:
-                    found[(speaker, listener)] = Address(
-                        speaker, listener, entry.self_term, entry.other_term
-                    )
+                    found.append(replace(entry, speaker=speaker, listener=listener))
             progress()
-        return list(found.values())
+        return address_changes(found)
 
     def style(self, complete: Complete, genre: Genre, blocks: list[str], summary: str) -> str:
         """Write the style guide of a book from evenly spaced excerpts."""
@@ -816,7 +886,9 @@ class Preparer:
         address: list[Address] = []
         if genre == Genre.LITERARY:
             groups = self.characters(brief, terms)
-            address = self.address(complete, brief, groups, self.pairs(blocks, groups), step)
+            address = self.address(
+                complete, brief, groups, self.pairs(numbered_blocks(document), groups), step
+            )
         style = self.style(complete, genre, blocks, brief.summary)
         progress(total, total)
         return Preparation(

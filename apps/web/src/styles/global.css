@@ -1521,7 +1521,7 @@ mark {
 }
 
 .address-toolbar {
-  grid-template-columns: 1fr 1fr 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr 1fr 1fr 0.8fr auto;
 }
 
 .notes-table {
@@ -1613,4 +1613,52 @@ mark {
 
 .history-row > :first-child {
   flex: 1;
+}
+
+.proposal-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.proposal {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.proposal-head {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+  background: none;
+  border: 0;
+  padding: 0 0 6px;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+}
+
+.proposal-diff {
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.proposal-diff del {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.proposal-diff ins {
+  text-decoration: none;
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.proposal-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
 }

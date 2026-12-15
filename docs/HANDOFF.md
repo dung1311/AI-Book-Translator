@@ -20,6 +20,8 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
   - CJK: không chèn khoảng trắng giữa chữ Hán/Kana khi nối dòng; chuẩn hóa chữ Hán tương thích; tỷ lệ độ dài theo ngôn ngữ; bản dịch còn chữ Hán/chữ nguồn được dịch lại rồi gắn cờ; quy tắc tên riêng (Hán-Việt, Hepburn…).
   - RTL: thêm tiếng Ả Rập, Hebrew; cột đọc từ phải sang trái; sửa dấu câu đầu dòng. Chưa làm chữ dọc.
   - Bộ PDF mẫu có đáp án và lệnh chấm điểm (`scripts/evaluate-extraction.sh`); sửa 8 lỗi trích xuất tìm ra (đoạn chỉ thụt đầu dòng bị gộp, gạch nối U+2010, số danh sách cuối câu, số trang lọt, "Part I"…), xem `docs/benchmarks/2026-12-15-extraction-fixtures.md`. Người dùng ít dùng bản scan, công thức giữ dạng ảnh.
+  - Xưng hô theo chương (`from_chapter`, migration 0005) và bước kiểm tra xưng hô sau khi dịch (activity `check_address`, patch `address-check`, cấu hình `address_check` trong app.yaml; mặc định chỉ chạy với hồ sơ cloud, cần đo lại khi có API key).
+  - Sửa toàn cục có duyệt: đổi thuật ngữ có dịch lại tạo đề xuất (`revision_proposals`, migration 0006, activity `propose_revision`); trang duyệt có nút "Đề xuất (N)" với diff theo từ.
 - **15/12/2026:**
   - vLLM: service `vllm` (profile `gpu-vllm`), benchmark gấp 4.5 lần Ollama, `batch_concurrency` theo runtime, đổi runtime thì sách local đổi model theo. Mặc định vẫn Ollama; container vLLM đang tắt, model đã tải ở `models/huggingface`.
   - Màn duyệt: khung bên phải có tab Thuật ngữ, Xưng hô, Văn phong.
@@ -62,7 +64,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), xưng hô theo khoảng chương và kiểm tra xưng hô sau mỗi chương, sửa toàn cục (người dùng đã giao, 15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu.
+1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key). Người dùng chấp nhận công thức dạng ảnh (15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu. Nếu thay đổi trích xuất làm kết quả tệ đi so với bản trước, đề xuất quay về bản cũ (người dùng dặn 15/12/2026).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới

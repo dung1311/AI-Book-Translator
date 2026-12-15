@@ -33,6 +33,8 @@ REVIEW_MESSAGE = "Chờ duyệt ghi chú dịch"
 CHAPTER_MESSAGE = "Chương {number}/{count}: {title}"
 PREPARATION_PATCH = "book-preparation"
 CHAPTERS_PATCH = "chapter-progress"
+ADDRESS_CHECK_PATCH = "address-check"
+ADDRESS_CHECK_MESSAGE = "Kiểm tra xưng hô"
 
 _NON_RETRYABLE = [
     "TranslationError",
@@ -191,6 +193,8 @@ class BookJobWorkflow:
                 if workflow.patched(PREPARATION_PATCH):
                     await self._prepare(pipeline, data.review_notes)
             await self._translate(pipeline, data)
+            if workflow.patched(ADDRESS_CHECK_PATCH):
+                await self._check_address(pipeline)
             self._message = ""
             await self._wait_unpaused(pipeline, JobStep.RENDER)
             await pipeline.status(JobStatus.RUNNING, JobStep.RENDER, total=0)
@@ -260,6 +264,20 @@ class BookJobWorkflow:
             self._paused = True
             await pipeline.status(JobStatus.PAUSED, JobStep.PREPARE, message=REVIEW_MESSAGE)
             await workflow.wait_condition(lambda: not self._paused)
+
+    async def _check_address(self, pipeline: _Pipeline) -> None:
+        """Mark translated dialogue that contradicts the book's forms of address."""
+        self._message = ADDRESS_CHECK_MESSAGE
+        await self._wait_unpaused(pipeline, JobStep.TRANSLATE)
+        await pipeline.status(JobStatus.RUNNING, JobStep.TRANSLATE, message=self._message)
+        await pipeline.call(
+            Activity.CHECK_ADDRESS,
+            pipeline.job,
+            queue_for(self._profile),
+            pipeline.options.prepare_timeout_s,
+            heartbeat=True,
+            result_type=int,
+        )
 
     async def _enter_chapter(self, pipeline: _Pipeline, chapter: ChapterPlan, count: int) -> None:
         """Record the chapter being translated in the job status message."""
@@ -346,6 +364,15 @@ class RevisionWorkflow:
                 pending.add(pipeline.start_batch(index, data.profile, data.block_ids))
             for handle in pending:
                 await handle
+            if data.propose:
+                await pipeline.call(
+                    Activity.PROPOSE_REVISION,
+                    ApplyInput(job=data.job, block_ids=data.block_ids, note=data.note),
+                    TaskQueue.IO,
+                    data.options.short_timeout_s,
+                )
+                await pipeline.status(JobStatus.DONE)
+                return
             await pipeline.call(
                 Activity.APPLY_REVISION,
                 ApplyInput(job=data.job, block_ids=data.block_ids, note=data.note),

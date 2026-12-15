@@ -196,6 +196,31 @@ class BlockRevision(Base):
     created_at: Mapped[datetime]
 
 
+class RevisionProposal(Base):
+    """A model translation of a block waiting for the user to accept or reject it.
+
+    Attributes:
+        id: Autoincrement identifier.
+        book_id: Owning book.
+        block_id: Block identifier in the render IR.
+        previous_text: Translation of the block when the proposal was made.
+        translation: Proposed ``BlockTranslation`` as JSON.
+        note: Description of the change, such as the glossary term that caused it.
+        created_at: Proposal time.
+    """
+
+    __tablename__ = "revision_proposals"
+    __table_args__ = (UniqueConstraint("book_id", "block_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    book_id: Mapped[str] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
+    block_id: Mapped[str] = mapped_column(String(64))
+    previous_text: Mapped[str | None] = mapped_column(Text)
+    translation: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime]
+
+
 class GlossaryTerm(Base):
     """Required translation of a term in one book.
 
@@ -259,13 +284,22 @@ class AddressTerm(Base):
         listener: Character spoken to.
         self_term: Word the speaker uses for themself.
         other_term: Word the speaker uses for the listener.
+        from_chapter: First chapter the entry applies to; 0 for the whole book.
         origin: ``manual`` or ``auto``.
         created_at: Creation time.
         updated_at: Last change time.
     """
 
     __tablename__ = "address_terms"
-    __table_args__ = (UniqueConstraint("book_id", "speaker", "listener"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "book_id",
+            "speaker",
+            "listener",
+            "from_chapter",
+            name="address_terms_book_id_speaker_listener_from_chapter_key",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     book_id: Mapped[str] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), index=True)
@@ -273,6 +307,7 @@ class AddressTerm(Base):
     listener: Mapped[str] = mapped_column(Text)
     self_term: Mapped[str] = mapped_column(Text)
     other_term: Mapped[str] = mapped_column(Text)
+    from_chapter: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     origin: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]

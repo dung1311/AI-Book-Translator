@@ -135,8 +135,9 @@ def _selected_batches(
         settings: Batch limits.
 
     Returns:
-        Batches of selected items; the context of a batch is the text of up to
-        ``context_blocks`` non-cell items preceding its first item in ``items``.
+        Batches of selected items, starting a new batch at each chapter heading; the
+        context of a batch is the text of up to ``context_blocks`` non-cell items
+        preceding its first item in ``items``.
     """
     batches: list[Batch] = []
     current: list[Item] = []
@@ -147,8 +148,8 @@ def _selected_batches(
         selected = item.block_id in wanted
         full = len(current) >= settings.max_items
         too_long = chars + len(item.text) > settings.max_source_chars
-        if current and (not selected or full or too_long):
-            batches.append(Batch(items=current, context=context))
+        if current and (not selected or full or too_long or item.chapter_start):
+            batches.append(Batch(items=current, context=context, chapter=current[0].chapter))
             current, chars = [], 0
         if selected:
             if not current:
@@ -158,7 +159,7 @@ def _selected_batches(
         if item.cell is None:
             previous.append(item.text)
     if current:
-        batches.append(Batch(items=current, context=context))
+        batches.append(Batch(items=current, context=context, chapter=current[0].chapter))
     return batches
 
 
@@ -213,7 +214,7 @@ class Translator:
     def _key(self, item: Item, context: list[str]) -> str:
         """Return the cache key of an item in its batch context."""
         entries = select_glossary(self._glossary, [item])
-        notes = notes_section(self._settings, self._notes, [item.text, *context])
+        notes = notes_section(self._settings, self._notes, [item.text, *context], item.chapter)
         extra = [glossary_section(self._settings, entries)] if entries else []
         if notes:
             extra.append(notes)
@@ -240,7 +241,11 @@ class Translator:
             User message with the glossary entries and notes that concern the items.
         """
         notes = notes_section(
-            self._settings, self._notes, [*(item.text for item in items), *context], references
+            self._settings,
+            self._notes,
+            [*(item.text for item in items), *context],
+            items[0].chapter,
+            references,
         )
         return user_prompt(
             self._settings, items, context, select_glossary(self._glossary, items), notes
