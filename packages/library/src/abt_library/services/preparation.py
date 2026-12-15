@@ -204,6 +204,22 @@ def text_blocks(document: BookDocument) -> list[str]:
     ]
 
 
+def chapter_texts(document: BookDocument) -> list[str]:
+    """Return the plain prose text of each chapter in reading order.
+
+    Text before the first chapter heading belongs to the first chapter; a book
+    without chapter headings is one chapter.
+    """
+    chapters: list[list[str]] = [[]]
+    for block in document.blocks:
+        if block.type == BlockType.CHAPTER and any(chapters[-1]):
+            chapters.append([])
+        text = plain_text(block.text).strip()
+        if block.type in _TEXT_TYPES and text:
+            chapters[-1].append(text)
+    return ["\n".join(texts) for texts in chapters if texts]
+
+
 def _chunks(blocks: list[str], size: int, limit: int) -> list[str]:
     """Group blocks into chunks of about ``size`` characters, sampling at most ``limit``."""
     chunks: list[str] = []
@@ -519,22 +535,29 @@ class Preparer:
         complete: Complete,
         genre: Genre,
         blocks: list[str],
+        chapters: list[str],
         summary: str,
         excluded: set[str],
         progress: Callable[[], None],
     ) -> list[Term]:
         """Extract, count and translate the glossary terms of a book.
 
+        A term is kept when it occurs at least ``min_term_count`` times; in a book of
+        several chapters, a term found in a single chapter also needs
+        ``min_single_chapter_count`` occurrences. Terms are ranked by the number of
+        chapters they occur in, then by occurrences, and the first ``max_terms`` kept.
+
         Args:
             complete: Chat completion function.
             genre: Book genre.
             blocks: Prose blocks of the book.
+            chapters: Prose text of each chapter.
             summary: Book summary sent with the translation requests.
             excluded: Folded source terms that already have a translation.
             progress: Called after each request.
 
         Returns:
-            Terms kept after counting, most frequent first.
+            Terms kept after counting, in rank order.
         """
         settings = self._settings
         kinds: dict[str, Counter[str]] = {}
@@ -552,13 +575,20 @@ class Preparer:
                 spelling.setdefault(folded, term)
             progress()
         full_text = "\n".join(blocks)
-        counted: list[tuple[str, str, int]] = []
+        several = len(chapters) > 1
+        ranked: list[tuple[int, int, str, str]] = []
         for folded, votes in kinds.items():
             source = spelling[folded]
-            count = len(term_pattern(source).findall(full_text))
-            if count >= settings.min_term_count:
-                counted.append((source, votes.most_common(1)[0][0], count))
-        counted.sort(key=lambda row: -row[2])
+            pattern = term_pattern(source)
+            count = len(pattern.findall(full_text))
+            spread = sum(1 for text in chapters if pattern.search(text))
+            needed = settings.min_term_count
+            if several and spread <= 1:
+                needed = max(needed, settings.min_single_chapter_count)
+            if count >= needed:
+                ranked.append((spread, count, source, votes.most_common(1)[0][0]))
+        ranked.sort(key=lambda row: (-row[0], -row[1]))
+        counted = [(source, kind, count) for _spread, count, source, kind in ranked]
         counted = counted[: settings.max_terms]
         translations: dict[str, str] = {}
         system = self._prompts.translate_system.format(
@@ -600,7 +630,9 @@ class Preparer:
         Names of one character are grouped; brief names are preferred for display.
         """
         names = [
-            term.source for term in terms if term.kind in _NAME_KINDS and term.source[:1].isupper()
+            term.source
+            for term in sorted(terms, key=lambda term: -term.count)
+            if term.kind in _NAME_KINDS and term.source[:1].isupper()
         ]
         brief_names = [character.name for character in brief.characters]
         names.extend(name for name in brief_names if name not in names)
@@ -780,7 +812,9 @@ class Preparer:
 
         brief = cached_brief or self.brief(complete, title, author, blocks, research)
         step()
-        terms = self.terms(complete, genre, blocks, brief.summary, excluded, step)
+        terms = self.terms(
+            complete, genre, blocks, chapter_texts(document), brief.summary, excluded, step
+        )
         address: list[Address] = []
         if genre == Genre.LITERARY:
             groups = self.characters(brief, terms)

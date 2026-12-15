@@ -149,7 +149,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
 - [ ] Tín hiệu từ extraction: font monospace, code, in đậm/nghiêng lần đầu, viết tắt
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
-- [x] Lọc theo tần suất (`min_term_count`), giới hạn `max_terms` (150) mục, nhiều nhất trước (Feature 2.2; chưa lọc theo số chương)
+- [x] Lọc theo tần suất và số chương: giữ thuật ngữ có từ `min_term_count` (2) lần; sách nhiều chương thì thuật ngữ chỉ ở 1 chương cần từ `min_single_chapter_count` (4) lần; xếp theo số chương rồi số lần, giữ `max_terms` (300) mục. Trên Jekyll (10 chương) bỏ 2/27 tên phụ (15/12/2026)
 - [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
 - [ ] Tra từ điển Hán-Việt cho tên tiếng Trung
 - [x] Tự duyệt glossary; tùy chọn duyệt trước khi dịch (Feature 2.2)
