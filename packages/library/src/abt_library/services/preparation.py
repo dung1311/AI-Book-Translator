@@ -61,12 +61,30 @@ _GENDERS = {
     "nữ": "female",
     "nu": "female",
 }
+_AGES = {
+    "child": "child",
+    "young": "young",
+    "adult": "adult",
+    "elderly": "elderly",
+    "old": "elderly",
+    "trẻ em": "child",
+    "trẻ": "young",
+    "trưởng thành": "adult",
+    "già": "elderly",
+}
 _ARROWS = regex.compile(r"\s*(?:\u2192|=>|\u2014>|\u2013>)\s*")
 _HAN = regex.compile(r"\p{Han}")
 _NAME_TOKEN = regex.compile(r"[\p{L}\p{M}'\u2019-]+")
 _BLANK = "?"
 _LABEL = regex.compile(r"^[\p{L} ]{1,20}[:=]\s*")
 _TERM_WORD = regex.compile(r"\p{L}{4,}")
+_ISBN = regex.compile(
+    r"ISBN(?:-1[03])?:?\s*((?:\d[\s-]?){9}[\dXx](?:[\s-]?\d){0,3})", regex.IGNORECASE
+)
+_ISBN_SEPARATORS = regex.compile(r"[\s-]")
+_ISBN13_LENGTH = 13
+_ISBN10_LENGTH = 10
+_ISBN13_PREFIXES = ("978", "979")
 
 _log = logging.getLogger(__name__)
 
@@ -82,11 +100,13 @@ class Character:
         name: Name as written in the book.
         gender: ``male``, ``female`` or ``unknown``.
         role: Short role description.
+        age: ``child``, ``young``, ``adult``, ``elderly`` or ``unknown``.
     """
 
     name: str
     gender: str
     role: str
+    age: str = "unknown"
 
 
 @dataclass(frozen=True)
@@ -200,10 +220,56 @@ class Preparation:
     skipped_requests: int = 0
 
 
-def book_identity(title: str, author: str) -> str:
-    """Return the cache identity of a book from its title and author."""
-    normalized = "|".join(_WHITESPACE.sub(" ", text).strip().casefold() for text in (title, author))
+def book_identity(title: str, author: str, isbn: str = "") -> str:
+    """Return the cache identity of a book from its ISBN, or else its title and author."""
+    normalized = (
+        f"isbn:{isbn}"
+        if isbn
+        else "|".join(_WHITESPACE.sub(" ", text).strip().casefold() for text in (title, author))
+    )
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _valid_isbn(digits: str) -> bool:
+    """Return whether 10 or 13 ISBN characters have a valid check digit."""
+    if len(digits) == _ISBN13_LENGTH:
+        if not digits.isdigit() or not digits.startswith(_ISBN13_PREFIXES):
+            return False
+        total = sum(int(digit) * (1 if index % 2 == 0 else 3) for index, digit in enumerate(digits))
+        return total % 10 == 0
+    if len(digits) == _ISBN10_LENGTH and digits[:-1].isdigit():
+        check = 10 if digits[-1] in "Xx" else int(digits[-1]) if digits[-1].isdigit() else -1
+        if check < 0:
+            return False
+        total = sum((10 - index) * int(digit) for index, digit in enumerate(digits[:-1])) + check
+        return total % 11 == 0
+    return False
+
+
+def book_isbn(document: BookDocument, pages: int) -> str:
+    """Return the first valid ISBN printed in the first or last pages of a book.
+
+    ISBN-13 is preferred over ISBN-10. Text is searched after the word ``ISBN``.
+
+    Args:
+        document: Source IR of the book.
+        pages: Pages searched at the start and at the end of the book.
+
+    Returns:
+        The ISBN digits (with ``X`` for an ISBN-10 check digit of 10), or ``""``.
+    """
+    last = max((box.page for block in document.blocks for box in block.layout.boxes), default=0)
+    found: list[str] = []
+    for block in document.blocks:
+        if not any(box.page <= pages or box.page > last - pages for box in block.layout.boxes):
+            continue
+        for match in _ISBN.finditer(plain_text(block.text)):
+            digits = _ISBN_SEPARATORS.sub("", match.group(1))
+            for candidate in (digits, digits[:_ISBN10_LENGTH]):
+                if _valid_isbn(candidate):
+                    found.append(candidate.upper())
+                    break
+    return next((isbn for isbn in found if len(isbn) == _ISBN13_LENGTH), found[0] if found else "")
 
 
 def text_blocks(document: BookDocument) -> list[str]:
@@ -461,6 +527,9 @@ def parse_brief(reply: str, summary_chars: int) -> tuple[str, list[Character]]:
                         if len(fields) > 1
                         else _UNKNOWN,
                         role=fields[2] if len(fields) > 2 else "",
+                        age=_AGES.get(fields[3].casefold(), _UNKNOWN)
+                        if len(fields) > 3
+                        else _UNKNOWN,
                     )
                 )
     return summary, characters
@@ -563,35 +632,44 @@ class WebResearcher:
                 return index
         return len(self._settings.preferred_domains)
 
-    def run(self, title: str, author: str) -> Research:
+    def run(self, title: str, author: str, isbn: str = "") -> Research:
         """Search the web for a book and read the best pages.
 
-        Network failures and pages that cannot be read are reported in the message.
+        Results of the title search come before those of the ISBN search; network
+        failures and pages that cannot be read are reported in the message.
 
         Args:
             title: Book title.
             author: Book author, may be empty.
+            isbn: ISBN printed in the book, or ``""`` to search by title only.
 
         Returns:
             Page texts with their sources and an outcome message.
         """
         settings = self._settings
-        query = settings.query.format(title=title, author=author).strip()
+        queries = [settings.query.format(title=title, author=author).strip()]
+        if isbn:
+            queries.append(settings.isbn_query.format(isbn=isbn))
         with httpx.Client(timeout=settings.timeout_s, follow_redirects=True) as client:
+            results: list[object] = []
             try:
-                response = client.get(
-                    f"{settings.searxng_url.rstrip('/')}/search",
-                    params={"q": query, "format": "json"},
-                )
-                response.raise_for_status()
-                results = response.json().get("results", [])
+                for query in queries:
+                    response = client.get(
+                        f"{settings.searxng_url.rstrip('/')}/search",
+                        params={"q": query, "format": "json"},
+                    )
+                    response.raise_for_status()
+                    results.extend(response.json().get("results", [])[: settings.max_results])
             except (httpx.HTTPError, ValueError) as exc:
-                return Research([], f"Không tra cứu được web: {exc}")
-            candidates = [
-                result
-                for result in results[: settings.max_results]
-                if isinstance(result, dict) and str(result.get("url", "")).startswith("http")
-            ]
+                if not results:
+                    return Research([], f"Không tra cứu được web: {exc}")
+            seen: set[str] = set()
+            candidates: list[dict[str, str]] = []
+            for result in results:
+                url = str(result.get("url", "")) if isinstance(result, dict) else ""
+                if url.startswith("http") and url not in seen and isinstance(result, dict):
+                    seen.add(url)
+                    candidates.append(result)
             candidates.sort(key=lambda result: self._rank(result["url"]))
             pages: list[tuple[Source, str]] = []
             for result in candidates:
@@ -1084,7 +1162,7 @@ class Preparer:
         characters = "\n".join(
             f"- {group.name}"
             + (
-                f" ({roles[group.name].gender}, {roles[group.name].role})"
+                f" ({roles[group.name].gender}, {roles[group.name].age}, {roles[group.name].role})"
                 if group.name in roles
                 else ""
             )

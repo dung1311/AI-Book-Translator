@@ -388,6 +388,7 @@ class CharacterOut(BaseModel):
     name: str
     gender: str
     role: str
+    age: str = "unknown"
 
 
 class SourceOut(BaseModel):

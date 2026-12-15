@@ -350,6 +350,9 @@ class ResearchSettings(StrictModel):
     Attributes:
         searxng_url: Base URL of the SearXNG instance.
         query: Search query template; ``{title}`` and ``{author}`` are substituted.
+        isbn_query: Second search query template used when the book prints an ISBN;
+            ``{isbn}`` is substituted.
+        isbn_pages: Pages searched for an ISBN at the start and at the end of a book.
         max_results: Search results considered.
         max_pages: Pages downloaded and read.
         page_chars: Characters kept from each page.
@@ -360,6 +363,8 @@ class ResearchSettings(StrictModel):
 
     searxng_url: str
     query: str
+    isbn_query: str
+    isbn_pages: PositiveInt
     max_results: PositiveInt
     max_pages: PositiveInt
     page_chars: PositiveInt

@@ -24,6 +24,12 @@ const KIND_LABELS: Record<Term["kind"], string> = {
 };
 
 const GENDER_LABELS: Record<string, string> = { male: "nam", female: "nữ" };
+const AGE_LABELS: Record<string, string> = {
+  child: "trẻ em",
+  young: "trẻ tuổi",
+  adult: "trưởng thành",
+  elderly: "lớn tuổi",
+};
 
 function OriginChip({ origin }: { origin: "manual" | "auto" }) {
   return origin === "auto" ? (
@@ -210,6 +216,7 @@ export function NotesPage({ bookId }: { bookId: string }) {
                     <span className="muted">
                       {" "}
                       · {GENDER_LABELS[character.gender] ?? "chưa rõ"}
+                      {AGE_LABELS[character.age] ? ` · ${AGE_LABELS[character.age]}` : ""}
                       {character.role ? ` · ${character.role}` : ""}
                     </span>
                   </li>

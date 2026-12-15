@@ -132,6 +132,8 @@ preparation:
   research:
     searxng_url: "${ABT_SEARXNG_URL}"
     query: '"{title}" {author} book'
+    isbn_query: 'ISBN {isbn}'
+    isbn_pages: 8
     max_results: 8
     max_pages: 3
     page_chars: 6000
@@ -173,7 +175,7 @@ preparation:
       Use only facts stated in them. Ignore pages that are about a different book or work.
       Reply in exactly this format and nothing else:
       SUMMARY: <at most 5 sentences in Vietnamese about the subject, setting, period and main characters>
-      CHARACTER: <name as written in the book> | <male, female or unknown> | <role, a few Vietnamese words>
+      CHARACTER: <name as written in the book> | <male, female or unknown> | <role, a few Vietnamese words> | <child, young, adult, elderly or unknown>
       Write one CHARACTER line per important character (at most 15); write none for non-fiction.
       Write the summary and roles only in Vietnamese: no Chinese characters, no English words.
     brief_user: |-

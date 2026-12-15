@@ -146,7 +146,7 @@ export interface Notes {
   prepared: boolean;
   summary: string;
   style: string;
-  characters: { name: string; gender: string; role: string }[];
+  characters: { name: string; gender: string; role: string; age: string }[];
   sources: { title: string; url: string }[];
   research_message: string;
   terms: Term[];

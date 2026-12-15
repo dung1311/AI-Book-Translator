@@ -143,7 +143,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Workflow
 - [x] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render. Batch không vắt qua chương, thư viện hiện "Chương i/n" (15/12/2026)
 - [x] Extract theo lô 20 trang (`extract.batch_pages`) rồi gộp, trong activity `extract`: lô xong được lưu ra đĩa và dùng lại khi activity thử lại; tiến độ trang hiện ở thư viện; converter Docling dựng một lần mỗi tiến trình (15/12/2026). Không tách thành workflow riêng
-- [ ] `PreparationWorkflow`: nghiên cứu web, tóm tắt sách và chương, sinh glossary và bảng xưng hô, tự duyệt (chỉ chờ duyệt khi bật tùy chọn)
+- [x] Bước chuẩn bị (activity `prepare` trong `BookJobWorkflow`, Feature 2.2): nghiên cứu web, tóm tắt sách, glossary, bảng xưng hô, tự duyệt, chỉ chờ duyệt khi bật tùy chọn. Không tách workflow riêng
 - [x] Không dùng child workflow theo chương: chương chạy lần lượt trong `BookJobWorkflow`, giới hạn số batch cùng lúc dùng chung (DECISIONS 15/12/2026)
 - [x] `RenderWorkflow`: render lại được với profile khác (Feature 4.2)
 - [x] `ApplyRevisionWorkflow`: dịch lại có chọn lọc các đoạn bị ảnh hưởng sau khi sửa toàn cục (Feature 4.2: `RevisionWorkflow`)
@@ -155,10 +155,10 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Nghiên cứu sách trên web
 - [x] SearXNG tự host trong Docker Compose (Feature 2.2)
-- [ ] Định danh sách: ISBN trong metadata và vài trang đầu, tên sách, tác giả; bỏ qua nếu không chắc chắn
-- [ ] Activity `ResearchBook`: tìm kiếm, ưu tiên Wikipedia, fandom wiki, nhà xuất bản, bản dịch tiếng Việt
+- [x] Định danh sách: ISBN (kiểm tra số kiểm) ở 8 trang đầu và 8 trang cuối, ưu tiên ISBN-13; có ISBN thì tra thêm theo ISBN và cache book brief theo ISBN, không có thì theo tên sách và tác giả (15/12/2026)
+- [x] Tìm kiếm trong activity `prepare`, đọc trước các trang thuộc `research.preferred_domains` (Wikipedia, fandom, Britannica, Goodreads) (Feature 2.2)
 - [x] Đọc nội dung chính bằng trafilatura (Feature 2.2)
-- [ ] Tổng hợp book brief theo JSON schema, kèm URL nguồn cho từng mục
+- [x] Tổng hợp book brief theo định dạng dòng `SUMMARY`/`CHARACTER`, lưu danh sách nguồn của cả brief (Feature 2.2). Không gắn URL cho từng câu (DECISIONS 15/12/2026)
 - [x] Cache book brief theo định danh sách (`book_briefs`) (Feature 2.2)
 - [x] Bỏ qua bước này khi lỗi mạng hoặc không có kết quả (Feature 2.2; ghi lý do vào `research_message`)
 - [ ] Test: trang web chứa prompt injection, sách không có thông tin trên web
@@ -176,10 +176,10 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Tự duyệt glossary; tùy chọn duyệt trước khi dịch (Feature 2.2)
 
 ### Bảng xưng hô (sách văn học)
-- [ ] Danh sách nhân vật và hồ sơ (giới tính, tuổi tương đối, vai trò)
-- [ ] Tìm cặp nhân vật có hội thoại, giữ 20–40 cặp nhiều nhất
+- [x] Danh sách nhân vật và hồ sơ: giới tính, vai trò, tuổi tương đối (trẻ em, trẻ tuổi, trưởng thành, lớn tuổi), gửi kèm khi suy luận xưng hô và hiện ở trang Ghi chú dịch (15/12/2026)
+- [x] Tìm cặp nhân vật xuất hiện cùng nhau trong `pair_window_blocks` đoạn, giữ `max_pairs` (24) cặp nhiều nhất (Feature 2.2)
 - [x] Suy luận xưng hô theo cặp, theo khoảng chương, kèm evidence: 3 đoạn trích rải đều trong sách, ghi số chương; model thêm dòng "từ chương N" khi cách xưng hô đổi; khi dịch, mỗi batch chỉ nhận mục đang có hiệu lực ở chương của nó; người dùng nhập/sửa "Từ chương" ở Ghi chú dịch (15/12/2026)
-- [ ] Dùng dấu hiệu kính ngữ của ngôn ngữ nguồn
+- [ ] Dùng dấu hiệu kính ngữ của ngôn ngữ nguồn (không làm: người dùng dịch tiếng Anh, DECISIONS 15/12/2026)
 - [x] Thiết lập cấp cả cuốn: cách người kể gọi nhân vật, văn phong (Feature 2.2)
 
 ### Dịch theo thể loại
@@ -190,8 +190,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Redis
 - [x] Token bucket RPM/TPM bằng Lua cho mỗi cloud provider (Feature 4.2)
-- [ ] Ghi tiến độ vào Redis Stream `progress:{job_id}` (Feature 4.2 dùng một stream `library-events` cho cả thư viện)
-- [ ] Cache glossary và tóm tắt chương
+- [x] Tiến độ qua Redis Stream `library-events` chung cho cả thư viện (Feature 4.2), thay cho `progress:{job_id}`
+- [x] Glossary và book brief lưu ở Postgres (`glossary_terms`, `book_briefs`); không cần cache Redis
 
 ### API
 - [x] Upload PDF, tạo document (Feature 4.1)

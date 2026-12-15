@@ -47,7 +47,12 @@ from abt_library.services.documents import (
 )
 from abt_library.services.export import ExportService
 from abt_library.services.notes import NotesStore
-from abt_library.services.preparation import Preparer, WebResearcher, book_identity
+from abt_library.services.preparation import (
+    Preparer,
+    WebResearcher,
+    book_identity,
+    book_isbn,
+)
 from abt_library.services.profiles import profile_key
 from abt_library.services.proposals import ProposalStore
 from abt_library.services.reextraction import match_blocks, remap_records
@@ -406,11 +411,12 @@ class Activities:
             return False
         document = self._books.source_document(book)
         settings = self._settings.preparation
-        identity = book_identity(book.title, book.author)
+        isbn = book_isbn(document, settings.research.isbn_pages)
+        identity = book_identity(book.title, book.author, isbn)
         cached = self._notes.cached_brief(identity) if book.web_research else None
         research = None
         if book.web_research and cached is None:
-            research = WebResearcher(settings.research).run(book.title, book.author)
+            research = WebResearcher(settings.research).run(book.title, book.author, isbn)
         usage = [0, 0, 0]
         usage_lock = threading.Lock()
 
