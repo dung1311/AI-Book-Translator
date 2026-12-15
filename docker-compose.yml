@@ -216,7 +216,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    mem_limit: 1g
+    mem_limit: 2g
 
   worker-cpu:
     <<: *app
@@ -224,17 +224,17 @@ services:
     volumes:
       - ./models:/app/models:ro
     gpus: all
-    mem_limit: 6g
+    mem_limit: 10g
 
   worker-gpu:
     <<: *app
     command: ["abt-worker-gpu"]
-    mem_limit: 768m
+    mem_limit: 2g
 
   worker-io:
     <<: *app
     command: ["abt-worker-io"]
-    mem_limit: 1536m
+    mem_limit: 3g
 
   searxng:
     image: searxng/searxng:2026.11.29-254cb8159
@@ -395,7 +395,7 @@ services:
       - ./infrastructure/observability/provisioning/alerting/abt.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/abt.yaml:ro
     ports:
       - 127.0.0.1:3000:3000
-    mem_limit: 2g
+    mem_limit: 3g
 
 volumes:
   lgtm-data:

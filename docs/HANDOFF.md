@@ -65,7 +65,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 - Cloud qua OpenRouter (`deepseek/deepseek-v4.1-flash-1214`, reasoning tắt): DeepSeek-V3 Technical Report 53 trang dịch hết khoảng 6 phút (trích xuất 3:18, chuẩn bị 1:06, dịch 1:06, dựng PDF 0:33), 348 đoạn, 1 lỗi (mục lục dài vượt giới hạn token, dịch lại được), 3 cờ review; hai lượt cloud hôm 15/12 tốn tổng 309k token vào, 121k ra, khoảng 0,03 USD. Mục References giữ nguyên tiếng Anh.
 
-- 15/12/2026 (chiều): trích xuất theo lô 20 trang có resume; bỏ mục lục gốc (block `toc`); figure raster dùng ảnh gốc; giới hạn cloud sửa ở Cài đặt; trang Hệ thống (dịch vụ, Grafana nhúng, lưu trữ). Benchmark 300 trang bỏ theo yêu cầu người dùng; lượt cũ trích xuất cả cuốn 315 trang làm WSL 15 GB hết RAM. Grafana (`lgtm`, khoảng 1 GB) đang bật lại để dùng trang Hệ thống. Người dùng chưa áp dụng `.wslconfig` 24 GB RAM + 16 GB swap.
+- 15/12/2026 (chiều): trích xuất theo lô 20 trang có resume; bỏ mục lục gốc (block `toc`); figure raster dùng ảnh gốc; giới hạn cloud sửa ở Cài đặt; trang Hệ thống (dịch vụ, Grafana nhúng, lưu trữ). Benchmark 300 trang bỏ theo yêu cầu người dùng; lượt cũ trích xuất cả cuốn 315 trang làm WSL 15 GB hết RAM. Grafana (`lgtm`, khoảng 1 GB) đang bật lại để dùng trang Hệ thống. Người dùng đã áp dụng `.wslconfig` 24 GB RAM + 8 GB swap (WSL thấy 23 GiB); giới hạn RAM container đã nâng: worker-cpu 10g, worker-io 3g, worker-gpu 2g, api 2g, lgtm 3g.
 
 ## Câu hỏi mở
 

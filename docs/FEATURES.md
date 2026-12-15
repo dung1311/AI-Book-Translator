@@ -165,7 +165,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Glossary
 - [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
-- [ ] Tín hiệu từ extraction: font monospace, code, in đậm/nghiêng lần đầu, viết tắt
+- [x] Tín hiệu từ extraction: in đậm/nghiêng lần đầu xuất hiện, LLM duyệt ứng viên (15/12/2026, `docs/design/phase-2/03-formatting-term-signals.md`)
+- [ ] Tín hiệu từ extraction: font monospace, code, viết tắt
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
 - [x] Lọc theo tần suất và xếp theo số chương: giữ thuật ngữ có từ `min_term_count` (2) lần, xếp theo số chương có thuật ngữ rồi số lần, giữ `max_terms` (300) mục (15/12/2026). Không loại thuật ngữ chỉ ở một chương: tuyển tập truyện ngắn mất tên nhân vật chính ("Jig", 2 lần, 1 truyện)
 - [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
