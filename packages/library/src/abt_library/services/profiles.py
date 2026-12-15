@@ -58,7 +58,8 @@ class ProfileStore:
     def load(self) -> ProfileState:
         """Return the saved profiles, or the configured profiles when none are saved.
 
-        Cloud limits missing from saved profiles take their configured values.
+        Concurrency and cloud limits missing from saved profiles take their configured
+        values.
 
         Raises:
             InvalidRequestError: If the saved value does not match the schema.
@@ -71,8 +72,15 @@ class ProfileStore:
                 default_profile=initial.default_profile, local=initial.local, cloud=initial.cloud
             )
         value = dict(row.value)
-        configured = self._settings.profiles.cloud.model_dump()
-        value["cloud"] = {**configured, **dict(value.get("cloud", {}))}
+        configured = self._settings.profiles
+        value["cloud"] = {**configured.cloud.model_dump(), **dict(value.get("cloud", {}))}
+        local = dict(value.get("local", {}))
+        saved = dict(local.get("runtimes", {}))
+        local["runtimes"] = {
+            name: {**endpoint.model_dump(), **dict(saved.get(name, {}))}
+            for name, endpoint in configured.local.runtimes.items()
+        }
+        value["local"] = local
         try:
             return ProfileState.model_validate(value, strict=False)
         except ValidationError as exc:
@@ -110,6 +118,14 @@ class ProfileStore:
                         session.delete(existing)
                 else:
                     session.merge(Setting(key=_API_KEY_KEY, value={_API_KEY_FIELD: api_key}))
+
+    def concurrency(self, profile: ProfileKey) -> int:
+        """Return the request concurrency of a profile: of the selected local runtime,
+        or of the cloud endpoint."""
+        state = self.load()
+        if profile == "local":
+            return state.local.runtimes[state.local.runtime].concurrency
+        return state.cloud.concurrency
 
     def endpoint(self, profile: ProfileKey) -> Endpoint:
         """Return the endpoint of a profile.

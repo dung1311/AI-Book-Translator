@@ -43,10 +43,8 @@ extraction:
 
 # Temporal workflow and activity settings.
 jobs:
-  # Translation batches running at the same time per local runtime (cloud: profiles.cloud.concurrency).
-  batch_concurrency: {ollama: 1, vllm: 8}
   # Activities running at the same time per worker process and task queue.
-  worker_concurrency: {cpu: 1, gpu: 4, io: 24}
+  worker_concurrency: {cpu: 1, gpu: 16, io: 24}
   extract_timeout_s: 7200
   batch_timeout_s: 1800
   render_timeout_s: 1800
@@ -92,9 +90,9 @@ profiles:
   local:
     runtime: ollama
     runtimes:
-      ollama: {base_url: "${ABT_OLLAMA_URL}", model: "qwen3.5:9b"}
-      vllm: {base_url: "${ABT_VLLM_URL}", model: ""}
-  # Cloud limits apply to saved profiles that predate them.
+      ollama: {base_url: "${ABT_OLLAMA_URL}", model: "qwen3.5:9b", concurrency: 1}
+      vllm: {base_url: "${ABT_VLLM_URL}", model: "", concurrency: 8}
+  # Concurrency and cloud limits apply to saved profiles that predate them.
   cloud:
     base_url: ""
     model: ""
@@ -375,3 +373,21 @@ system:
     - {uid: abt-kafka, label: Kafka}
   dashboard_query: "kiosk&refresh=30s"
   probe_timeout_s: 3
+
+# Concurrency probe of the Settings page: the same translation request is sent at each
+# level until a level fails or adds less than min_gain throughput.
+probe:
+  levels: [1, 2, 4, 8, 16, 32]
+  min_requests: 4
+  requests_per_level: 2
+  min_gain: 0.1
+  max_output_tokens: 400
+  system: Translate the user's text from English into Vietnamese. Reply with the translation only.
+  user: >-
+    The training of large language models has become one of the most resource-intensive
+    tasks in modern computing. Teams must balance model size, the amount of training data
+    and the available hardware budget. Recent work shows that a mixture-of-experts design
+    activates only a fraction of the parameters for each token, which lowers the cost of
+    training and inference while keeping quality competitive with dense models of similar
+    size. Careful load balancing across experts, efficient communication between devices
+    and low-precision arithmetic all contribute to these savings.

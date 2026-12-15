@@ -1714,3 +1714,12 @@ mark {
 .notes-table tr.storage-file td {
   padding-left: 28px;
 }
+
+/* Concurrency probe */
+.probe {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}

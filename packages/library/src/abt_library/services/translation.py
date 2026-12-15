@@ -97,6 +97,10 @@ class TranslatorFactory:
             ).all()
         return [GlossaryEntry(source=term.source, target=term.target) for term in terms]
 
+    def concurrency(self, book: Book) -> int:
+        """Return the request concurrency of a book's profile."""
+        return self._profiles.concurrency(profile_key(book.profile))
+
     @contextmanager
     def provider(
         self, book: Book

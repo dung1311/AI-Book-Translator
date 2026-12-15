@@ -410,3 +410,12 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Temporal UI và Kafka UI chặn nhúng (`X-Frame-Options` SAMEORIGIN/DENY) nên mở tab mới | Proxy qua API để gỡ header (thêm bề mặt tấn công, vỡ đường dẫn tài nguyên) |
 | Kho lưu trữ là SeaweedFS (người dùng gọi là MinIO): trình duyệt file làm sẵn trong app qua S3 API; filer UI của SeaweedFS mở cổng 127.0.0.1:8888 để mở tab mới | Nhúng filer UI (không có thông tin theo sách, cho phép xoá tệp đang dùng); chuyển sang MinIO (đã loại ở trên) |
 | Địa chỉ mở bằng trình duyệt nằm trong biến môi trường `*_PUBLIC_URL` (mặc định localhost) | Ghi cứng trong code |
+
+## Chuẩn bị song song, mức song song theo hồ sơ, công cụ đo (15/12/2026)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Các request độc lập của bước chuẩn bị (trích thuật ngữ theo đoạn, dịch thuật ngữ theo lô, xưng hô theo lô) gửi song song theo mức song song của hồ sơ; tóm tắt chạy trước vì các bước sau cần nó. DeepSeek-V3 bằng cloud: 60 giây xuống 7 giây, glossary tương đương (300 so với 291 thuật ngữ) | Giữ tuần tự |
+| Mức song song của từng runtime local (`concurrency`) nằm trong hồ sơ đã lưu như cloud, sửa ở Cài đặt; bỏ `jobs.batch_concurrency`; worker gpu 16 slot | Giữ trong app.yaml |
+| Nút "Đo mức song song": một request khởi động không tính, rồi gửi cùng một đoạn dịch ở mức 1, 2, 4… 32, dừng khi có lỗi hoặc tăng dưới 10%; gợi ý mức thấp nhất đạt trong 10% của tốc độ tốt nhất; không chờ khi bị 429. Đo được: OpenRouter tăng tới 32 (2 657 token/giây), Ollama gợi ý 1 (55,8 token/giây, mức 2 bằng mức 1) | Tự đặt mức song song khi lưu (người dùng nên thấy số đo trước khi đổi) |
+| Ollama giữ `OLLAMA_NUM_PARALLEL=1`: thử 4 slot cho nhận dạng bảng, 10 bảng DeepSeek-V3 mất 157,5 giây so với 159,5 giây khi 1 slot | 4 slot |

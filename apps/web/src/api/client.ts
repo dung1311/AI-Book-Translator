@@ -222,8 +222,11 @@ export interface Endpoint {
   model: string;
 }
 
-export interface CloudEndpoint extends Endpoint {
+export interface RuntimeEndpoint extends Endpoint {
   concurrency: number;
+}
+
+export interface CloudEndpoint extends RuntimeEndpoint {
   requests_per_minute: number;
   tokens_per_minute: number;
 }
@@ -232,7 +235,7 @@ export type CloudLimit = "concurrency" | "requests_per_minute" | "tokens_per_min
 
 export interface Settings {
   default_profile: ProfileKey;
-  local: { runtime: "ollama" | "vllm"; runtimes: Record<"ollama" | "vllm", Endpoint> };
+  local: { runtime: "ollama" | "vllm"; runtimes: Record<"ollama" | "vllm", RuntimeEndpoint> };
   cloud: CloudEndpoint;
   has_api_key: boolean;
 }
@@ -271,6 +274,21 @@ export interface StorageFile {
   key: string;
   bytes: number;
   modified: string;
+}
+
+export interface ProbeLevel {
+  concurrency: number;
+  requests: number;
+  errors: number;
+  seconds: number;
+  tokens_per_s: number;
+  latency_p50_s: number;
+  error: string;
+}
+
+export interface ProbeResult {
+  levels: ProbeLevel[];
+  suggested: number | null;
 }
 
 export interface ConnectionResult {
@@ -404,6 +422,8 @@ export const api = {
   saveSettings: (body: Omit<Settings, "has_api_key"> & { api_key: string | null }) =>
     request<Settings>("/api/settings", json("PUT", body)),
   usage: (days: number) => request<Usage>(`/api/usage?days=${days}`),
+  probeConcurrency: (profile: ProfileKey, base_url: string, model: string, api_key: string | null) =>
+    request<ProbeResult>("/api/settings/probe", json("POST", { profile, base_url, model, api_key })),
   testConnection: (profile: ProfileKey, base_url: string, api_key: string | null) =>
     request<ConnectionResult>("/api/settings/test", json("POST", { profile, base_url, api_key })),
 };

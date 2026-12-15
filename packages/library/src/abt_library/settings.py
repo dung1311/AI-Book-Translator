@@ -20,7 +20,6 @@ PositiveFloat = Annotated[float, Field(gt=0.0)]
 NonNegativeFloat = Annotated[float, Field(ge=0.0)]
 Runtime = Literal["ollama", "vllm"]
 ProfileKey = Literal["local", "cloud"]
-ConcurrencyKey = Literal["ollama", "vllm"]
 
 
 class ServerSettings(StrictModel):
@@ -135,9 +134,6 @@ class JobSettings(StrictModel):
     """Workflow and activity settings.
 
     Attributes:
-        batch_concurrency: Translation batches running at once per local runtime; the
-            cloud profile uses the saved ``concurrency`` of its endpoint.
-            for the cloud profile.
         worker_concurrency: Concurrent activities per worker process and task queue.
         extract_timeout_s: Longest extraction activity.
         batch_timeout_s: Longest translation batch activity.
@@ -151,7 +147,6 @@ class JobSettings(StrictModel):
         wait_timeout_s: Longest wait of the API for a workflow result.
     """
 
-    batch_concurrency: dict[ConcurrencyKey, PositiveInt]
     worker_concurrency: dict[Literal["cpu", "gpu", "io"], PositiveInt]
     extract_timeout_s: PositiveFloat
     batch_timeout_s: PositiveFloat
@@ -229,17 +224,26 @@ class Endpoint(StrictModel):
     model: str
 
 
-class CloudEndpoint(Endpoint):
-    """Cloud endpoint, model and limits.
+class RuntimeEndpoint(Endpoint):
+    """Endpoint and model of a local runtime with its request concurrency.
 
     Attributes:
-        concurrency: Translation batches of one book running at once.
+        concurrency: Translation batches of one book, and independent preparation
+            requests, running at once.
+    """
+
+    concurrency: Annotated[int, Field(ge=1, le=64)]
+
+
+class CloudEndpoint(RuntimeEndpoint):
+    """Cloud endpoint, model, concurrency and rate limits.
+
+    Attributes:
         requests_per_minute: Requests allowed per minute across all books.
         tokens_per_minute: Prompt plus completion tokens allowed per minute across all
             books.
     """
 
-    concurrency: Annotated[int, Field(ge=1, le=64)]
     requests_per_minute: PositiveInt
     tokens_per_minute: PositiveInt
 
@@ -253,7 +257,7 @@ class LocalProfile(StrictModel):
     """
 
     runtime: Runtime
-    runtimes: dict[Runtime, Endpoint]
+    runtimes: dict[Runtime, RuntimeEndpoint]
 
 
 class CloudProvider(StrictModel):
@@ -645,6 +649,29 @@ class TelemetrySettings(StrictModel):
     gpu_metrics_queues: list[str]
 
 
+class ProbeSettings(StrictModel):
+    """Concurrency probe of the Settings page.
+
+    Attributes:
+        levels: Concurrency levels measured, in increasing order.
+        min_requests: Fewest requests sent per level.
+        requests_per_level: Requests sent per unit of concurrency.
+        min_gain: Throughput gain over the best lower level a level must reach for
+            the probe to go on and to be suggested.
+        max_output_tokens: Completion limit of each request.
+        system: System message of the request.
+        user: User message of the request.
+    """
+
+    levels: Annotated[list[PositiveInt], Field(min_length=1)]
+    min_requests: PositiveInt
+    requests_per_level: PositiveInt
+    min_gain: Annotated[float, Field(ge=0.0)]
+    max_output_tokens: PositiveInt
+    system: str
+    user: str
+
+
 class SystemLink(StrictModel):
     """Web UI of a backing service shown on the System page.
 
@@ -713,6 +740,7 @@ class AppSettings(StrictModel):
         kafka: Event pipeline settings.
         telemetry: OpenTelemetry settings.
         system: System page settings.
+        probe: Concurrency probe settings.
     """
 
     server: ServerSettings
@@ -731,6 +759,7 @@ class AppSettings(StrictModel):
     kafka: KafkaSettings
     telemetry: TelemetrySettings
     system: SystemSettings
+    probe: ProbeSettings
 
 
 def expand_env(value: Any) -> Any:
@@ -790,8 +819,6 @@ def load_app_settings(path: Path | None) -> AppSettings:
         raise AppConfigError("render.default_profile is not a key of render.profiles")
     if settings.render.default_paper not in settings.render.paper_sizes:
         raise AppConfigError("render.default_paper is not a key of render.paper_sizes")
-    if set(settings.jobs.batch_concurrency) != {"ollama", "vllm"}:
-        raise AppConfigError("jobs.batch_concurrency must define ollama and vllm")
     if settings.system.grafana_link not in {link.key for link in settings.system.links}:
         raise AppConfigError("system.grafana_link is not a key of system.links")
     if set(settings.jobs.worker_concurrency) != {"cpu", "gpu", "io"}:

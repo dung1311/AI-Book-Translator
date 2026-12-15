@@ -6,6 +6,7 @@ import {
   api,
   type CloudLimit,
   type ConnectionResult,
+  type ProbeResult,
   type ProfileKey,
   type Settings,
   type Usage,
@@ -18,7 +19,7 @@ const USAGE_DAYS = 30;
 type Runtime = "ollama" | "vllm";
 
 const CLOUD_LIMITS: { key: CloudLimit; label: string; hint: string }[] = [
-  { key: "concurrency", label: "Batch song song", hint: "Mỗi cuốn; áp dụng cho sách bắt đầu sau khi lưu" },
+  { key: "concurrency", label: "Batch song song", hint: "Batch dịch và request chuẩn bị mỗi cuốn; áp dụng cho sách bắt đầu sau khi lưu" },
   { key: "requests_per_minute", label: "Request mỗi phút", hint: "Theo hạn mức của nhà cung cấp" },
   { key: "tokens_per_minute", label: "Token mỗi phút", hint: "Vào cộng ra, theo hạn mức của nhà cung cấp" },
 ];
@@ -30,6 +31,81 @@ function ConnectionChip({ result, configured }: { result: ConnectionResult | nul
     <span className="chip chip-success">Đã kết nối</span>
   ) : (
     <span className="chip chip-danger">Không kết nối được</span>
+  );
+}
+
+function ProbePanel({
+  profile,
+  endpoint,
+  apiKey,
+  onUse,
+}: {
+  profile: ProfileKey;
+  endpoint: { base_url: string; model: string };
+  apiKey: string;
+  onUse: (concurrency: number) => void;
+}) {
+  const toast = useToast();
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<ProbeResult | null>(null);
+
+  const run = async () => {
+    setRunning(true);
+    setResult(null);
+    try {
+      setResult(await api.probeConcurrency(profile, endpoint.base_url, endpoint.model, apiKey || null));
+    } catch (error) {
+      toast(errorText(error), true);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="probe">
+      <button
+        className="btn btn-secondary btn-sm"
+        disabled={running || !endpoint.base_url || !endpoint.model}
+        onClick={() => void run()}
+        title="Gửi cùng một đoạn dịch ở mức 1, 2, 4, 8… request cùng lúc và đo tốc độ"
+      >
+        {running && <Loader2 className="spin" size={15} />}
+        {running ? "Đang đo… (có thể mất vài phút)" : "Đo mức song song"}
+      </button>
+      {result && (
+        <>
+          <table className="notes-table">
+            <thead>
+              <tr>
+                <th className="num">Song song</th>
+                <th className="num">Token/giây</th>
+                <th className="num">Thời gian/request</th>
+                <th className="num">Lỗi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.levels.map((level) => (
+                <tr key={level.concurrency} title={level.error || undefined}>
+                  <td className="num">{level.concurrency}</td>
+                  <td className="num">{level.tokens_per_s.toFixed(1)}</td>
+                  <td className="num">{level.latency_p50_s.toFixed(1)} s</td>
+                  <td className="num">
+                    {level.errors}/{level.requests}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.suggested !== null ? (
+            <button className="btn btn-primary btn-sm" onClick={() => onUse(result.suggested as number)}>
+              Dùng mức gợi ý: {result.suggested}
+            </button>
+          ) : (
+            <div className="small muted">Mọi mức đều lỗi; xem lỗi bằng cách rê chuột lên từng dòng.</div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -71,7 +147,7 @@ export function SettingsPage() {
 
   const runtime = settings.local.runtime;
   const local = settings.local.runtimes[runtime];
-  const setLocal = (patch: Partial<{ base_url: string; model: string }>) =>
+  const setLocal = (patch: Partial<{ base_url: string; model: string; concurrency: number }>) =>
     setSettings({
       ...settings,
       local: {
@@ -166,6 +242,25 @@ export function SettingsPage() {
             chuyển sang runtime và model này.
           </span>
         </label>
+        <label className="field">
+          <span className="field-label">Batch song song</span>
+          <input
+            className="input"
+            type="number"
+            min={1}
+            value={local.concurrency}
+            onChange={(e) => setLocal({ concurrency: e.target.valueAsNumber })}
+          />
+          <span className="field-hint">
+            Batch dịch và request chuẩn bị gửi cùng lúc cho mỗi cuốn; áp dụng cho sách bắt đầu sau khi lưu.
+          </span>
+        </label>
+        <ProbePanel
+          profile="local"
+          endpoint={local}
+          apiKey=""
+          onUse={(concurrency) => setLocal({ concurrency })}
+        />
         <button
           className="btn btn-secondary"
           disabled={testing !== null}
@@ -234,6 +329,12 @@ export function SettingsPage() {
             </label>
           ))}
         </div>
+        <ProbePanel
+          profile="cloud"
+          endpoint={settings.cloud}
+          apiKey={apiKey}
+          onUse={(concurrency) => setSettings({ ...settings, cloud: { ...settings.cloud, concurrency } })}
+        />
         <button
           className="btn btn-secondary"
           disabled={testing !== null || !settings.cloud.base_url}

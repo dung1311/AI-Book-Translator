@@ -2,10 +2,13 @@
 
 import hashlib
 import logging
+import threading
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from itertools import combinations
+from typing import TypeVar
 from urllib.parse import urlparse
 
 import httpx
@@ -499,18 +502,26 @@ class WebResearcher:
         return text[: self._settings.page_chars]
 
 
+_Item = TypeVar("_Item")
+
+
 class Preparer:
     """Produce the brief, glossary, forms of address and style guide of a book."""
 
-    def __init__(self, settings: PreparationSettings, source_lang: str, target_lang: str) -> None:
+    def __init__(
+        self, settings: PreparationSettings, source_lang: str, target_lang: str, concurrency: int
+    ) -> None:
         """Create the preparer.
 
         Args:
             settings: Preparation settings.
             source_lang: Source language name.
             target_lang: Target language name.
+            concurrency: Independent requests of one step sent at the same time.
         """
         self._settings = settings
+        self._concurrency = concurrency
+        self._lock = threading.Lock()
         self._prompts = settings.prompts
         self._source_lang = source_lang
         self._target_lang = target_lang
@@ -537,8 +548,31 @@ class Preparer:
             return complete(system, user)
         except OutputTruncatedError as exc:
             _log.warning("Ignoring truncated preparation reply: %s", exc)
-            self._skipped += 1
+            with self._lock:
+                self._skipped += 1
             return ""
+
+    def _ask_all(
+        self,
+        complete: Complete,
+        system: str,
+        users: Sequence[str],
+        progress: Callable[[], None],
+    ) -> list[str]:
+        """Send independent requests, ``concurrency`` at a time, calling ``progress``
+        after each.
+
+        Returns:
+            Replies in the order of ``users``.
+        """
+
+        def ask(user: str) -> str:
+            reply = self._ask(complete, system, user)
+            progress()
+            return reply
+
+        with ThreadPoolExecutor(max_workers=self._concurrency) as pool:
+            return list(pool.map(ask, users))
 
     def brief(
         self,
@@ -619,15 +653,19 @@ class Preparer:
         system = self._prompts.terms_system.format(
             genre_rules=self._prompts.terms_rules[genre.value]
         )
-        for chunk in self.chunks(blocks):
-            reply = self._ask(complete, system, self._prompts.terms_user.format(text=chunk))
+        replies = self._ask_all(
+            complete,
+            system,
+            [self._prompts.terms_user.format(text=chunk) for chunk in self.chunks(blocks)],
+            progress,
+        )
+        for reply in replies:
             for term, kind in parse_terms(reply):
                 folded = term.casefold()
                 if folded in excluded or self._is_stop_term(term, genre):
                     continue
                 kinds.setdefault(folded, Counter())[kind] += 1
                 spelling.setdefault(folded, term)
-            progress()
         full_text = "\n".join(blocks)
         ranked: list[tuple[int, int, str, str]] = []
         for folded, votes in kinds.items():
@@ -647,17 +685,18 @@ class Preparer:
             target_lang=self._target_lang,
             language_rule=f"- {rule}\n" if rule else "",
         )
-        for start in range(0, len(counted), settings.term_batch):
-            batch = counted[start : start + settings.term_batch]
-            lines = "\n".join(
-                f"- {kind} | {source} | {self._example(full_text, source)}"
-                for source, kind, _count in batch
+        users = [
+            self._prompts.translate_user.format(
+                summary=summary,
+                terms="\n".join(
+                    f"- {kind} | {source} | {self._example(full_text, source)}"
+                    for source, kind, _count in counted[start : start + settings.term_batch]
+                ),
             )
-            reply = self._ask(
-                complete, system, self._prompts.translate_user.format(summary=summary, terms=lines)
-            )
+            for start in range(0, len(counted), settings.term_batch)
+        ]
+        for reply in self._ask_all(complete, system, users, progress):
             translations.update(parse_translations(reply))
-            progress()
         return [
             Term(source, kind, count, translations[source.casefold()])
             for source, kind, count in counted
@@ -788,7 +827,7 @@ class Preparer:
             for group in groups
         )
         known = {alias.casefold(): group.name for group in groups for alias in group.aliases}
-        found: list[Address] = []
+        users: list[str] = []
         for start in range(0, len(pairs), self._settings.pair_batch):
             batch = pairs[start : start + self._settings.pair_batch]
             excerpts = "\n\n".join(
@@ -804,19 +843,18 @@ class Preparer:
                 for first, second, _excerpts in batch
                 for speaker, listener in ((first, second), (second, first))
             )
-            reply = self._ask(
-                complete,
-                self._prompts.address_system,
+            users.append(
                 self._prompts.address_user.format(
                     summary=brief.summary, characters=characters, pairs=excerpts, lines=lines
-                ),
+                )
             )
+        found: list[Address] = []
+        for reply in self._ask_all(complete, self._prompts.address_system, users, progress):
             for entry in parse_address(reply):
                 speaker = known.get(entry.speaker.casefold())
                 listener = known.get(entry.listener.casefold())
                 if speaker and listener and speaker != listener:
                     found.append(replace(entry, speaker=speaker, listener=listener))
-            progress()
         return address_changes(found)
 
     def style(self, complete: Complete, genre: Genre, blocks: list[str], summary: str) -> str:
@@ -875,8 +913,9 @@ class Preparer:
 
         def step() -> None:
             nonlocal done
-            done = min(done + 1, total)
-            progress(done, total)
+            with self._lock:
+                done = min(done + 1, total)
+                progress(done, total)
 
         brief = cached_brief or self.brief(complete, title, author, blocks, research)
         step()

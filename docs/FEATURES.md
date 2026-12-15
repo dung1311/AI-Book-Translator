@@ -98,6 +98,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Mục lục gốc của sách (nhãn Docling `document_index`) thành block `toc` cùng tiêu đề ngay trước nó: không dịch, không dựng; PDF chỉ giữ mục lục app sinh (15/12/2026)
 - [x] Cloud chạy 16 batch song song, worker io 24 slot, token bucket 300 request và 1,5 triệu token mỗi phút (15/12/2026); ba giới hạn này sửa được ở trang Cài đặt
 
+- [x] Bước chuẩn bị gửi request độc lập song song; mức song song của local và cloud sửa ở Cài đặt, có nút đo và gợi ý (15/12/2026)
+
 ### Validation
 - [x] Đủ ID, không thừa, không trùng
 - [x] Placeholder khớp với nguồn

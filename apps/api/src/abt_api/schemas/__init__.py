@@ -299,10 +299,15 @@ class EndpointIo(BaseModel):
     model: str
 
 
-class CloudIo(EndpointIo):
-    """Cloud endpoint, model and limits."""
+class RuntimeIo(EndpointIo):
+    """Local runtime endpoint, model and request concurrency."""
 
     concurrency: Annotated[int, Field(ge=1, le=64)]
+
+
+class CloudIo(RuntimeIo):
+    """Cloud endpoint, model, concurrency and rate limits."""
+
     requests_per_minute: Annotated[int, Field(ge=1)]
     tokens_per_minute: Annotated[int, Field(ge=1)]
 
@@ -311,7 +316,7 @@ class LocalIo(BaseModel):
     """Local runtime profile."""
 
     runtime: Literal["ollama", "vllm"]
-    runtimes: dict[Literal["ollama", "vllm"], EndpointIo]
+    runtimes: dict[Literal["ollama", "vllm"], RuntimeIo]
 
 
 class SettingsOut(BaseModel):
@@ -338,6 +343,35 @@ class ConnectionTest(BaseModel):
     profile: ProfileKey
     base_url: str
     api_key: str | None
+
+
+class ProbeRequest(BaseModel):
+    """Endpoint whose best request concurrency is measured; ``api_key`` ``None`` uses
+    the saved key for cloud."""
+
+    profile: ProfileKey
+    base_url: str
+    model: str
+    api_key: str | None
+
+
+class ProbeLevelOut(BaseModel):
+    """Measurement of one concurrency level."""
+
+    concurrency: int
+    requests: int
+    errors: int
+    seconds: float
+    tokens_per_s: float
+    latency_p50_s: float
+    error: str
+
+
+class ProbeOut(BaseModel):
+    """Measured levels and the suggested concurrency (``None`` when every level failed)."""
+
+    levels: list[ProbeLevelOut]
+    suggested: int | None
 
 
 class ConnectionResult(BaseModel):

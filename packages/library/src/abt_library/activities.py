@@ -372,6 +372,7 @@ class Activities:
         if book.web_research and cached is None:
             research = WebResearcher(settings.research).run(book.title, book.author)
         usage = [0, 0, 0]
+        usage_lock = threading.Lock()
 
         def progress(done: int, total: int) -> None:
             self._books.update(book.id, progress_done=done, progress_total=total)
@@ -383,12 +384,18 @@ class Activities:
 
             def complete(system: str, user: str) -> str:
                 result = provider.complete(system, user)
-                usage[0] += 1
-                usage[1] += result.tokens_in
-                usage[2] += result.tokens_out
+                with usage_lock:
+                    usage[0] += 1
+                    usage[1] += result.tokens_in
+                    usage[2] += result.tokens_out
                 return result.text
 
-            preparer = Preparer(settings, book.source_lang, translation.target_lang)
+            preparer = Preparer(
+                settings,
+                book.source_lang,
+                translation.target_lang,
+                self._translators.concurrency(book),
+            )
             result = preparer.run(
                 complete,
                 document,

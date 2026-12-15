@@ -18,7 +18,7 @@ from abt_library.errors import ConflictError
 from abt_library.services.documents import BookStore, now
 from abt_library.services.export import ExportOptions
 from abt_library.services.profiles import ProfileStore
-from abt_library.settings import AppSettings, JobSettings, Runtime
+from abt_library.settings import AppSettings, JobSettings
 from abt_orchestration import (
     WORKFLOW_QUEUE,
     BlockInput,
@@ -45,24 +45,22 @@ ACTIVE_STATUSES = frozenset({JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.PAUS
 
 
 def job_options(
-    settings: JobSettings, prepare_timeout_s: float, runtime: Runtime, cloud_concurrency: int
+    settings: JobSettings, prepare_timeout_s: float, local_concurrency: int, cloud_concurrency: int
 ) -> JobOptions:
     """Convert the job settings into workflow options.
 
     Args:
         settings: Job settings.
         prepare_timeout_s: Longest preparation activity.
-        runtime: Selected local runtime, whose batch concurrency applies to the local
-            profile.
+        local_concurrency: Batch concurrency of the selected local runtime.
         cloud_concurrency: Batch concurrency of the cloud profile.
 
     Returns:
         Workflow options.
     """
     retry = settings.retry
-    concurrency = settings.batch_concurrency
     return JobOptions(
-        batch_concurrency={"local": concurrency[runtime], "cloud": cloud_concurrency},
+        batch_concurrency={"local": local_concurrency, "cloud": cloud_concurrency},
         extract_timeout_s=settings.extract_timeout_s,
         prepare_timeout_s=prepare_timeout_s,
         batch_timeout_s=settings.batch_timeout_s,
@@ -113,9 +111,11 @@ class JobService:
 
     def _options(self) -> JobOptions:
         """Return workflow options for the local runtime selected now."""
-        state = self._profiles.load()
         return job_options(
-            self._jobs, self._prepare_timeout_s, state.local.runtime, state.cloud.concurrency
+            self._jobs,
+            self._prepare_timeout_s,
+            self._profiles.concurrency("local"),
+            self._profiles.concurrency("cloud"),
         )
 
     def _new_job(self, book: Book, kind: JobKind, config: dict[str, Any]) -> JobRef:

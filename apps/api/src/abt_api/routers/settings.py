@@ -10,15 +10,21 @@ from abt_api.schemas import (
     ConnectionResult,
     ConnectionTest,
     LocalIo,
+    ProbeLevelOut,
+    ProbeOut,
+    ProbeRequest,
     SettingsIn,
     SettingsOut,
 )
 from abt_library.errors import InvalidRequestError
+from abt_library.services.probe import ConcurrencyProbe
 from abt_library.services.profiles import ProfileState
 from abt_translation.errors import ProviderError
 from abt_translation.providers.openai_compatible import list_models
+from abt_translation.settings import load_translation_settings
 
 router = APIRouter(prefix="/api/settings")
+_MAX_PROBE_LEVEL = 64
 
 ServicesDep = Annotated[Services, Depends(services)]
 
@@ -48,6 +54,29 @@ def save_settings(app: ServicesDep, request: SettingsIn) -> SettingsOut:
         raise InvalidRequestError("Configure the cloud API before making it the default")
     app.profiles.save(state, request.api_key)
     return _settings_out(app)
+
+
+@router.post("/probe")
+def probe(app: ServicesDep, request: ProbeRequest) -> ProbeOut:
+    """Measure the request concurrency an endpoint serves fastest.
+
+    Raises:
+        InvalidRequestError: If the address or the model is empty.
+    """
+    if not request.base_url.strip() or not request.model.strip():
+        raise InvalidRequestError("API address and model must not be empty")
+    api_key = request.api_key
+    if request.profile == "cloud" and api_key is None:
+        api_key = app.profiles.api_key()
+    settings, _saved_key = app.profiles.translation_settings(
+        load_translation_settings(None), request.profile, request.model.strip(), "English"
+    )
+    provider = settings.provider.model_copy(update={"base_url": request.base_url.strip()})
+    result = ConcurrencyProbe(app.settings.probe).run(provider, api_key, _MAX_PROBE_LEVEL)
+    return ProbeOut(
+        levels=[ProbeLevelOut(**vars(level)) for level in result.levels],
+        suggested=result.suggested,
+    )
 
 
 @router.post("/test")
