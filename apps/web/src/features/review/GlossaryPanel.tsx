@@ -1,12 +1,21 @@
-/** Glossary side panel: list terms, change a term's translation and retranslate affected blocks. */
+/** Translation notes side panel: glossary terms with retranslation of affected blocks, forms of address and style. */
 
 import { AlertTriangle, ArrowRight, Loader2, Plus, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type Preview, type Term } from "../../api/client";
+import { api, type Notes, type Preview, type Term } from "../../api/client";
 import { errorText, useToast } from "../../components/ui";
 import { formatNumber } from "../../lib/format";
+import { AddressList, StyleEditor } from "./NotesTabs";
 
 const PREVIEW_LIMIT = 3;
+
+type PanelTab = "terms" | "address" | "style";
+
+const TABS: { key: PanelTab; label: string }[] = [
+  { key: "terms", label: "Thuật ngữ" },
+  { key: "address", label: "Xưng hô" },
+  { key: "style", label: "Văn phong" },
+];
 
 interface Draft {
   source: string;
@@ -37,6 +46,20 @@ export function GlossaryPanel({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<PanelTab>("terms");
+  const [notes, setNotes] = useState<Notes | null>(null);
+
+  const loadNotes = useCallback(async () => {
+    try {
+      setNotes(await api.notes(bookId));
+    } catch (error) {
+      toast(errorText(error), true);
+    }
+  }, [bookId, toast]);
+
+  useEffect(() => {
+    if (tab !== "terms" && notes === null) void loadNotes();
+  }, [tab, notes, loadNotes]);
 
   const open = useCallback(
     (source: string) => {
@@ -52,7 +75,9 @@ export function GlossaryPanel({
   );
 
   useEffect(() => {
-    if (initialSource !== null) open(initialSource);
+    if (initialSource === null) return;
+    setTab("terms");
+    open(initialSource);
   }, [initialSource, open]);
 
   useEffect(() => {
@@ -110,13 +135,35 @@ export function GlossaryPanel({
   return (
     <aside className="side">
       <div className="side-head">
-        <h2 style={{ fontSize: 17 }}>Thuật ngữ</h2>
+        <h2 style={{ fontSize: 17 }}>Ghi chú dịch</h2>
         <div className="spacer" />
         <button className="icon-btn" onClick={onClose} aria-label="Đóng">
           <X size={19} />
         </button>
       </div>
-      <div className="side-body">
+      <div className="side-tabs" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            className={`side-tab ${tab === t.key ? "on" : ""}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab !== "terms" && (
+        <div className="side-body">
+          {notes === null && <div className="muted small">Đang tải…</div>}
+          {notes && tab === "address" && (
+            <AddressList bookId={bookId} entries={notes.address} onChange={loadNotes} />
+          )}
+          {notes && tab === "style" && <StyleEditor bookId={bookId} notes={notes} onSaved={setNotes} />}
+        </div>
+      )}
+      <div className="side-body" hidden={tab !== "terms"}>
         {busy && (
           <div className="notice notice-success">
             <Loader2 className="spin" size={16} />
