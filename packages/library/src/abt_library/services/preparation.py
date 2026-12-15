@@ -78,6 +78,9 @@ _NAME_TOKEN = regex.compile(r"[\p{L}\p{M}'\u2019-]+")
 _BLANK = "?"
 _LABEL = regex.compile(r"^[\p{L} ]{1,20}[:=]\s*")
 _TERM_WORD = regex.compile(r"\p{L}{4,}")
+_ABBREVIATION = regex.compile(r"\s\((\p{Lu}[\p{Lu}\d]*\p{Lu}[\p{Lu}\d]*)s?\)")
+_ABBREVIATION_WORD = regex.compile(r"[\p{L}][\p{L}\d'-]*")
+_LONG_FORM_CHARS = 120
 _ISBN = regex.compile(
     r"ISBN(?:-1[03])?:?\s*((?:\d[\s-]?){9}[\dXx](?:[\s-]?\d){0,3})", regex.IGNORECASE
 )
@@ -389,6 +392,48 @@ def emphasized_phrases(
         first = term_pattern(phrase).search(prose, 0, end)
         found[folded] = phrase if first is not None and first.start() >= start else ""
     return [phrase for phrase in found.values() if phrase]
+
+
+def defined_abbreviations(
+    document: BookDocument, kept: set[str], skip_words: frozenset[str]
+) -> list[str]:
+    """Return abbreviations defined in a book together with their long forms.
+
+    A definition is a long form followed by its abbreviation in parentheses, as in
+    "multi-version concurrency control (MVCC)"; the initials of the long form, without
+    ``skip_words``, must spell the letters of the abbreviation.
+
+    Args:
+        document: Source IR of the book.
+        kept: Ids of blocks in sections kept in the source language.
+        skip_words: Folded words left out of the initials, such as ``of`` and ``and``.
+
+    Returns:
+        Long forms and abbreviations in order of first definition, without
+        case-insensitive duplicates.
+    """
+    prose, _spans = _prose_and_spans(document, kept)
+    found: dict[str, str] = {}
+    for match in _ABBREVIATION.finditer(prose):
+        abbreviation = match.group(1)
+        letters = [char for char in abbreviation.casefold() if char.isalpha()]
+        words = _ABBREVIATION_WORD.findall(
+            prose[max(0, match.start() - _LONG_FORM_CHARS) : match.start()]
+        )
+        initials: list[str] = []
+        start = len(words)
+        while start > 0 and len(initials) < len(letters):
+            start -= 1
+            parts = words[start].split("-")
+            if words[start].casefold() in skip_words:
+                continue
+            initials[:0] = [part[0].casefold() for part in parts if part]
+        if initials != letters or start == len(words):
+            continue
+        long_form = " ".join(words[start:])
+        for phrase in (long_form, abbreviation):
+            found.setdefault(phrase.casefold(), phrase)
+    return list(found.values())
 
 
 def related_order(sources: list[str], suffix: str = "") -> list[int]:
@@ -1249,6 +1294,9 @@ class Preparer:
         blocks = text_blocks(document)
         emphasized = emphasized_phrases(
             document, kept, settings.signal_max_words, settings.signal_min_letters
+        )
+        emphasized.extend(
+            defined_abbreviations(document, kept, frozenset(settings.abbreviation_skip_words))
         )
         chunk_count = len(self.chunks(blocks)) + self.signal_batches(emphasized)
         term_batches = -(-settings.max_terms // settings.term_batch) + self.review_batches()

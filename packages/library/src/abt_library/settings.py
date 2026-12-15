@@ -453,6 +453,8 @@ class PreparationSettings(StrictModel):
         signal_max_words: Most words of an emphasized phrase considered as a term.
         signal_min_letters: Fewest letters of an emphasized phrase, or of its base form.
         signal_batch: Emphasized phrases sent per request.
+        abbreviation_skip_words: Words left out of the initials of an abbreviation's
+            long form.
         name_titles: Words before a name ignored when grouping names, without dots.
         capitalized_term_genres: Genres whose generated glossary keeps only terms
             starting with a capital letter.
@@ -485,6 +487,7 @@ class PreparationSettings(StrictModel):
     signal_max_words: PositiveInt
     signal_min_letters: PositiveInt
     signal_batch: PositiveInt
+    abbreviation_skip_words: list[str]
     name_titles: list[str]
     capitalized_term_genres: list[str]
     max_characters: PositiveInt

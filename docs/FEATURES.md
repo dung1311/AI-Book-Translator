@@ -167,7 +167,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
 - [x] Tín hiệu từ extraction: in đậm/nghiêng lần đầu xuất hiện, LLM duyệt ứng viên (15/12/2026, `docs/design/phase-2/03-formatting-term-signals.md`)
 - [x] Tín hiệu từ extraction: font monospace thành dấu `code` (cờ monospace của PDF hoặc tên font khớp `text.code_fonts`); chữ trong dấu code được trả về nguyên văn sau khi dịch, đoạn chỉ có code không gửi đi dịch, khối code giữ xuống dòng và thụt lề (15/12/2026)
-- [ ] Tín hiệu từ extraction: viết tắt
+- [x] Tín hiệu từ extraction: viết tắt được định nghĩa dạng "tên đầy đủ (VIẾT TẮT)" (chữ đầu của tên đầy đủ, bỏ `abbreviation_skip_words`, khớp chữ viết tắt) được đưa vào danh sách cụm cho model duyệt cùng chữ in nghiêng/đậm; Pro Git: VCS, CVCS, DVCS, GPG, ACL, CRLF (16/12/2026)
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
 - [x] Lọc theo tần suất và xếp theo số chương: giữ thuật ngữ có từ `min_term_count` (2) lần, xếp theo số chương có thuật ngữ rồi số lần, giữ `max_terms` (300) mục (15/12/2026). Không loại thuật ngữ chỉ ở một chương: tuyển tập truyện ngắn mất tên nhân vật chính ("Jig", 2 lần, 1 truyện)
 - [x] Đề xuất bản dịch theo lô kèm câu ví dụ đầu tiên và tóm tắt sách (Feature 2.2)
