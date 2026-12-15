@@ -49,6 +49,22 @@ review:
     Spanish: [los, las, del, por, una, para, como, pero, sus, este, esta, es, el, ella, ellos,
       tambien, cuando, donde, porque, muy]
   min_leftover_words: 3
+  # Length ratio bounds and minimum source length for source languages whose script is
+  # much denser than Vietnamese. Measured with qwen3.5:9b on 20 paragraphs each:
+  # Chinese 3.1-4.3 (median 3.7), Japanese 2.1-2.9 (median 2.6).
+  length_ratios: {Chinese: [1.5, 9.0], Japanese: [1.0, 6.5]}
+  min_chars_for_ratio_by_language: {Chinese: 15, Japanese: 15}
+  # Letters of the source script left in a translation, and letters of scripts foreign
+  # to Vietnamese that are not in the source.
+  leftover_letters:
+    Chinese: '\p{Han}'
+    Japanese: '[\p{Han}\p{Hiragana}\p{Katakana}]'
+    Korean: '\p{Hangul}'
+    Russian: '\p{Cyrillic}'
+    Arabic: '\p{Arabic}'
+    Hebrew: '\p{Hebrew}'
+  min_leftover_letters: 2
+  stray_letters: '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Arabic}\p{Hebrew}]'
 
 user_prompt: |
   {notes}Context (preceding text, for reference only, do not translate):
@@ -80,6 +96,19 @@ notes:
     Translations the user approved for similar passages (reuse their wording and terminology where it fits):
     {entries}
   memory_entry: '- "{source}" => "{target}"'
+
+# Rules appended to the system prompt for books in these source languages.
+language_rules:
+  Chinese: >-
+    Write Chinese personal names, place names and titles in their Sino-Vietnamese (Hán-Việt) reading, for example 魯迅 => Lỗ Tấn, 北京 => Bắc Kinh. Never leave Chinese characters in the translation.
+  Japanese: >-
+    Write Japanese personal names and place names in Hepburn romanization without long-vowel marks, for example 芥川龍之介 => Akutagawa Ryunosuke, 京都 => Kyoto, unless a well-known Vietnamese form exists. Never leave Japanese characters in the translation.
+  Korean: >-
+    Write Korean personal names and place names in Revised Romanization, for example 서울 => Seoul, 김민준 => Kim Min-jun. Never leave Hangul in the translation.
+  Arabic: >-
+    Write Arabic personal names and place names in their common Latin transliteration, for example محمد => Muhammad, unless a well-known Vietnamese form exists, for example القاهرة => Cairo. Never leave Arabic letters in the translation.
+  Hebrew: >-
+    Write Hebrew personal names and place names in their common Latin transliteration, for example דוד => David, unless a well-known Vietnamese form exists, for example ירושלים => Jerusalem. Never leave Hebrew letters in the translation.
 
 genres:
   technical:

@@ -9,9 +9,12 @@ from pymupdf import mupdf
 from rapidocr import EngineType, ModelType, OCRVersion, RapidOCR
 from rapidocr.utils.output import RapidOCROutput
 
+from abt_contracts.ir.book import BlockType
+from abt_contracts.ir.extraction import ExtractedBlock
 from abt_contracts.ir.inspection import OcrSettings, ScanThresholds
 from abt_extraction.errors import OcrModelError
 from abt_extraction.inspect.geometry import union_area
+from abt_extraction.writing_systems import join_pieces
 
 _LETTER = regex.compile(r"\p{L}")
 _BROKEN_CHAR = regex.compile(r"[\uFFFD\uE000-\uF8E4]|(?![\t\n\r])\p{Cc}|\(cid:\d+\)")
@@ -45,6 +48,11 @@ def scanned_pages(doc: pymupdf.Document, thresholds: ScanThresholds) -> list[int
     return pages
 
 
+def _broken_chars(text: str) -> int:
+    """Return the number of undecodable characters of a text layer."""
+    return sum(len(match) for match in _BROKEN_CHAR.findall(text))
+
+
 def broken_text_pages(doc: pymupdf.Document, thresholds: ScanThresholds) -> list[int]:
     """Return the pages whose text layer does not decode to readable text.
 
@@ -65,8 +73,7 @@ def broken_text_pages(doc: pymupdf.Document, thresholds: ScanThresholds) -> list
         text = str(doc[index].get_text())
         if len(text) < thresholds.min_broken_chars:
             continue
-        broken = sum(len(match) for match in _BROKEN_CHAR.findall(text))
-        if broken / len(text) >= thresholds.min_broken_ratio:
+        if _broken_chars(text) / len(text) >= thresholds.min_broken_ratio:
             pages.append(index)
     return pages
 
@@ -236,3 +243,92 @@ def add_text_layer(
         return [index + 1 for index in pages]
     finally:
         doc.close()
+
+
+_NON_TEXT_TYPES = frozenset({BlockType.FIGURE, BlockType.TABLE, BlockType.EQUATION})
+
+
+def broken_block(block: ExtractedBlock, thresholds: ScanThresholds) -> bool:
+    """Return whether the text of a block comes from a broken text layer.
+
+    A text block qualifies when at least ``min_broken_ratio`` of its characters, and at
+    least ``min_broken_block_chars`` of them, are undecodable.
+
+    Args:
+        block: Extracted block.
+        thresholds: Scanned page thresholds.
+
+    Returns:
+        Whether the block needs OCR.
+    """
+    if block.type in _NON_TEXT_TYPES or not block.text:
+        return False
+    broken = _broken_chars(block.text)
+    return (
+        broken >= thresholds.min_broken_block_chars
+        and broken / len(block.text) >= thresholds.min_broken_ratio
+    )
+
+
+def read_broken_blocks(
+    pdf_path: Path,
+    blocks: list[ExtractedBlock],
+    settings: OcrSettings,
+    thresholds: ScanThresholds,
+) -> list[ExtractedBlock]:
+    """Replace the text of blocks with a broken text layer by OCR of their regions.
+
+    Each region of such a block is rendered from the PDF and read; the lines are
+    joined in reading order, the block loses its placeholders and its layout
+    confidence becomes at most the mean line score.
+
+    Args:
+        pdf_path: PDF the blocks were extracted from.
+        blocks: Extracted blocks.
+        settings: OCR settings.
+        thresholds: Scanned page thresholds.
+
+    Returns:
+        The blocks, with OCR text where needed.
+
+    Raises:
+        OcrModelError: If the models are unavailable.
+    """
+    targets = [index for index, block in enumerate(blocks) if broken_block(block, thresholds)]
+    if not targets:
+        return blocks
+    engine = _engine(settings)
+    result = list(blocks)
+    doc = pymupdf.open(pdf_path)
+    try:
+        for index in targets:
+            block = blocks[index]
+            lines: list[str] = []
+            scores: list[float] = []
+            for box in block.layout.boxes:
+                page = doc[box.page - 1]
+                clip = pymupdf.Rect(box.bbox) * page.derotation_matrix
+                pix = page.get_pixmap(
+                    dpi=settings.dpi, clip=clip, colorspace=pymupdf.csRGB, alpha=False
+                )
+                image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
+                output = engine(image)
+                if not isinstance(output, RapidOCROutput) or output.boxes is None:
+                    continue
+                read = sorted(
+                    zip(output.boxes, output.txts or (), output.scores or (), strict=True),
+                    key=lambda line: (float(line[0][0][1]), float(line[0][0][0])),
+                )
+                lines.extend(text.strip() for _box, text, _score in read if text.strip())
+                scores.extend(float(score) for _box, text, score in read if text.strip())
+            confidence = min(block.layout.confidence, sum(scores) / len(scores)) if scores else 0.0
+            result[index] = block.model_copy(
+                update={
+                    "text": join_pieces(lines),
+                    "marks": {},
+                    "layout": block.layout.model_copy(update={"confidence": confidence}),
+                }
+            )
+    finally:
+        doc.close()
+    return result

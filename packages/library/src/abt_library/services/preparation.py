@@ -542,10 +542,9 @@ class Preparer:
     ) -> list[Term]:
         """Extract, count and translate the glossary terms of a book.
 
-        A term is kept when it occurs at least ``min_term_count`` times; in a book of
-        several chapters, a term found in a single chapter also needs
-        ``min_single_chapter_count`` occurrences. Terms are ranked by the number of
-        chapters they occur in, then by occurrences, and the first ``max_terms`` kept.
+        A term is kept when it occurs at least ``min_term_count`` times. Terms are
+        ranked by the number of chapters they occur in, then by occurrences, and the
+        first ``max_terms`` kept.
 
         Args:
             complete: Chat completion function.
@@ -575,24 +574,23 @@ class Preparer:
                 spelling.setdefault(folded, term)
             progress()
         full_text = "\n".join(blocks)
-        several = len(chapters) > 1
         ranked: list[tuple[int, int, str, str]] = []
         for folded, votes in kinds.items():
             source = spelling[folded]
             pattern = term_pattern(source)
             count = len(pattern.findall(full_text))
             spread = sum(1 for text in chapters if pattern.search(text))
-            needed = settings.min_term_count
-            if several and spread <= 1:
-                needed = max(needed, settings.min_single_chapter_count)
-            if count >= needed:
+            if count >= settings.min_term_count:
                 ranked.append((spread, count, source, votes.most_common(1)[0][0]))
         ranked.sort(key=lambda row: (-row[0], -row[1]))
         counted = [(source, kind, count) for _spread, count, source, kind in ranked]
         counted = counted[: settings.max_terms]
         translations: dict[str, str] = {}
+        rule = self._prompts.language_rules.get(self._source_lang)
         system = self._prompts.translate_system.format(
-            source_lang=self._source_lang, target_lang=self._target_lang
+            source_lang=self._source_lang,
+            target_lang=self._target_lang,
+            language_rule=f"- {rule}\n" if rule else "",
         )
         for start in range(0, len(counted), settings.term_batch):
             batch = counted[start : start + settings.term_batch]

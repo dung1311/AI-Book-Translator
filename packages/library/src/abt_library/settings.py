@@ -362,8 +362,10 @@ class PreparationPrompts(StrictModel):
             substituted.
         terms_user: User message of term extraction; ``{text}`` is substituted.
         terms_rules: Extraction rules per genre.
-        translate_system: System message of term translation; ``{source_lang}`` and
-            ``{target_lang}`` are substituted.
+        translate_system: System message of term translation; ``{source_lang}``,
+            ``{target_lang}`` and ``{language_rule}`` (the line of ``language_rules``
+            for the source language, or nothing) are substituted.
+        language_rules: Term translation rule per source language name.
         translate_user: User message of term translation; ``{summary}`` and
             ``{terms}`` are substituted.
         address_system: System message of forms of address.
@@ -384,6 +386,7 @@ class PreparationPrompts(StrictModel):
     terms_user: str
     terms_rules: dict[str, str]
     translate_system: str
+    language_rules: dict[str, str]
     translate_user: str
     address_system: str
     address_user: str
@@ -402,8 +405,6 @@ class PreparationSettings(StrictModel):
         chunk_chars: Characters of each term extraction chunk.
         max_chunks: Most chunks read; longer books are sampled evenly.
         min_term_count: Fewest occurrences of a kept term.
-        min_single_chapter_count: Fewest occurrences of a kept term found in only one
-            chapter of a book with several chapters.
         max_terms: Most generated terms kept.
         term_batch: Terms translated per request.
         term_context_chars: Characters of the example sentence sent with a term.
@@ -431,7 +432,6 @@ class PreparationSettings(StrictModel):
     chunk_chars: PositiveInt
     max_chunks: PositiveInt
     min_term_count: PositiveInt
-    min_single_chapter_count: PositiveInt
     max_terms: PositiveInt
     term_batch: PositiveInt
     term_context_chars: PositiveInt

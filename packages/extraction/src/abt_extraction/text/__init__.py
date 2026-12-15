@@ -173,7 +173,8 @@ class TextComposer:
 
         Returns:
             Blocks where text blocks carry composed text, marks and, for footnotes,
-            ``footnote_label``; other blocks are returned unchanged.
+            ``footnote_label``; text blocks without text whose boxes all have zero
+            width or height are dropped; other blocks are returned unchanged.
         """
         assigned = self._assign(blocks)
         result: list[ExtractedBlock] = []
@@ -190,6 +191,11 @@ class TextComposer:
             if block.type == BlockType.FOOTNOTE:
                 boxes = self._mark_leading_label(boxes)
             composed = compose(boxes)
+            if not composed.text.strip() and all(
+                box.bbox[0] >= box.bbox[2] or box.bbox[1] >= box.bbox[3]
+                for box in block.layout.boxes
+            ):
+                continue
             label = None
             if block.type == BlockType.FOOTNOTE:
                 composed, label = _split_footnote_label(composed)

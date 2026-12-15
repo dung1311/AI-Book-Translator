@@ -10,10 +10,15 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 4. Tài liệu thiết kế của feature đang làm (xem bên dưới)
 5. Khi cần: `docs/AI_Book_Translator_Spec.md`, `docs/FEATURES.md`
 
-## Trạng thái hiện tại (14/12/2026)
+## Trạng thái hiện tại (15/12/2026)
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **15/12/2026 (chiều):**
+  - Glossary tự sinh xếp theo số chương có thuật ngữ; không loại thuật ngữ chỉ ở một chương.
+  - OCR theo vùng cho block có vài ký tự hỏng (ví dụ chỉ tiêu đề in đậm dùng font hỏng).
+  - CJK: không chèn khoảng trắng giữa chữ Hán/Kana khi nối dòng; chuẩn hóa chữ Hán tương thích; tỷ lệ độ dài theo ngôn ngữ; bản dịch còn chữ Hán/chữ nguồn được dịch lại rồi gắn cờ; quy tắc tên riêng (Hán-Việt, Hepburn…).
+  - RTL: thêm tiếng Ả Rập, Hebrew; cột đọc từ phải sang trái; sửa dấu câu đầu dòng. Chưa làm chữ dọc.
 - **15/12/2026:**
   - vLLM: service `vllm` (profile `gpu-vllm`), benchmark gấp 4.5 lần Ollama, `batch_concurrency` theo runtime, đổi runtime thì sách local đổi model theo. Mặc định vẫn Ollama; container vLLM đang tắt, model đã tải ở `models/huggingface`.
   - Màn duyệt: khung bên phải có tab Thuật ngữ, Xưng hô, Văn phong.
@@ -56,7 +61,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), OCR theo vùng (hiện theo trang), lọc thuật ngữ theo số chương, CJK/RTL, OCR trên bản scan thật (nghiêng, nhiễu).
+1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), OCR trên bản scan thật (nghiêng, nhiễu), thứ tự đọc chữ dọc, từ điển Hán-Việt cho tên riêng, đưa mẫu CJK/RTL vào fixture.
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới

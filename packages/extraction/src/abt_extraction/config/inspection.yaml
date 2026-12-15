@@ -10,6 +10,7 @@ scan:
   min_invisible_char_ratio: 0.8
   min_broken_chars: 50
   min_broken_ratio: 0.1
+  min_broken_block_chars: 3
 
 columns:
   body_labels:
@@ -117,8 +118,8 @@ merge:
     list_item: [list_item, paragraph]
   skip_types: [page_header, page_footer, figure, caption, footnote, table]
   ignorable_pattern: "^[0-9]{1,4}$"
-  continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad-]$"
-  continue_start_pattern: "^\\p{Ll}(?![.)]\\s)"
+  continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad\\u3001\\uff0c\\uff1b-]$"
+  continue_start_pattern: "^(?:\\p{Ll}(?![.)]\\s)|[\\p{Han}\\p{Hiragana}\\p{Katakana}])"
 
 reading_order:
   top_types: [page_header]

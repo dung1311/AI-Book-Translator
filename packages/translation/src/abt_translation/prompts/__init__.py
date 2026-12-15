@@ -153,14 +153,17 @@ def system_prompt(settings: TranslationSettings, genre: Genre) -> str:
         genre: Book genre.
 
     Returns:
-        System message with languages and the item marker substituted.
+        System message with languages and the item marker substituted, followed by the
+        rule of the source language when one is configured.
     """
     template = settings.genres[genre].system_prompt
-    return template.format(
+    message = template.format(
         source_lang=settings.source_lang,
         target_lang=settings.target_lang,
         item_marker=settings.item_marker,
     )
+    rule = settings.language_rules.get(settings.source_lang)
+    return f"{message.rstrip()}\n- {rule}" if rule else message
 
 
 def format_items(marker: str, items: list[Item]) -> str:
