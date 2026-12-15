@@ -27,6 +27,8 @@ batching:
   max_items: 12
   context_blocks: 2
   min_capital_words: 2
+  # Characters per token measured on English prompts with Qwen3.5: about 4.2.
+  min_chars_per_token: 3.0
 
 review:
   min_length_ratio: 0.5
