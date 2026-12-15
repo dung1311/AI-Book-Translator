@@ -60,12 +60,16 @@ class BatchingSettings(StrictModel):
         context_blocks: Number of preceding source blocks sent as reference context.
         min_capital_words: Fewest words of an all-capital run that is sent with only
             initial capitals and restored to capitals in the translation.
+        min_chars_per_token: Fewest characters per prompt token assumed when a batch
+            of several items is split before sending because its estimated prompt and
+            reply budget exceed the context window.
     """
 
     max_source_chars: PositiveInt
     max_items: PositiveInt
     context_blocks: NonNegativeInt
     min_capital_words: PositiveInt
+    min_chars_per_token: PositiveFloat
 
 
 class ReviewThresholds(StrictModel):

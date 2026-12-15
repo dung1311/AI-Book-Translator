@@ -215,6 +215,48 @@ class Translator:
             extra,
         )
 
+    def _prompt(
+        self, items: list[Item], context: list[str], references: list[MemoryReference]
+    ) -> str:
+        """Build the user message of a request.
+
+        Args:
+            items: Items to translate.
+            context: Context texts.
+            references: Approved translations of similar passages.
+
+        Returns:
+            User message with the glossary entries and notes that concern the items.
+        """
+        notes = notes_section(
+            self._settings, self._notes, [*(item.text for item in items), *context], references
+        )
+        return user_prompt(
+            self._settings, items, context, select_glossary(self._glossary, items), notes
+        )
+
+    def _over_budget(
+        self, items: list[Item], context: list[str], references: list[MemoryReference]
+    ) -> bool:
+        """Return whether a request may not fit the context window.
+
+        The prompt size in tokens is estimated from its length in characters with
+        ``batching.min_chars_per_token``; the reply is budgeted at
+        ``provider.max_output_tokens``.
+
+        Args:
+            items: Items to translate.
+            context: Context texts.
+            references: Approved translations of similar passages.
+
+        Returns:
+            Whether the estimated prompt plus the reply budget exceeds the window.
+        """
+        provider = self._settings.provider
+        chars = len(self._system) + len(self._prompt(items, context, references))
+        estimate = chars / self._settings.batching.min_chars_per_token
+        return estimate + provider.max_output_tokens > provider.context_window
+
     def _request(
         self, items: list[Item], context: list[str], references: list[MemoryReference]
     ) -> dict[str, str]:
@@ -235,12 +277,7 @@ class Translator:
                 reaches the context window.
             ProviderError: If the endpoint fails.
         """
-        notes = notes_section(
-            self._settings, self._notes, [*(item.text for item in items), *context], references
-        )
-        user = user_prompt(
-            self._settings, items, context, select_glossary(self._glossary, items), notes
-        )
+        user = self._prompt(items, context, references)
         try:
             result = self._provider.complete(self._system, user)
         except OutputTruncatedError as exc:
@@ -262,6 +299,9 @@ class Translator:
     ) -> BatchOutcome:
         """Translate items, retrying the batch and then each failing item alone.
 
+        Several items whose request may not fit the context window are split in two
+        halves before anything is sent.
+
         Args:
             items: Items not found in the cache.
             context: Context texts.
@@ -275,6 +315,14 @@ class Translator:
             Validated translations and final errors per item id.
         """
         outcome = BatchOutcome()
+        if len(items) > 1 and self._over_budget(items, context, references):
+            half = len(items) // 2
+            _log.info("Splitting %d items before sending: prompt may exceed the window", len(items))
+            for part in (items[:half], items[half:]):
+                result = self._translate(part, context, references)
+                outcome.texts.update(result.texts)
+                outcome.errors.update(result.errors)
+            return outcome
         remaining = list(items)
         last_errors: dict[str, str] = {}
         unformatted: dict[str, str] = {}

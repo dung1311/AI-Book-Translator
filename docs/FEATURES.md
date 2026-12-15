@@ -84,7 +84,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Dịch
 - [ ] Chia segment theo section, gom vài đoạn liền nhau thành một batch (bản thử: gom đoạn liền nhau theo giới hạn ký tự, chưa theo section)
-- [ ] Kiểm tra ngân sách token trước khi gửi (hiện chỉ kiểm tra sau: prompt + trả lời chạm `provider.context_window` thì coi là bị cắt và chia nhỏ batch; batch giới hạn theo số ký tự)
+- [x] Kiểm tra ngân sách token trước khi gửi: ước lượng prompt theo `batching.min_chars_per_token` (3; đo được khoảng 4.2 với prompt tiếng Anh), cộng `max_output_tokens` vượt `context_window` thì tách đôi batch trước khi gửi; vẫn giữ kiểm tra sau khi nhận (15/12/2026)
 - [x] Prompt template có version (`prompt_version`, nằm trong cache key); lưu trong file cấu hình thay vì bảng `prompt_templates`
 - [x] Đầu ra có cấu trúc: khối `@@ <id>` thay cho JSON schema (DECISIONS: model hay để dấu `"` không escape trong lời thoại làm hỏng JSON)
 - [x] Tính `cache_key`, bỏ qua đoạn đã dịch (cache bản dịch theo nguồn + prompt + model)
