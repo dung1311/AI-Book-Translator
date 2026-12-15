@@ -16,6 +16,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+import regex
 import yaml
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -68,7 +69,7 @@ from abt_orchestration import (
 )
 from abt_storage.models import BatchFailure, Book, Job, Render
 from abt_storage.outbox import add_events
-from abt_translation.batching import Batch
+from abt_translation.batching import Batch, kept_blocks
 from abt_translation.prompts import plain_text
 from abt_translation.translator import BatchOutcome, RunStats, Translator
 
@@ -434,6 +435,11 @@ class Activities:
                 book.source_lang,
                 translation.target_lang,
                 self._translators.concurrency(book),
+                translation.term_suffixes.get(book.source_lang, ""),
+            )
+            kept = kept_blocks(
+                document.blocks,
+                regex.compile(translation.untranslated_sections, regex.IGNORECASE),
             )
             result = preparer.run(
                 complete,
@@ -444,6 +450,7 @@ class Activities:
                 research,
                 cached,
                 self._notes.manual_terms(book.id),
+                kept,
                 progress,
             )
         if research is not None and research.pages and result.brief.summary:

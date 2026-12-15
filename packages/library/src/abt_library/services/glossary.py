@@ -43,18 +43,21 @@ def _source_texts(block: RenderBlock) -> list[str]:
     return [block.text]
 
 
-def affected_blocks(document: RenderDocument, term: str, manual: set[str]) -> list[AffectedBlock]:
+def affected_blocks(
+    document: RenderDocument, term: str, manual: set[str], suffix: str
+) -> list[AffectedBlock]:
     """Return the translated or failed blocks whose source contains a term.
 
     Args:
         document: Render document.
         term: Source term.
         manual: Ids of manually edited blocks.
+        suffix: Regex of an optional word ending the term may carry, or ``""``.
 
     Returns:
         Affected blocks in reading order.
     """
-    pattern = term_pattern(term)
+    pattern = term_pattern(term, suffix)
     found: list[AffectedBlock] = []
     for block in document.blocks:
         if block.translation.status == "skipped":

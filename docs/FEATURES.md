@@ -102,6 +102,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 - [x] Worker dùng chung bản sách đã đọc và kết quả chia batch; lọc glossary bằng so chuỗi trước regex; 16 batch song song từ 69–90 giây xuống 7,9 giây (15/12/2026)
 
+- [x] Glossary từ tín hiệu định dạng: cụm in nghiêng hoặc đậm ở lần xuất hiện đầu, model lọc, ưu tiên khi xếp hạng; glossary khớp dạng số nhiều (15/12/2026)
+
 ### Validation
 - [x] Đủ ID, không thừa, không trùng
 - [x] Placeholder khớp với nguồn

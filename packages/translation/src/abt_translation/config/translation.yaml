@@ -99,6 +99,10 @@ notes:
     {entries}
   memory_entry: '- "{source}" => "{target}"'
 
+# Word endings a glossary term may carry in the text, per source language.
+term_suffixes:
+  English: "(?:s|es)"
+
 # Rules appended to the system prompt for books in these source languages.
 language_rules:
   Chinese: >-

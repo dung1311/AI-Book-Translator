@@ -15,7 +15,7 @@ import httpx
 import regex
 import trafilatura
 
-from abt_contracts.ir.book import BlockType, BookDocument
+from abt_contracts.ir.book import BlockType, BookDocument, StyleMark
 from abt_contracts.ir.translation import Genre
 from abt_library.settings import PreparationSettings, ResearchSettings
 from abt_translation.errors import OutputTruncatedError
@@ -32,6 +32,10 @@ _TEXT_TYPES = frozenset(
         BlockType.FOOTNOTE,
     }
 )
+_SIGNAL_TYPES = frozenset({BlockType.PARAGRAPH, BlockType.LIST_ITEM})
+_TAG_TOKEN = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
+_PHRASE_EDGES = " \t\n.,;:!?()[]{}\"'\u201c\u201d\u2018\u2019"
+_MAX_SUFFIX_CHARS = 3
 _KINDS = ("person", "place", "organization", "term")
 _NAME_KINDS = frozenset({"person"})
 _NONE_REPLY = "NONE"
@@ -240,6 +244,82 @@ def chapter_texts(document: BookDocument) -> list[str]:
         if block.type in _TEXT_TYPES and text:
             chapters[-1].append(text)
     return ["\n".join(texts) for texts in chapters if texts]
+
+
+def _prose_and_spans(document: BookDocument, kept: set[str]) -> tuple[str, list[tuple[int, int]]]:
+    """Return the plain text of the paragraphs and list items of a book, outside kept
+    sections, and the offsets of its italic and bold spans.
+
+    Args:
+        document: Source IR of the book.
+        kept: Ids of blocks in sections kept in the source language.
+
+    Returns:
+        Block texts joined by newlines, and ``(start, end)`` offsets in that text.
+    """
+    parts: list[str] = []
+    spans: list[tuple[int, int]] = []
+    offset = 0
+    for block in document.blocks:
+        if block.type not in _SIGNAL_TYPES or block.id in kept:
+            continue
+        pieces: list[str] = []
+        length = 0
+        position = 0
+        opened: dict[str, int] = {}
+        for match in _TAG_TOKEN.finditer(block.text):
+            piece = block.text[position : match.start()]
+            pieces.append(piece)
+            length += len(piece)
+            position = match.end()
+            closing, name, self_closing = match.groups()
+            if self_closing:
+                continue
+            if not closing:
+                opened[name] = length
+            elif name in opened:
+                start = opened.pop(name)
+                if isinstance(block.marks.get(name), StyleMark):
+                    spans.append((offset + start, offset + length))
+        tail = block.text[position:]
+        pieces.append(tail)
+        length += len(tail)
+        parts.append("".join(pieces))
+        offset += length + 1
+    return "\n".join(parts), spans
+
+
+def emphasized_phrases(
+    document: BookDocument, kept: set[str], max_words: int, min_letters: int
+) -> list[str]:
+    """Return the phrases printed in italics or bold where they first occur in a book.
+
+    Only paragraphs and list items outside kept sections are read.
+
+    Args:
+        document: Source IR of the book.
+        kept: Ids of blocks in sections kept in the source language.
+        max_words: Most words of a phrase.
+        min_letters: Fewest letters of a phrase.
+
+    Returns:
+        Phrases without surrounding punctuation, in order of first occurrence and
+        without case-insensitive duplicates.
+    """
+    prose, spans = _prose_and_spans(document, kept)
+    found: dict[str, str] = {}
+    for start, end in spans:
+        phrase = prose[start:end].strip(_PHRASE_EDGES)
+        folded = phrase.casefold()
+        if (
+            folded in found
+            or not 1 <= len(phrase.split()) <= max_words
+            or sum(char.isalpha() for char in phrase) < min_letters
+        ):
+            continue
+        first = term_pattern(phrase).search(prose, 0, end)
+        found[folded] = phrase if first is not None and first.start() >= start else ""
+    return [phrase for phrase in found.values() if phrase]
 
 
 def _chunks(blocks: list[str], size: int, limit: int) -> list[str]:
@@ -509,7 +589,12 @@ class Preparer:
     """Produce the brief, glossary, forms of address and style guide of a book."""
 
     def __init__(
-        self, settings: PreparationSettings, source_lang: str, target_lang: str, concurrency: int
+        self,
+        settings: PreparationSettings,
+        source_lang: str,
+        target_lang: str,
+        concurrency: int,
+        term_suffix: str,
     ) -> None:
         """Create the preparer.
 
@@ -518,8 +603,11 @@ class Preparer:
             source_lang: Source language name.
             target_lang: Target language name.
             concurrency: Independent requests of one step sent at the same time.
+            term_suffix: Regex of word endings a term may carry in the text, or ``""``.
         """
         self._settings = settings
+        self._suffix = term_suffix
+        self._suffix_pattern = regex.compile(term_suffix) if term_suffix else None
         self._concurrency = concurrency
         self._lock = threading.Lock()
         self._prompts = settings.prompts
@@ -627,13 +715,16 @@ class Preparer:
         chapters: list[str],
         summary: str,
         excluded: set[str],
+        emphasized: list[str],
         progress: Callable[[], None],
     ) -> list[Term]:
         """Extract, count and translate the glossary terms of a book.
 
-        A term is kept when it occurs at least ``min_term_count`` times. Terms are
-        ranked by the number of chapters they occur in, then by occurrences, and the
-        first ``max_terms`` kept.
+        Terms come from the model reading text chunks and from the model choosing among
+        the phrases the book emphasizes where they first occur. A term is kept when it
+        occurs at least ``min_term_count`` times. Terms chosen among emphasized phrases
+        rank first; within each group terms are ranked by the number of chapters they
+        occur in, then by occurrences, and the first ``max_terms`` kept.
 
         Args:
             complete: Chat completion function.
@@ -642,6 +733,7 @@ class Preparer:
             chapters: Prose text of each chapter.
             summary: Book summary sent with the translation requests.
             excluded: Folded source terms that already have a translation.
+            emphasized: Phrases emphasized where they first occur.
             progress: Called after each request.
 
         Returns:
@@ -659,24 +751,27 @@ class Preparer:
             [self._prompts.terms_user.format(text=chunk) for chunk in self.chunks(blocks)],
             progress,
         )
-        for reply in replies:
-            for term, kind in parse_terms(reply):
-                folded = term.casefold()
-                if folded in excluded or self._is_stop_term(term, genre):
-                    continue
-                kinds.setdefault(folded, Counter())[kind] += 1
-                spelling.setdefault(folded, term)
         full_text = "\n".join(blocks)
-        ranked: list[tuple[int, int, str, str]] = []
+        signalled = self._signalled_terms(complete, emphasized, full_text, summary, progress)
+        found = [term for reply in replies for term in parse_terms(reply)]
+        for term, kind in [*signalled, *found]:
+            folded = term.casefold()
+            if folded in excluded or self._is_stop_term(term, genre):
+                continue
+            kinds.setdefault(folded, Counter())[kind] += 1
+            spelling.setdefault(folded, term)
+        chosen = {term.casefold() for term, _kind in signalled}
+        ranked: list[tuple[bool, int, int, str, str]] = []
         for folded, votes in kinds.items():
             source = spelling[folded]
-            pattern = term_pattern(source)
+            pattern = term_pattern(source, self._suffix)
             count = len(pattern.findall(full_text))
             spread = sum(1 for text in chapters if pattern.search(text))
             if count >= settings.min_term_count:
-                ranked.append((spread, count, source, votes.most_common(1)[0][0]))
-        ranked.sort(key=lambda row: (-row[0], -row[1]))
-        counted = [(source, kind, count) for _spread, count, source, kind in ranked]
+                kind = votes.most_common(1)[0][0]
+                ranked.append((folded in chosen, spread, count, source, kind))
+        ranked.sort(key=lambda row: (not row[0], -row[1], -row[2]))
+        counted = [(source, kind, count) for _chosen, _spread, count, source, kind in ranked]
         counted = counted[: settings.max_terms]
         translations: dict[str, str] = {}
         rule = self._prompts.language_rules.get(self._source_lang)
@@ -703,13 +798,87 @@ class Preparer:
             if source.casefold() in translations
         ]
 
+    def _base_form(self, phrase: str, text: str) -> str:
+        """Return a phrase without a word ending when the shorter form occurs in a text.
+
+        Args:
+            phrase: Phrase as written in the book.
+            text: Prose text of the book.
+
+        Returns:
+            The phrase with its shortest ending matching ``term_suffix`` removed when the
+            remainder occurs as a whole word; otherwise the phrase unchanged.
+        """
+        if self._suffix_pattern is None:
+            return phrase
+        for cut in range(1, _MAX_SUFFIX_CHARS + 1):
+            stem = phrase[:-cut]
+            if (
+                len(stem) >= self._settings.signal_min_letters
+                and self._suffix_pattern.fullmatch(phrase[-cut:]) is not None
+                and term_pattern(stem).search(text) is not None
+            ):
+                return stem
+        return phrase
+
+    def _signalled_terms(
+        self,
+        complete: Complete,
+        emphasized: list[str],
+        text: str,
+        summary: str,
+        progress: Callable[[], None],
+    ) -> list[tuple[str, str]]:
+        """Ask the model which emphasized phrases are glossary terms.
+
+        Phrases are reduced to their base form and sent with an example in batches of
+        ``signal_batch``. Replies naming a phrase that was not sent are ignored.
+
+        Args:
+            complete: Chat completion function.
+            emphasized: Phrases emphasized where they first occur.
+            text: Prose text of the book.
+            summary: Book summary.
+            progress: Called after each request.
+
+        Returns:
+            ``(term, kind)`` pairs of the phrases chosen by the model.
+        """
+        settings = self._settings
+        phrases: dict[str, str] = {}
+        for phrase in emphasized:
+            base = self._base_form(phrase, text)
+            phrases.setdefault(base.casefold(), base)
+        listed = list(phrases.values())
+        users = [
+            self._prompts.signals_user.format(
+                summary=summary,
+                phrases="\n".join(
+                    f"- {phrase} | {self._example(text, phrase)}"
+                    for phrase in listed[start : start + settings.signal_batch]
+                ),
+            )
+            for start in range(0, len(listed), settings.signal_batch)
+        ]
+        chosen: list[tuple[str, str]] = []
+        for reply in self._ask_all(complete, self._prompts.signals_system, users, progress):
+            for term, kind in parse_terms(reply):
+                phrase = phrases.get(term.casefold())
+                if phrase is not None:
+                    chosen.append((phrase, kind))
+        return chosen
+
+    def signal_batches(self, emphasized: list[str]) -> int:
+        """Return the most requests sent to choose among emphasized phrases."""
+        return -(-len(emphasized) // self._settings.signal_batch)
+
     def chunks(self, blocks: list[str]) -> list[str]:
         """Return the term extraction chunks of a book."""
         return _chunks(blocks, self._settings.chunk_chars, self._settings.max_chunks)
 
     def _example(self, text: str, term: str) -> str:
         """Return the sentence of the first occurrence of a term, shortened."""
-        match = term_pattern(term).search(text)
+        match = term_pattern(term, self._suffix).search(text)
         if match is None:
             return ""
         start = max(0, match.start() - self._settings.term_context_chars // 2)
@@ -882,6 +1051,7 @@ class Preparer:
         research: Research | None,
         cached_brief: Brief | None,
         excluded: set[str],
+        kept: set[str],
         progress: Progress,
     ) -> Preparation:
         """Run every preparation step of a book.
@@ -896,6 +1066,7 @@ class Preparer:
             cached_brief: Brief from an earlier research of the same book, used instead
                 of writing a new one.
             excluded: Folded source terms that already have a manual translation.
+            kept: Ids of blocks in sections kept in the source language.
             progress: Called with the finished and total requests after each request.
 
         Returns:
@@ -903,7 +1074,10 @@ class Preparer:
         """
         settings = self._settings
         blocks = text_blocks(document)
-        chunk_count = len(self.chunks(blocks))
+        emphasized = emphasized_phrases(
+            document, kept, settings.signal_max_words, settings.signal_min_letters
+        )
+        chunk_count = len(self.chunks(blocks)) + self.signal_batches(emphasized)
         term_batches = -(-settings.max_terms // settings.term_batch)
         pair_batches = (
             -(-settings.max_pairs // settings.pair_batch) if genre == Genre.LITERARY else 0
@@ -920,7 +1094,14 @@ class Preparer:
         brief = cached_brief or self.brief(complete, title, author, blocks, research)
         step()
         terms = self.terms(
-            complete, genre, blocks, chapter_texts(document), brief.summary, excluded, step
+            complete,
+            genre,
+            blocks,
+            chapter_texts(document),
+            brief.summary,
+            excluded,
+            emphasized,
+            step,
         )
         address: list[Address] = []
         if genre == Genre.LITERARY:

@@ -175,6 +175,8 @@ class TranslationSettings(StrictModel):
         genres: Prompt set per genre.
         language_rules: Instructions per source language name appended to the system
             message.
+        term_suffixes: Regex of word endings, such as plural endings, that a glossary
+            term may carry in the text, per source language name.
     """
 
     source_lang: str
@@ -194,6 +196,7 @@ class TranslationSettings(StrictModel):
     notes: NotesPrompt
     genres: dict[Annotated[Genre, Field(strict=False)], GenrePrompt]
     language_rules: dict[str, str]
+    term_suffixes: dict[str, str]
 
 
 class GlossaryEntry(StrictModel):

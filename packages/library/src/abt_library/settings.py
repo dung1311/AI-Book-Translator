@@ -381,6 +381,9 @@ class PreparationPrompts(StrictModel):
             substituted.
         terms_user: User message of term extraction; ``{text}`` is substituted.
         terms_rules: Extraction rules per genre.
+        signals_system: System message choosing glossary terms among emphasized phrases.
+        signals_user: User message choosing glossary terms; ``{summary}`` and
+            ``{phrases}`` are substituted.
         translate_system: System message of term translation; ``{source_lang}``,
             ``{target_lang}`` and ``{language_rule}`` (the line of ``language_rules``
             for the source language, or nothing) are substituted.
@@ -406,6 +409,8 @@ class PreparationPrompts(StrictModel):
     terms_system: str
     terms_user: str
     terms_rules: dict[str, str]
+    signals_system: str
+    signals_user: str
     translate_system: str
     language_rules: dict[str, str]
     translate_user: str
@@ -432,6 +437,9 @@ class PreparationSettings(StrictModel):
         term_context_chars: Characters of the example sentence sent with a term.
         term_stop_words: Generated terms dropped, compared case-insensitively.
         term_stop_prefixes: Prefixes of generated descriptive phrases that are dropped.
+        signal_max_words: Most words of an emphasized phrase considered as a term.
+        signal_min_letters: Fewest letters of an emphasized phrase, or of its base form.
+        signal_batch: Emphasized phrases sent per request.
         name_titles: Words before a name ignored when grouping names, without dots.
         capitalized_term_genres: Genres whose generated glossary keeps only terms
             starting with a capital letter.
@@ -459,6 +467,9 @@ class PreparationSettings(StrictModel):
     term_context_chars: PositiveInt
     term_stop_words: list[str]
     term_stop_prefixes: tuple[str, ...]
+    signal_max_words: PositiveInt
+    signal_min_letters: PositiveInt
+    signal_batch: PositiveInt
     name_titles: list[str]
     capitalized_term_genres: list[str]
     max_characters: PositiveInt

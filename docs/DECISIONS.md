@@ -429,3 +429,16 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Khi chọn glossary cho một batch, so chuỗi thường (đã `casefold`) trước rồi mới kiểm tra ranh giới từ bằng regex. 16 batch song song sau khi sửa: 7,9 giây, 1,3 giây CPU | Regex cho mọi cặp thuật ngữ và đoạn |
 | `worker-io` được 1 536 MB RAM thay vì 768 MB: khi 16 batch cloud chạy cùng lúc, worker này đã phải dùng thêm 318 MB swap | Giữ 768 MB |
 | Sách 613 trang "Designing Data-Intensive Applications" dịch bằng cloud: trích xuất 2 phút 13 giây, chuẩn bị 33 giây, 4 189 đoạn dịch, 0 lỗi, 13 đoạn cần xem lại. Sau khi sửa, khoảng 1 800 đoạn cuối dịch trong chưa đầy 4 phút | |
+
+## Glossary từ tín hiệu định dạng (15/12/2026)
+
+Thiết kế ở `docs/design/phase-2/03-formatting-term-signals.md`.
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Cụm chữ nghiêng hoặc đậm (1–4 từ) mà lần đầu xuất hiện trong phần nội dung nằm trong vùng nhấn mạnh được đưa vào làm ứng viên; bỏ qua các mục giữ nguyên ngôn ngữ nguồn | Mọi cụm nhấn mạnh (DDIA: 1 325 cụm, đầy "not", "is", tên biến); chỉ lọc theo số lần xuất hiện |
+| Model chọn trong các ứng viên, mỗi cụm kèm câu ví dụ; câu trả lời nhắc tới cụm không có trong danh sách bị bỏ. DDIA: 595 ứng viên, giữ lại 440, mất 3,2 giây bằng cloud | Đưa thẳng vào glossary không lọc |
+| Thuật ngữ được chọn từ cụm nhấn mạnh xếp trước thuật ngữ model tìm khi đọc từng đoạn; `max_terms` từ 300 lên 600 | Giữ 300 (thuật ngữ từ cụm nhấn mạnh sẽ đẩy mất thuật ngữ khác) |
+| Glossary khớp cả đuôi số nhiều theo `translation.yaml` → `term_suffixes` (tiếng Anh: `s`, `es`), khi chọn glossary cho batch, khi đếm, khi tìm đoạn bị ảnh hưởng; cụm nhấn mạnh được đưa về dạng gốc nếu dạng gốc có trong sách | Chỉ khớp nguyên văn (glossary "consumer" không áp dụng cho "consumers") |
+| Chưa làm: font code (IR chưa lưu loại font này, phải trích xuất lại sách); mẫu "Full Name (ABBR)" (DDIA: 108 lần khớp, phần lớn là tên hội nghị trong tài liệu tham khảo) | |
+| Kết quả trên DDIA: "consumer" từ 44 "người tiêu dùng" + 3 "người tiêu thụ" + 58 giữ tiếng Anh thành 123 "người tiêu thụ" + 11 giữ tiếng Anh; "lost update" từ 0 thành 34 lần dịch "cập nhật bị mất"; "follower" thống nhất "người theo dõi" (137). Cả cuốn 613 trang chạy 6 phút, 0 lỗi | |

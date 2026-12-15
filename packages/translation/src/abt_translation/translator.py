@@ -194,6 +194,7 @@ class Translator:
         self._provider = provider
         self._cache = cache
         self._glossary = glossary
+        self._term_suffix = settings.term_suffixes.get(settings.source_lang, "")
         self._notes = notes
         self._memory = memory
         self._system = system_prompt(settings, genre)
@@ -214,7 +215,7 @@ class Translator:
 
     def _key(self, item: Item, context: list[str]) -> str:
         """Return the cache key of an item in its batch context."""
-        entries = select_glossary(self._glossary, [item])
+        entries = select_glossary(self._glossary, [item], self._term_suffix)
         notes = notes_section(self._settings, self._notes, [item.text, *context], item.chapter)
         extra = [glossary_section(self._settings, entries)] if entries else []
         if notes:
@@ -249,7 +250,11 @@ class Translator:
             references,
         )
         return user_prompt(
-            self._settings, items, context, select_glossary(self._glossary, items), notes
+            self._settings,
+            items,
+            context,
+            select_glossary(self._glossary, items, self._term_suffix),
+            notes,
         )
 
     def _over_budget(

@@ -14,6 +14,12 @@ File này cho biết dự án đang ở đâu và phiên làm việc tiếp theo
 
 Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build production luôn"; AI tự quyết, ghi quyết định vào `docs/DECISIONS.md`.
 
+- **15/12/2026 (tối):**
+  - Bước chuẩn bị gửi request song song; mức song song local và cloud sửa ở Cài đặt, có nút "Đo mức song song".
+  - Worker dùng chung bản sách đã đọc và kết quả chia batch, lọc glossary trước bằng so chuỗi (16 batch song song từ 69–90 giây xuống 7,9 giây); `worker-io` 1 536 MB.
+  - Glossary từ tín hiệu định dạng và khớp số nhiều (`docs/design/phase-2/03-formatting-term-signals.md`).
+  - Designing Data-Intensive Applications (613 trang, cloud): lượt mới 6 phút, 0 lỗi (lượt đầu của người dùng mất 46 phút vì lỗi hiệu năng đã sửa).
+  - Đọc bảng bằng vLLM không đủ VRAM trên RTX 3060 12 GB; việc tăng tốc đọc bảng đang tạm gác theo người dùng.
 - **15/12/2026 (chiều):**
   - Glossary tự sinh xếp theo số chương có thuật ngữ; không loại thuật ngữ chỉ ở một chương.
   - OCR theo vùng cho block có vài ký tự hỏng (ví dụ chỉ tiêu đề in đậm dùng font hỏng).
@@ -68,7 +74,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key). Người dùng chấp nhận công thức dạng ảnh (15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu. Nếu thay đổi trích xuất làm kết quả tệ đi so với bản trước, đề xuất quay về bản cũ (người dùng dặn 15/12/2026).
+1. Còn lại: tăng tốc đọc bảng (tạm gác; phương án: rút gọn định dạng trả về, đọc bảng song song với phân tích bố cục lô sau, hoặc model 4B riêng cho bảng); bản dịch thuật ngữ còn chưa nhất quán giữa các thuật ngữ liên quan (leader giữ nguyên, follower dịch). Người dùng chấp nhận công thức dạng ảnh (15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu. Nếu thay đổi trích xuất làm kết quả tệ đi so với bản trước, đề xuất quay về bản cũ (người dùng dặn 15/12/2026).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới

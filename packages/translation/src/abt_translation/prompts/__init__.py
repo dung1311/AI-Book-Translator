@@ -16,17 +16,21 @@ _CONTEXT_SEPARATOR = "\n\n"
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
 
 
-def term_pattern(term: str) -> regex.Pattern[str]:
+def term_pattern(term: str, suffix: str = "") -> regex.Pattern[str]:
     """Compile a case-insensitive whole-word pattern of a term.
 
     Args:
         term: Term text.
+        suffix: Regex of an optional word ending the term may carry, or ``""``.
 
     Returns:
-        Pattern matching the term not surrounded by letters or digits.
+        Pattern matching the term, with an optional ending, not surrounded by letters
+        or digits.
     """
+    ending = f"(?:{suffix})?" if suffix else ""
     return regex.compile(
-        rf"(?<![\p{{L}}\p{{N}}]){regex.escape(term)}(?![\p{{L}}\p{{N}}])", regex.IGNORECASE
+        rf"(?<![\p{{L}}\p{{N}}]){regex.escape(term)}{ending}(?![\p{{L}}\p{{N}}])",
+        regex.IGNORECASE,
     )
 
 
@@ -35,12 +39,15 @@ def plain_text(text: str) -> str:
     return _TAG.sub("", text)
 
 
-def select_glossary(entries: list[GlossaryEntry], items: list[Item]) -> list[GlossaryEntry]:
+def select_glossary(
+    entries: list[GlossaryEntry], items: list[Item], suffix: str = ""
+) -> list[GlossaryEntry]:
     """Return the glossary entries whose source term occurs in the items.
 
     Args:
         entries: Glossary of the book.
         items: Items of a batch.
+        suffix: Regex of an optional word ending a term may carry, or ``""``.
 
     Returns:
         Entries found in at least one item text, in glossary order.
@@ -51,7 +58,7 @@ def select_glossary(entries: list[GlossaryEntry], items: list[Item]) -> list[Glo
         entry
         for entry in entries
         if any(
-            term_pattern(entry.source).search(text)
+            term_pattern(entry.source, suffix).search(text)
             for text, lowered in zip(texts, folded, strict=True)
             if entry.source.casefold() in lowered
         )
