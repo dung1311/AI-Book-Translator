@@ -1,10 +1,11 @@
-"""OCR of scanned pages into an invisible text layer."""
+"""OCR of scanned pages and pages with a broken text layer into an invisible text layer."""
 
 from pathlib import Path
 
 import numpy as np
 import pymupdf
 import regex
+from pymupdf import mupdf
 from rapidocr import EngineType, ModelType, OCRVersion, RapidOCR
 from rapidocr.utils.output import RapidOCROutput
 
@@ -13,6 +14,7 @@ from abt_extraction.errors import OcrModelError
 from abt_extraction.inspect.geometry import union_area
 
 _LETTER = regex.compile(r"\p{L}")
+_BROKEN_CHAR = regex.compile(r"[\uFFFD\uE000-\uF8E4]|(?![\t\n\r])\p{Cc}|\(cid:\d+\)")
 _POINTS_PER_INCH = 72.0
 _INVISIBLE = 3
 _FONT_NAME = "abt-ocr"
@@ -41,6 +43,56 @@ def scanned_pages(doc: pymupdf.Document, thresholds: ScanThresholds) -> list[int
         if area and union_area(boxes) / area >= thresholds.min_image_coverage:
             pages.append(index)
     return pages
+
+
+def broken_text_pages(doc: pymupdf.Document, thresholds: ScanThresholds) -> list[int]:
+    """Return the pages whose text layer does not decode to readable text.
+
+    A page qualifies when its text layer has at least ``min_broken_chars``
+    characters and at least ``min_broken_ratio`` of them are replacement characters,
+    private-use characters below the Adobe Symbol range U+F8E5 to U+F8FF, control
+    characters other than tab and line breaks, or ``(cid:N)`` codes.
+
+    Args:
+        doc: Open PDF.
+        thresholds: Scanned page thresholds.
+
+    Returns:
+        Sorted 0-based page indexes.
+    """
+    pages: list[int] = []
+    for index in range(doc.page_count):
+        text = str(doc[index].get_text())
+        if len(text) < thresholds.min_broken_chars:
+            continue
+        broken = sum(len(match) for match in _BROKEN_CHAR.findall(text))
+        if broken / len(text) >= thresholds.min_broken_ratio:
+            pages.append(index)
+    return pages
+
+
+def _flatten(page: pymupdf.Page, dpi: int) -> np.ndarray:
+    """Replace the content of a page with its rendered image.
+
+    The text layer is removed and the rendering is drawn over the remaining images
+    and vector graphics.
+
+    Args:
+        page: Page to flatten.
+        dpi: Resolution of the rendering.
+
+    Returns:
+        The rendering as an RGB image array.
+    """
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+    page.add_redact_annot(page.rect)
+    page.apply_redactions(
+        images=mupdf.PDF_REDACT_IMAGE_NONE,
+        graphics=mupdf.PDF_REDACT_LINE_ART_NONE,
+        text=mupdf.PDF_REDACT_TEXT_REMOVE,
+    )
+    page.insert_image(page.rect, pixmap=pix)
+    return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
 
 
 def _engine(settings: OcrSettings) -> RapidOCR:
@@ -136,7 +188,9 @@ def add_text_layer(
 ) -> list[int]:
     """Write a copy of a PDF whose scanned pages carry an invisible OCR text layer.
 
-    Nothing is written when the PDF has no scanned page.
+    Pages with a broken text layer are first flattened into their rendered image, so
+    they are read like scanned pages. Nothing is written when the PDF has no such
+    page.
 
     Args:
         pdf_path: Source PDF.
@@ -152,7 +206,8 @@ def add_text_layer(
     """
     doc = pymupdf.open(pdf_path)
     try:
-        pages = scanned_pages(doc, thresholds)
+        broken = set(broken_text_pages(doc, thresholds))
+        pages = sorted(broken.union(scanned_pages(doc, thresholds)))
         if not pages:
             return []
         font_file = Path(settings.font_file)
@@ -163,8 +218,11 @@ def add_text_layer(
         scale = _POINTS_PER_INCH / settings.dpi
         for index in pages:
             page = doc[index]
+            image = (
+                _flatten(page, settings.dpi) if index in broken else _page_image(page, settings.dpi)
+            )
             page.insert_font(fontname=_FONT_NAME, fontfile=str(font_file))
-            output = engine(_page_image(page, settings.dpi))
+            output = engine(image)
             if not isinstance(output, RapidOCROutput) or output.boxes is None or not output.txts:
                 continue
             to_page = pymupdf.Matrix(scale, scale) * page.derotation_matrix

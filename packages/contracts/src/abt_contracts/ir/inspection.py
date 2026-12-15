@@ -67,11 +67,17 @@ class ScanThresholds(StrictModel):
         min_image_coverage: Minimum fraction of the page area covered by images.
         max_visible_chars: Visible character count below which a page has no text layer.
         min_invisible_char_ratio: Minimum invisible / total character ratio for an OCR layer.
+        min_broken_chars: Fewest text layer characters for a page to be checked for a
+            broken text layer.
+        min_broken_ratio: Minimum fraction of undecodable characters that makes a text
+            layer broken.
     """
 
     min_image_coverage: Ratio
     max_visible_chars: NonNegativeInt
     min_invisible_char_ratio: Ratio
+    min_broken_chars: NonNegativeInt
+    min_broken_ratio: Ratio
 
 
 class ColumnThresholds(StrictModel):
