@@ -402,6 +402,8 @@ class PreparationSettings(StrictModel):
         chunk_chars: Characters of each term extraction chunk.
         max_chunks: Most chunks read; longer books are sampled evenly.
         min_term_count: Fewest occurrences of a kept term.
+        min_single_chapter_count: Fewest occurrences of a kept term found in only one
+            chapter of a book with several chapters.
         max_terms: Most generated terms kept.
         term_batch: Terms translated per request.
         term_context_chars: Characters of the example sentence sent with a term.
@@ -429,6 +431,7 @@ class PreparationSettings(StrictModel):
     chunk_chars: PositiveInt
     max_chunks: PositiveInt
     min_term_count: PositiveInt
+    min_single_chapter_count: PositiveInt
     max_terms: PositiveInt
     term_batch: PositiveInt
     term_context_chars: PositiveInt
