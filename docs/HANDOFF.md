@@ -56,7 +56,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), OCR theo vùng (hiện theo trang), lọc thuật ngữ theo số chương, CJK/RTL, đo chi phí cloud (cần key thật), OCR trên bản scan thật (nghiêng, nhiễu).
+1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), OCR theo vùng (hiện theo trang), lọc thuật ngữ theo số chương, CJK/RTL, OCR trên bản scan thật (nghiêng, nhiễu).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
