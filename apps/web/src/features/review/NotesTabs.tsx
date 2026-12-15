@@ -4,15 +4,14 @@ import { ArrowRight, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, type Address, type Notes } from "../../api/client";
 import { errorText, useToast } from "../../components/ui";
-
-type AddressDraft = Omit<Address, "id" | "origin">;
-
-const EMPTY_ADDRESS: AddressDraft = {
-  speaker: "",
-  listener: "",
-  self_term: "",
-  other_term: "",
-};
+import {
+  type AddressDraft,
+  EMPTY_ADDRESS,
+  addressBody,
+  addressChapters,
+  addressComplete,
+  addressDraft,
+} from "../../lib/format";
 
 const APPLY_HINT =
   "Áp dụng cho các đoạn dịch sau. Dùng “Dịch lại đoạn này” để áp dụng cho đoạn đã dịch.";
@@ -30,14 +29,13 @@ export function AddressList({
   const toast = useToast();
   const [draft, setDraft] = useState<AddressDraft | null>(null);
   const [saving, setSaving] = useState(false);
-  const complete =
-    draft !== null && Object.values(draft).every((value) => value.trim());
+  const complete = draft !== null && addressComplete(draft);
 
   const save = async () => {
     if (!draft) return;
     setSaving(true);
     try {
-      await api.saveAddress(bookId, draft);
+      await api.saveAddress(bookId, addressBody(draft));
       toast("Đã lưu xưng hô");
       setDraft(null);
       await onChange();
@@ -57,10 +55,11 @@ export function AddressList({
     }
   };
 
-  const field = (key: keyof AddressDraft, placeholder: string) => (
+  const field = (key: keyof AddressDraft, placeholder: string, numeric = false) => (
     <input
       className="input"
       placeholder={placeholder}
+      inputMode={numeric ? "numeric" : undefined}
       value={draft?.[key] ?? ""}
       onChange={(event) =>
         draft && setDraft({ ...draft, [key]: event.target.value })
@@ -77,6 +76,7 @@ export function AddressList({
           {field("listener", "Người nghe")}
           {field("self_term", "Tự xưng (tôi, em…)")}
           {field("other_term", "Gọi người nghe (anh, ngài…)")}
+          {field("from_chapter", "Từ chương (để trống: cả sách)", true)}
           <div className="field-hint">{APPLY_HINT}</div>
           <div className="modal-foot" style={{ marginTop: 10 }}>
             <button className="btn btn-ghost" onClick={() => setDraft(null)}>
@@ -114,7 +114,8 @@ export function AddressList({
               {entry.speaker} <ArrowRight size={12} /> {entry.listener}
             </div>
             <div className="dst">
-              xưng “{entry.self_term}”, gọi “{entry.other_term}”
+              xưng “{entry.self_term}”, gọi “{entry.other_term}” ·{" "}
+              {addressChapters(entry.from_chapter)}
               {entry.origin === "auto" && (
                 <span className="muted"> · tự sinh</span>
               )}
@@ -124,14 +125,7 @@ export function AddressList({
             <button
               className="icon-btn"
               title="Sửa"
-              onClick={() =>
-                setDraft({
-                  speaker: entry.speaker,
-                  listener: entry.listener,
-                  self_term: entry.self_term,
-                  other_term: entry.other_term,
-                })
-              }
+              onClick={() => setDraft(addressDraft(entry))}
             >
               <Pencil size={15} />
             </button>

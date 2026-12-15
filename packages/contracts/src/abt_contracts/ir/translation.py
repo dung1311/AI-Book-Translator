@@ -212,12 +212,15 @@ class AddressEntry(StrictModel):
         listener: Name of the character spoken to.
         self_term: Word the speaker uses for themself.
         other_term: Word the speaker uses for the listener.
+        from_chapter: First chapter the entry applies to; 0 for the whole book. A later
+            entry of the same speaker and listener replaces it from its own chapter.
     """
 
     speaker: Annotated[str, Field(min_length=1)]
     listener: Annotated[str, Field(min_length=1)]
     self_term: Annotated[str, Field(min_length=1)]
     other_term: Annotated[str, Field(min_length=1)]
+    from_chapter: NonNegativeInt = 0
 
 
 class MemoryReference(StrictModel):

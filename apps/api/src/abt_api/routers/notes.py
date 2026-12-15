@@ -30,6 +30,7 @@ def _address_out(row: AddressTerm) -> AddressOut:
         listener=row.listener,
         self_term=row.self_term,
         other_term=row.other_term,
+        from_chapter=row.from_chapter,
         origin=row.origin,
     )
 
@@ -65,7 +66,12 @@ def save_address(app: ServicesDep, book_id: str, request: AddressIn) -> AddressO
     """Create or change a form of address."""
     app.book(book_id)
     row = app.notes.save_address(
-        book_id, request.speaker, request.listener, request.self_term, request.other_term
+        book_id,
+        request.speaker,
+        request.listener,
+        request.self_term,
+        request.other_term,
+        request.from_chapter,
     )
     return _address_out(row)
 

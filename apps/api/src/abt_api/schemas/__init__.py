@@ -220,6 +220,32 @@ class PreviewOut(BaseModel):
     blocks: list[AffectedOut]
 
 
+class ProposalOut(BaseModel):
+    """Proposed translation of a block waiting for the user."""
+
+    id: int
+    block_id: str
+    page: int
+    source: str
+    before: str | None
+    after: str
+    note: str
+    stale: bool
+
+
+class ProposalDecision(BaseModel):
+    """Proposals to accept or reject."""
+
+    ids: list[int]
+
+
+class DecisionOut(BaseModel):
+    """Outcome of accepting proposals."""
+
+    applied: int
+    stale: int
+
+
 class QaOut(BaseModel):
     """Quality checks of a rendered book."""
 
@@ -337,16 +363,18 @@ class AddressOut(BaseModel):
     listener: str
     self_term: str
     other_term: str
+    from_chapter: int
     origin: str
 
 
 class AddressIn(BaseModel):
-    """Form of address to save."""
+    """Form of address to save; ``from_chapter`` 0 applies it to the whole book."""
 
     speaker: str
     listener: str
     self_term: str
     other_term: str
+    from_chapter: int = 0
 
 
 class NotesOut(BaseModel):

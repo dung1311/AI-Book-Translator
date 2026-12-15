@@ -13,6 +13,7 @@ from abt_library.services.export import ExportService
 from abt_library.services.glossary import GlossaryService
 from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore, profile_key
+from abt_library.services.proposals import ProposalStore
 from abt_library.services.review import ReviewService
 from abt_library.services.uploads import UploadService
 from abt_library.settings import AppSettings
@@ -36,6 +37,7 @@ class Services:
         review: Review service.
         glossary: Glossary service.
         notes: Translation notes store.
+        proposals: Proposed block translations.
         jobs: Workflow control.
     """
 
@@ -48,6 +50,7 @@ class Services:
     review: ReviewService
     glossary: GlossaryService
     notes: NotesStore
+    proposals: ProposalStore
     jobs: JobService
 
     def book(self, book_id: str) -> Book:

@@ -4,6 +4,14 @@ import { ArrowLeft, ExternalLink, Loader2, Pencil, Play, Plus, RefreshCw, Trash2
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Address, type Notes, type Term } from "../../api/client";
 import { ConfirmDialog, errorText, useToast } from "../../components/ui";
+import {
+  type AddressDraft,
+  EMPTY_ADDRESS,
+  addressBody,
+  addressChapters,
+  addressComplete,
+  addressDraft,
+} from "../../lib/format";
 import { navigate } from "../../lib/router";
 
 type NotesTab = "overview" | "terms" | "address" | "style";
@@ -413,7 +421,6 @@ function TermsTab({
   );
 }
 
-const EMPTY_ADDRESS = { speaker: "", listener: "", self_term: "", other_term: "" };
 
 function AddressTab({
   bookId,
@@ -426,11 +433,11 @@ function AddressTab({
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState(EMPTY_ADDRESS);
-  const complete = Object.values(draft).every((value) => value.trim());
+  const complete = addressComplete(draft);
 
-  const save = async (entry: typeof EMPTY_ADDRESS) => {
+  const save = async (entry: AddressDraft) => {
     try {
-      await api.saveAddress(bookId, entry);
+      await api.saveAddress(bookId, addressBody(entry));
       toast("Đã lưu xưng hô");
       await onChange();
       return true;
@@ -476,6 +483,13 @@ function AddressTab({
           value={draft.other_term}
           onChange={(event) => setDraft({ ...draft, other_term: event.target.value })}
         />
+        <input
+          className="input"
+          placeholder="Từ chương (trống: cả sách)"
+          inputMode="numeric"
+          value={draft.from_chapter}
+          onChange={(event) => setDraft({ ...draft, from_chapter: event.target.value })}
+        />
         <button
           className="btn btn-primary"
           disabled={!complete}
@@ -500,6 +514,7 @@ function AddressTab({
               <th>Người nghe</th>
               <th>Tự xưng</th>
               <th>Gọi người nghe</th>
+              <th>Áp dụng</th>
               <th>Nguồn</th>
               <th />
             </tr>
@@ -511,6 +526,7 @@ function AddressTab({
                 <td>{entry.listener}</td>
                 <td>{entry.self_term}</td>
                 <td>{entry.other_term}</td>
+                <td>{addressChapters(entry.from_chapter)}</td>
                 <td>
                   <OriginChip origin={entry.origin} />
                 </td>
@@ -518,14 +534,7 @@ function AddressTab({
                   <button
                     className="icon-btn"
                     title="Sửa"
-                    onClick={() =>
-                      setDraft({
-                        speaker: entry.speaker,
-                        listener: entry.listener,
-                        self_term: entry.self_term,
-                        other_term: entry.other_term,
-                      })
-                    }
+                    onClick={() => setDraft(addressDraft(entry))}
                   >
                     <Pencil size={15} />
                   </button>

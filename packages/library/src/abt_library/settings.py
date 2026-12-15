@@ -374,6 +374,8 @@ class PreparationPrompts(StrictModel):
             complete) are substituted.
         address_line: One line to complete; ``{speaker}``, ``{listener}`` and
             ``{blank}`` are substituted.
+        address_excerpt: One excerpt of a pair; ``{chapter}`` and ``{text}`` are
+            substituted.
         style_system: System message of the style guide.
         style_user: User message of the style guide; ``{genre}``, ``{summary}`` and
             ``{samples}`` are substituted.
@@ -391,6 +393,7 @@ class PreparationPrompts(StrictModel):
     address_system: str
     address_user: str
     address_line: str
+    address_excerpt: str
     style_system: str
     style_user: str
 
@@ -450,6 +453,57 @@ class PreparationSettings(StrictModel):
     style_chars: PositiveInt
     timeout_s: PositiveFloat
     prompts: PreparationPrompts
+
+
+class AddressCheckPrompts(StrictModel):
+    """Prompt templates of the address check.
+
+    Attributes:
+        system: System message.
+        user: User message; ``{rules}`` and ``{passages}`` are substituted.
+        reason: Review reason of a flagged block; ``{speaker}``, ``{listener}``,
+            ``{used}`` and ``{agreed}`` are substituted.
+        self_slot: Slot name the model writes for a word referring to the speaker.
+        rule: One form of address; ``{speaker}``, ``{listener}``, ``{self_term}`` and
+            ``{other_term}`` are substituted.
+        passage: One passage; ``{id}``, ``{source}`` and ``{translation}`` are
+            substituted.
+    """
+
+    system: str
+    user: str
+    reason: str
+    self_slot: str
+    rule: str
+    passage: str
+
+
+class AddressCheckSettings(StrictModel):
+    """Check of the forms of address in translated dialogue, run after translation.
+
+    Attributes:
+        genres: Genres whose books are checked.
+        profiles: Profile kinds (``local``, ``cloud``) whose books are checked.
+        blocks_per_request: Passages sent per request.
+        max_rules: Most forms of address sent per request.
+        passage_chars: Characters of the source and of the translation sent per passage.
+        reason_chars: Longest reason kept per flagged block.
+        third_person_words: Words that turn the word before them into a third-person
+            reference, which is not a form of address.
+        plural_prefixes: First words of plural pronouns, which are not forms of
+            address between two characters.
+        prompts: Prompt templates.
+    """
+
+    genres: list[str]
+    profiles: list[str]
+    blocks_per_request: PositiveInt
+    max_rules: PositiveInt
+    passage_chars: PositiveInt
+    reason_chars: PositiveInt
+    third_person_words: list[str]
+    plural_prefixes: list[str]
+    prompts: AddressCheckPrompts
 
 
 class RelaySettings(StrictModel):
@@ -595,6 +649,7 @@ class AppSettings(StrictModel):
         profiles: Default model profiles.
         render: Export dialog choices.
         preparation: Preparation step settings.
+        address_check: Address check settings.
         kafka: Event pipeline settings.
         telemetry: OpenTelemetry settings.
     """
@@ -611,6 +666,7 @@ class AppSettings(StrictModel):
     profiles: ProfileSettings
     render: ExportSettings
     preparation: PreparationSettings
+    address_check: AddressCheckSettings
     kafka: KafkaSettings
     telemetry: TelemetrySettings
 

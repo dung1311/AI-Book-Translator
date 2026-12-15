@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Copy,
   Flag,
+  GitCompare,
   History,
   Pencil,
   RefreshCw,
@@ -15,7 +16,7 @@ import {
   Search,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { api, urls, type Block, type BookDocument, type Term } from "../../api/client";
+import { api, urls, type Block, type BookDocument, type Proposal, type Term } from "../../api/client";
 import { ConfirmDialog, Menu, errorText, useToast } from "../../components/ui";
 import { formatNumber, genreLabel, langCode } from "../../lib/format";
 import { escapeRegExp, plainText, type TermHighlight } from "../../lib/inline";
@@ -25,6 +26,7 @@ import { BlockView } from "./BlockView";
 import { GlossaryPanel } from "./GlossaryPanel";
 import { HistoryDialog } from "./HistoryDialog";
 import { PdfPane } from "./PdfPane";
+import { ProposalsPanel } from "./ProposalsPanel";
 
 const HIDDEN_TYPES = new Set(["page_header", "page_footer", "list"]);
 const HEADING_TYPES = new Set(["chapter", "heading", "section"]);
@@ -84,6 +86,8 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   const [menu, setMenu] = useState<{ x: number; y: number; block: Block } | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [glossary, setGlossary] = useState<{ seed: string | null } | null>(null);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [showProposals, setShowProposals] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [showPdf, setShowPdf] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -100,9 +104,14 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
 
   const load = useCallback(async () => {
     try {
-      const [document, glossaryTerms] = await Promise.all([api.document(bookId), api.glossary(bookId)]);
+      const [document, glossaryTerms, pending] = await Promise.all([
+        api.document(bookId),
+        api.glossary(bookId),
+        api.proposals(bookId),
+      ]);
       setDoc(document);
       setTerms(glossaryTerms);
+      setProposals(pending);
     } catch (error) {
       setLoadError(errorText(error));
     }
@@ -441,10 +450,26 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
             </div>
           )}
         </div>
+        {proposals.length > 0 && (
+          <button
+            className="btn btn-primary"
+            style={{ height: 42 }}
+            title="Bản dịch mới sau khi đổi thuật ngữ, chờ bạn nhận hoặc bỏ"
+            onClick={() => {
+              setGlossary(null);
+              setShowProposals(!showProposals);
+            }}
+          >
+            <GitCompare size={17} /> Đề xuất ({formatNumber(proposals.length)})
+          </button>
+        )}
         <button
           className="btn btn-secondary"
           style={{ height: 42 }}
-          onClick={() => setGlossary(glossary ? null : { seed: null })}
+          onClick={() => {
+            setShowProposals(false);
+            setGlossary(glossary ? null : { seed: null });
+          }}
         >
           <BookA size={17} /> Thuật ngữ
         </button>
@@ -560,6 +585,15 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
             </div>
           )}
         </section>
+        {showProposals && (
+          <ProposalsPanel
+            bookId={bookId}
+            proposals={proposals}
+            onChanged={load}
+            onClose={() => setShowProposals(false)}
+            onJump={jump}
+          />
+        )}
         {glossary && (
           <GlossaryPanel
             bookId={bookId}

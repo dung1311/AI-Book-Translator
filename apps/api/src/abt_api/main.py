@@ -33,6 +33,7 @@ from abt_library.services.export import ExportService
 from abt_library.services.glossary import GlossaryService
 from abt_library.services.notes import NotesStore
 from abt_library.services.profiles import ProfileStore
+from abt_library.services.proposals import ProposalStore
 from abt_library.services.review import ReviewService
 from abt_library.services.uploads import UploadService
 from abt_library.settings import AppSettings, load_app_settings
@@ -83,6 +84,7 @@ def build_services(settings: AppSettings, infra: Infrastructure, client: Client)
         review=ReviewService(infra.sessions, books_store, render_settings),
         glossary=GlossaryService(infra.sessions),
         notes=NotesStore(infra.sessions),
+        proposals=ProposalStore(infra.sessions, books_store),
         jobs=JobService(client, infra.sessions, books_store, profiles, settings),
     )
 

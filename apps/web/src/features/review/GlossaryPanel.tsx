@@ -109,7 +109,11 @@ export function GlossaryPanel({
     setSaving(true);
     try {
       await api.saveTerm(bookId, draft.source, draft.target, retranslate);
-      toast(retranslate ? "Đã lưu thuật ngữ, đang dịch lại các đoạn liên quan" : "Đã lưu thuật ngữ");
+      toast(
+        retranslate
+          ? "Đã lưu thuật ngữ, đang dịch lại các đoạn liên quan; bản dịch mới sẽ chờ bạn duyệt ở nút Đề xuất"
+          : "Đã lưu thuật ngữ",
+      );
       setDraft(null);
       setPreview(null);
       onTermsChanged();

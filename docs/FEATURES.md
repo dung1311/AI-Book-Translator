@@ -160,7 +160,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Bảng xưng hô (sách văn học)
 - [ ] Danh sách nhân vật và hồ sơ (giới tính, tuổi tương đối, vai trò)
 - [ ] Tìm cặp nhân vật có hội thoại, giữ 20–40 cặp nhiều nhất
-- [ ] Suy luận xưng hô theo cặp, theo khoảng chương, kèm evidence
+- [x] Suy luận xưng hô theo cặp, theo khoảng chương, kèm evidence: 3 đoạn trích rải đều trong sách, ghi số chương; model thêm dòng "từ chương N" khi cách xưng hô đổi; khi dịch, mỗi batch chỉ nhận mục đang có hiệu lực ở chương của nó; người dùng nhập/sửa "Từ chương" ở Ghi chú dịch (15/12/2026)
 - [ ] Dùng dấu hiệu kính ngữ của ngôn ngữ nguồn
 - [x] Thiết lập cấp cả cuốn: cách người kể gọi nhân vật, văn phong (Feature 2.2)
 
@@ -168,7 +168,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Prompt và quy tắc QA riêng cho sách kỹ thuật và văn học
 - [x] Translation memory: tìm đoạn tương tự trong pgvector, đưa vào prompt (11/12/2026)
 - [x] Chỉ đưa vào prompt glossary và cặp xưng hô xuất hiện trong batch (Feature 2.2)
-- [ ] QA xưng hô sau mỗi chương bằng LLM, đánh dấu "cần xem lại"
+- [x] QA xưng hô theo từng chương bằng LLM, đánh dấu "cần xem lại" (15/12/2026). Chạy một lần sau khi dịch xong cả sách, không chen giữa các chương. Model phải nêu từ sai và từ đúng; chỉ giữ cờ khi từ sai nằm trong lời thoại, không theo sau bởi "ấy/ta/kia/nọ" (ngôi thứ ba), và từ đúng là từ trong bảng của đúng cặp nhân vật và vai (model chỉ khai cặp, vai, từ đã dùng; code tự tra bảng); bỏ từ số nhiều (chúng/bọn/các/mấy) và danh xưng trước tên. Mặc định chỉ chạy với hồ sơ cloud: với qwen3.5 9B cục bộ, 3 lần chạy trên cùng sách cho 0, 0 và 3 cờ (cờ sai người nói), lần chạy đầu với prompt cũ cho 21 cờ, đa số nhầm
 
 ### Redis
 - [x] Token bucket RPM/TPM bằng Lua cho mỗi cloud provider (Feature 4.2)
@@ -184,7 +184,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Dịch lại một đoạn (Feature 4.1)
 - [x] Lịch sử chỉnh sửa của một đoạn (Feature 4.1)
 - [x] Trả `layout.boxes` của block để frontend vẽ khung trên PDF gốc (Feature 4.1)
-- [ ] Sửa toàn cục: tạo revision, liệt kê đoạn bị ảnh hưởng, trả diff, chấp nhận hoặc bỏ
+- [x] Sửa toàn cục: tạo revision, liệt kê đoạn bị ảnh hưởng, trả diff, chấp nhận hoặc bỏ (15/12/2026). Đổi thuật ngữ có dịch lại thì bản dịch mới thành đề xuất; nút "Đề xuất (N)" ở trang duyệt mở panel diff theo từ, nhận/bỏ từng đoạn hoặc tất cả; đoạn đã đổi sau khi đề xuất chỉ bỏ được
 - [x] Xem book brief và nguồn (Feature 2.2)
 - [x] SSE tiến độ, hỗ trợ kết nối lại từ ID cuối (Feature 4.2: Redis stream + `Last-Event-ID`)
 - [x] Tải PDF kết quả và báo cáo QA (Feature 4.1)
@@ -220,7 +220,7 @@ Duyệt bản dịch
 - [x] Gạch chân chấm cho thuật ngữ trong glossary; rê chuột xem bản dịch thống nhất (Feature 4.1)
 - [x] Đánh dấu đoạn cần xem lại: viền vàng bên bản dịch, chấm vàng trên PDF gốc, kèm lý do (Feature 4.1)
 - [x] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong (15/12/2026; xưng hô và văn phong áp dụng cho các đoạn dịch sau, đoạn đã dịch dùng "Dịch lại đoạn này")
-- [x] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại (Feature 4.1, glossary tay; xem trước là bản dịch hiện tại, chưa có diff)
+- [x] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại (Feature 4.1, glossary tay; diff và nhận/bỏ từ 15/12/2026)
 - [x] Hiển thị xung đột khi bản dịch lại khác đoạn đã sửa tay: dịch lại đoạn đã sửa tay phải xác nhận; Lịch sử chỉnh sửa có nút "Dùng bản này" để khôi phục mọi phiên bản (14/12/2026). Đổi thuật ngữ toàn sách vẫn bỏ qua đoạn đã sửa tay
 - [x] Tùy chọn hiện khung trích xuất (ảnh debug) trên PDF gốc (Feature 4.1)
 

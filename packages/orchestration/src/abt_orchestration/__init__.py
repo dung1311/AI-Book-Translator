@@ -52,7 +52,9 @@ class Activity(StrEnum):
     PLAN_TRANSLATION = "plan_translation"
     TRANSLATE_BATCH = "translate_batch"
     ASSEMBLE_TRANSLATION = "assemble_translation"
+    CHECK_ADDRESS = "check_address"
     APPLY_REVISION = "apply_revision"
+    PROPOSE_REVISION = "propose_revision"
     RETRANSLATE_BLOCK = "retranslate_block"
     RENDER = "render"
 
@@ -154,6 +156,8 @@ class RevisionInput:
         block_ids: Blocks to translate again.
         note: Revision note recorded with each changed block.
         options: Timeouts and limits.
+        propose: Whether the new translations are stored as proposals for the user to
+            accept or reject instead of being written into the render IR and rendered.
     """
 
     job: JobRef
@@ -161,6 +165,7 @@ class RevisionInput:
     block_ids: list[str]
     note: str
     options: JobOptions
+    propose: bool = False
 
 
 @dataclass(frozen=True)
@@ -280,7 +285,7 @@ class BatchInput:
 
 @dataclass(frozen=True)
 class ApplyInput:
-    """Input of the ``apply_revision`` activity.
+    """Input of the ``apply_revision`` and ``propose_revision`` activities.
 
     Attributes:
         job: Book and job.

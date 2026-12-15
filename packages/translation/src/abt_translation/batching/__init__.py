@@ -30,6 +30,8 @@ class Item:
             ``<xN/>`` placeholders.
         masked: LaTeX segments replaced by ``<x1/>``, ``<x2/>``, ... in order.
         chapter_start: Whether the item is a chapter heading.
+        chapter: Number of chapter headings before or at the item; 0 for text before
+            the first chapter.
         capitals: Names of the ``<mN>`` pairs whose all-capital source text is sent
             with only initial capitals, or ``""`` for the whole text; their
             translation is restored to capitals.
@@ -41,6 +43,7 @@ class Item:
     text: str
     masked: tuple[str, ...] = ()
     chapter_start: bool = False
+    chapter: int = 0
     capitals: tuple[str, ...] = ()
 
     def restore(self, translation: str) -> str:
@@ -176,9 +179,10 @@ def collect_items(
         min_capital_words: Fewest words of an all-capital run that is eased.
 
     Returns:
-        Items in reading order.
+        Items in reading order, numbered with the chapter headings yielded so far.
     """
     items: list[Item] = []
+    chapter = 0
     for block in blocks:
         if block.type not in translate_types:
             continue
@@ -197,12 +201,15 @@ def collect_items(
                                 cell=(row_index, cell_index),
                                 text=eased,
                                 masked=segments,
+                                chapter=chapter,
                                 capitals=capitals,
                             )
                         )
             continue
         if block.text.strip():
             eased, capitals = ease_capitals(block.text, min_capital_words)
+            if block.type == BlockType.CHAPTER:
+                chapter += 1
             items.append(
                 Item(
                     id=block.id,
@@ -210,6 +217,7 @@ def collect_items(
                     cell=None,
                     text=eased,
                     chapter_start=block.type == BlockType.CHAPTER,
+                    chapter=chapter,
                     capitals=capitals,
                 )
             )

@@ -136,6 +136,8 @@ export interface Address {
   listener: string;
   self_term: string;
   other_term: string;
+  /** First chapter the entry applies to; 0 for the whole book. */
+  from_chapter: number;
   origin: "manual" | "auto";
 }
 
@@ -157,6 +159,18 @@ export interface Affected {
   source: string;
   translation: string | null;
   manual: boolean;
+}
+
+export interface Proposal {
+  id: number;
+  block_id: string;
+  page: number;
+  source: string;
+  before: string | null;
+  after: string;
+  note: string;
+  /** Whether the translation changed since the proposal was made. */
+  stale: boolean;
 }
 
 export interface Preview {
@@ -324,6 +338,11 @@ export const api = {
     request<Notes>(`/api/books/${id}/notes`, json("PUT", { summary, style })),
   saveAddress: (id: string, entry: Omit<Address, "id" | "origin">) =>
     request<Address>(`/api/books/${id}/address`, json("POST", entry)),
+  proposals: (id: string) => request<Proposal[]>(`/api/books/${id}/proposals`),
+  acceptProposals: (id: string, ids: number[]) =>
+    request<{ applied: number; stale: number }>(`/api/books/${id}/proposals/accept`, json("POST", { ids })),
+  rejectProposals: (id: string, ids: number[]) =>
+    request<void>(`/api/books/${id}/proposals/reject`, json("POST", { ids })),
   deleteAddress: (id: string, addressId: number) =>
     request<void>(`/api/books/${id}/address/${addressId}`, { method: "DELETE" }),
   prepareAgain: (id: string) => request<Book>(`/api/books/${id}/prepare`, { method: "POST" }),
