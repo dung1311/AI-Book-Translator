@@ -51,6 +51,12 @@ def _build_parser() -> argparse.ArgumentParser:
     extract_cmd.add_argument(
         "--out", type=Path, required=True, help="Output directory for source.ir.json."
     )
+    extract_cmd.add_argument(
+        "--batch-dir",
+        type=Path,
+        default=None,
+        help="Directory keeping finished page batches; existing batches are reused.",
+    )
     extract_cmd.set_defaults(handler=_run_extract)
 
     evaluate_cmd = subcommands.add_parser(
@@ -129,7 +135,7 @@ def _run_extract(args: argparse.Namespace) -> Path:
     """Extract a PDF and write ``source.ir.json`` into the output directory.
 
     Args:
-        args: Parsed arguments with ``pdf``, ``out`` and ``config``.
+        args: Parsed arguments with ``pdf``, ``out``, ``batch_dir`` and ``config``.
 
     Returns:
         Path of the written IR file.
@@ -139,7 +145,9 @@ def _run_extract(args: argparse.Namespace) -> Path:
         OSError: If the file cannot be written.
     """
     settings = load_inspection_settings(args.config)
-    document = extract_book(args.pdf, settings)
+    if args.batch_dir is not None:
+        args.batch_dir.mkdir(parents=True, exist_ok=True)
+    document = extract_book(args.pdf, settings, args.batch_dir)
     args.out.mkdir(parents=True, exist_ok=True)
     out_path = args.out / SOURCE_IR_FILE_NAME
     out_path.write_text(document.model_dump_json(indent=_JSON_INDENT) + "\n", encoding="utf-8")

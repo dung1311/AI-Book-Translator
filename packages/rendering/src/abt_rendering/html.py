@@ -22,7 +22,9 @@ from abt_rendering.tex import text_html
 
 _PLACEHOLDER = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
 _STYLE_TAGS = {"italic": "em", "bold": "strong"}
-_SKIPPED_TYPES = frozenset({BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST})
+_SKIPPED_TYPES = frozenset(
+    {BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST, BlockType.TOC}
+)
 _IMAGE_TYPES = frozenset({BlockType.FIGURE, BlockType.EQUATION})
 _HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h3"}
 _CHAPTER_OPEN = '<h1 id="'
@@ -237,7 +239,7 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         return f"<p>{body}</p>"
 
     def _images(self, block: RenderBlock) -> tuple[str, float]:
-        """Return the images cropped from the source PDF for a block and their total width.
+        """Return the images of a block from the source PDF and their total width.
 
         Args:
             block: Figure or equation block.
@@ -245,7 +247,14 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         Returns:
             Image HTML and the summed crop width in points.
         """
-        crops = self._cropper.crop(block.layout.boxes, self._settings.figure_padding_pt)
+        settings = self._settings
+        crops = (
+            self._cropper.figure(
+                block.layout.boxes, settings.figure_padding_pt, settings.original_image_min_cover
+            )
+            if block.type == BlockType.FIGURE
+            else self._cropper.crop(block.layout.boxes, settings.figure_padding_pt)
+        )
         images = "".join(
             f'<img src="{crop.data_url}" alt="" style="width: {crop.width_pt:.1f}pt">'
             for crop in crops

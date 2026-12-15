@@ -47,6 +47,7 @@ preview:
 
 extract:
   backend: docling
+  batch_pages: 20
   label_map:
     title: heading
     section_header: heading
@@ -54,7 +55,7 @@ extract:
     paragraph: paragraph
     reference: paragraph
     handwritten_text: paragraph
-    document_index: paragraph
+    document_index: toc
     list_item: list_item
     caption: caption
     footnote: footnote

@@ -76,6 +76,8 @@ _EXTRACT_CONFIG = "config/inspection.yaml"
 _SOURCE_IR_NAME = "source.ir.json"
 _EXTRACT_LOG = "extract.log"
 _PROCESS_POLL_S = 1.0
+_BATCH_WORK = "extract-batches"
+_BATCH_GLOB = "pages-*.json"
 _LOG_TAIL_CHARS = 600
 _NOT_TRANSLATED = "not translated"
 _CACHED_RESEARCH = "Dùng kết quả tra cứu web đã lưu"
@@ -271,33 +273,41 @@ class Activities:
             AppError: If extraction exits with an error.
         """
         pdf = self._books.source_pdf(book.id)
+        batch_dir = self._ensure_work(_BATCH_WORK) / f"{book.id}-{job.job_id}"
+        batch_dir.mkdir(exist_ok=True)
         out_dir = Path(tempfile.mkdtemp(dir=self._ensure_work("extract")))
         try:
-            self._run_extraction(pdf, out_dir)
+            self._run_extraction(pdf, out_dir, batch_dir, book)
             document = BookDocument.model_validate_json(
                 (out_dir / _SOURCE_IR_NAME).read_text(encoding="utf-8")
             )
             key = keys.source_ir(book.id, job.job_id)
             self._infra.store.put_file(key, out_dir / _SOURCE_IR_NAME, keys.JSON_TYPE)
-            return key, document
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
+        shutil.rmtree(batch_dir, ignore_errors=True)
+        return key, document
 
-    def _extraction_config(self, out_dir: Path) -> Path:
+    def _extraction_config(self, out_dir: Path) -> tuple[Path, int]:
         """Write the packaged extraction settings with the configured table VLM URL.
 
         Returns:
-            Path of the written settings file.
+            Path of the written settings file and the pages read per batch.
         """
         packaged = resources.files(_EXTRACT_PACKAGE) / _EXTRACT_CONFIG
         config = yaml.safe_load(packaged.read_text(encoding="utf-8"))
         config["table"]["vlm"]["base_url"] = self._settings.extraction.table_vlm_url
         path = out_dir / Path(_EXTRACT_CONFIG).name
         path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
-        return path
+        return path, int(config["extract"]["batch_pages"])
 
-    def _run_extraction(self, pdf: Path, out_dir: Path) -> None:
-        """Run the extraction CLI with heartbeats; terminate it when interrupted."""
+    def _run_extraction(self, pdf: Path, out_dir: Path, batch_dir: Path, book: Book) -> None:
+        """Run the extraction CLI with heartbeats; terminate it when interrupted.
+
+        Finished page batches are kept in ``batch_dir`` and reused by a later attempt;
+        the book's progress counts the pages of finished batches.
+        """
+        config, batch_pages = self._extraction_config(out_dir)
         command = [
             sys.executable,
             "-m",
@@ -306,9 +316,20 @@ class Activities:
             str(pdf),
             "--out",
             str(out_dir),
+            "--batch-dir",
+            str(batch_dir),
             "--config",
-            str(self._extraction_config(out_dir)),
+            str(config),
         ]
+        reported = -1
+
+        def report() -> None:
+            nonlocal reported
+            done = min(len(list(batch_dir.glob(_BATCH_GLOB))) * batch_pages, book.page_count)
+            if done != reported:
+                reported = done
+                self._books.update(book.id, progress_done=done, progress_total=book.page_count)
+
         env = {**os.environ, **self._settings.extraction.env}
         log_path = out_dir / _EXTRACT_LOG
         with log_path.open("wb") as log:
@@ -322,6 +343,7 @@ class Activities:
                         if activity.is_cancelled():
                             raise CancelledError("Extraction cancelled") from None
                         activity.heartbeat()
+                        report()
             finally:
                 if process.poll() is None:
                     process.terminate()

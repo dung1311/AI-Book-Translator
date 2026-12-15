@@ -18,7 +18,9 @@ from abt_rendering.html import block_marker, heading_anchor
 from abt_rendering.render import RenderOutputs, render
 
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
-_SKIPPED_TYPES = frozenset({BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST})
+_SKIPPED_TYPES = frozenset(
+    {BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST, BlockType.TOC}
+)
 _HEADING_TYPES = frozenset({BlockType.CHAPTER, BlockType.SECTION, BlockType.HEADING})
 _FC_MATCH = "fc-match"
 _FC_FORMAT = "%{family}\n%{file}"

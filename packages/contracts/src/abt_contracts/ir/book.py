@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 
 from abt_contracts.ir.common import PageNumber, Ratio, SourceInfo, StrictModel
 
-BOOK_SCHEMA_VERSION = "1.2"
+BOOK_SCHEMA_VERSION = "1.3"
 
 
 class BlockType(StrEnum):
@@ -27,6 +27,7 @@ class BlockType(StrEnum):
     CODE = "code"
     PAGE_HEADER = "page_header"
     PAGE_FOOTER = "page_footer"
+    TOC = "toc"
 
 
 class Box(StrictModel):

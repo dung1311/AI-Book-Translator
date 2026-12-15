@@ -130,10 +130,12 @@ class ExtractSettings(StrictModel):
 
     Attributes:
         backend: Extractor backend name.
+        batch_pages: Pages read by the backend per batch.
         label_map: Block type for every Docling layout label.
     """
 
     backend: str
+    batch_pages: PositiveInt
     label_map: dict[str, Annotated[BlockType, Field(strict=False)]]
 
 

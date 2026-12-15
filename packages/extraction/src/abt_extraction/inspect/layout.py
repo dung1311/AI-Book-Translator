@@ -19,6 +19,28 @@ from abt_extraction.errors import LayoutAnalysisError, LayoutModelError
 _HF_OFFLINE_ENV = "HF_HUB_OFFLINE"
 
 
+_CONVERTERS: dict[tuple[str, Path, float | None], DocumentConverter] = {}
+
+
+def _converter(
+    layout: LayoutSettings, artifacts_path: Path, page_image_scale: float | None
+) -> DocumentConverter:
+    """Return a converter for the settings, built once per process.
+
+    Args:
+        layout: Layout model settings.
+        artifacts_path: Existing directory with pre-downloaded models.
+        page_image_scale: Scale of rendered page images, or ``None`` to skip rendering.
+
+    Returns:
+        The cached or newly built converter.
+    """
+    key = (layout.model_dump_json(), artifacts_path, page_image_scale)
+    if key not in _CONVERTERS:
+        _CONVERTERS[key] = _build_converter(layout, artifacts_path, page_image_scale)
+    return _CONVERTERS[key]
+
+
 def _build_converter(
     layout: LayoutSettings, artifacts_path: Path, page_image_scale: float | None
 ) -> DocumentConverter:
@@ -88,7 +110,7 @@ def run_docling(
         )
     os.environ[_HF_OFFLINE_ENV] = "1"
 
-    converter = _build_converter(layout, artifacts_path, page_image_scale)
+    converter = _converter(layout, artifacts_path, page_image_scale)
     try:
         result = converter.convert(
             pdf_path, raises_on_error=True, page_range=(first_page, last_page)

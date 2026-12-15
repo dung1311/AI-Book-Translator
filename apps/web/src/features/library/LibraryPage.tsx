@@ -71,9 +71,13 @@ function percent(book: Book): number | null {
 function StatusCell({ book }: { book: Book }) {
   if (book.status === "running" && book.step) {
     const pct = percent(book);
-    const indeterminate = book.step === "extract" || book.step === "render" || pct === null;
+    const indeterminate = book.step === "render" || pct === null;
     let sub = "";
-    if (book.step === "extract") sub = `${formatNumber(book.page_count)} trang · bước tiếp theo: chuẩn bị`;
+    if (book.step === "extract")
+      sub =
+        book.progress_total > 0
+          ? `${formatNumber(book.progress_done)} / ${formatNumber(book.progress_total)} trang`
+          : `${formatNumber(book.page_count)} trang · bước tiếp theo: chuẩn bị`;
     else if (book.step === "prepare")
       sub =
         book.progress_total > 0

@@ -1,4 +1,4 @@
-"""Recognition of page numbers labelled as body text."""
+"""Recognition of page numbers labelled as body text and of table of contents headings."""
 
 import regex
 
@@ -8,6 +8,31 @@ from abt_contracts.ir.inspection import PageNumberSettings
 
 _TAG = regex.compile(r"<[^>]+>")
 _TEXT_TYPES = {BlockType.PARAGRAPH, BlockType.HEADING}
+_HEADING_TYPES = {BlockType.CHAPTER, BlockType.SECTION, BlockType.HEADING}
+_FURNITURE_TYPES = {BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER}
+
+
+def mark_toc_headings(blocks: list[ExtractedBlock]) -> list[ExtractedBlock]:
+    """Retype the heading that introduces a table of contents.
+
+    Args:
+        blocks: Blocks in reading order.
+
+    Returns:
+        The blocks, where a chapter, section or heading block whose next block other
+        than a page header or footer is a ``toc`` block becomes ``toc``.
+    """
+    result = list(blocks)
+    for index, block in enumerate(result):
+        if block.type not in _HEADING_TYPES:
+            continue
+        following = next(
+            (later for later in result[index + 1 :] if later.type not in _FURNITURE_TYPES),
+            None,
+        )
+        if following is not None and following.type == BlockType.TOC:
+            result[index] = block.model_copy(update={"type": BlockType.TOC})
+    return result
 
 
 def mark_page_numbers(

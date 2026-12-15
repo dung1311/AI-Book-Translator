@@ -26,6 +26,7 @@ TEXT_BLOCK_TYPES = frozenset(
         BlockType.CODE,
         BlockType.PAGE_HEADER,
         BlockType.PAGE_FOOTER,
+        BlockType.TOC,
     }
 )
 EXCLUDING_BLOCK_TYPES = frozenset({BlockType.TABLE, BlockType.FIGURE, BlockType.EQUATION})

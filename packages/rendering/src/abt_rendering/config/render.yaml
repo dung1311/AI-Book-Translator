@@ -4,6 +4,9 @@ image_dpi: 200
 inline_math_scale: 1.0
 inline_math_padding_pt: 0.5
 figure_padding_pt: 2.0
+# Figures that are one embedded JPEG or PNG image covering this share of the figure
+# region (and of the image), with no text on top, use the image's original bytes.
+original_image_min_cover: 0.9
 # Consecutive figures of one page sharing at least this share of the shorter one's
 # height, side by side in the source, are placed on one row.
 figure_row_min_overlap: 0.5

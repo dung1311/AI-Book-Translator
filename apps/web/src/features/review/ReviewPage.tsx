@@ -28,7 +28,7 @@ import { HistoryDialog } from "./HistoryDialog";
 import { PdfPane } from "./PdfPane";
 import { ProposalsPanel } from "./ProposalsPanel";
 
-const HIDDEN_TYPES = new Set(["page_header", "page_footer", "list"]);
+const HIDDEN_TYPES = new Set(["page_header", "page_footer", "list", "toc"]);
 const HEADING_TYPES = new Set(["chapter", "heading", "section"]);
 const HEADING_DEPTH: Record<string, number> = { chapter: 0, section: 1, heading: 2 };
 const HEADING_INDENT = "\u00a0\u00a0\u00a0";

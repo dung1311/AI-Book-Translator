@@ -42,7 +42,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [ ] Chuẩn hóa đầu ra LaTeX (`\tag`, `\eqno`, `\[…\]`), loại chữ thường bị khoanh lẹm vào vùng công thức
 
 ### Hình ảnh và hình vẽ
-- [ ] Ảnh raster: lấy nguyên byte gốc bằng `extract_image`, tọa độ bằng `get_image_info`
+- [x] Ảnh raster: figure là đúng một ảnh JPEG/PNG phủ ≥ 90% vùng (và ngược lại), không xoay, không mask, không có chữ đè thì dùng nguyên byte gốc (`extract_image`, `get_image_info`); còn lại cắt vùng 200 dpi (15/12/2026)
 - [x] Hình (raster và vector) và công thức: cắt vùng từ PDF gốc bằng `get_pixmap(clip=…)` lúc render, theo `render.image_dpi`
 - [ ] Công thức phức tạp: cắt vùng thành ảnh (xem mục "Công thức": hướng chính là LaTeX bằng VLM)
 - [ ] Block `figure` có `asset_key`, `asset_kind`, `dpi`; lưu ảnh vào MinIO
@@ -95,6 +95,9 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Nút "Dịch lại N đoạn lỗi" ở trang duyệt (`POST /api/books/{id}/retranslate-failed`) (15/12/2026)
 - [x] Hồ sơ cloud tắt reasoning (`reasoning_effort: none`), thử với OpenRouter `deepseek/deepseek-v4.1-flash-1214` (15/12/2026)
 
+- [x] Mục lục gốc của sách (nhãn Docling `document_index`) thành block `toc` cùng tiêu đề ngay trước nó: không dịch, không dựng; PDF chỉ giữ mục lục app sinh (15/12/2026)
+- [x] Cloud chạy 16 batch song song, worker io 24 slot, token bucket 300 request và 1,5 triệu token mỗi phút (15/12/2026)
+
 ### Validation
 - [x] Đủ ID, không thừa, không trùng
 - [x] Placeholder khớp với nguồn
@@ -131,7 +134,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### Workflow
 - [x] `BookJobWorkflow`: extract → chuẩn bị → dịch từng chương → render. Batch không vắt qua chương, thư viện hiện "Chương i/n" (15/12/2026)
-- [ ] `ExtractionWorkflow`: extract theo lô 20 trang rồi gộp
+- [x] Extract theo lô 20 trang (`extract.batch_pages`) rồi gộp, trong activity `extract`: lô xong được lưu ra đĩa và dùng lại khi activity thử lại; tiến độ trang hiện ở thư viện; converter Docling dựng một lần mỗi tiến trình (15/12/2026). Không tách thành workflow riêng
 - [ ] `PreparationWorkflow`: nghiên cứu web, tóm tắt sách và chương, sinh glossary và bảng xưng hô, tự duyệt (chỉ chờ duyệt khi bật tùy chọn)
 - [x] Không dùng child workflow theo chương: chương chạy lần lượt trong `BookJobWorkflow`, giới hạn số batch cùng lúc dùng chung (DECISIONS 15/12/2026)
 - [x] `RenderWorkflow`: render lại được với profile khác (Feature 4.2)

@@ -77,6 +77,9 @@ class RenderSettings(StrictModel):
             height.
         inline_math_padding_pt: Padding around inline formula crops in points.
         figure_padding_pt: Padding around figure and equation crops in points.
+        original_image_min_cover: Share of a figure region, and of the image's own
+            box, that one embedded raster image must cover for the figure to use the
+            image's original bytes instead of a crop.
         figure_row_min_overlap: Vertical overlap, relative to the shorter figure, from
             which consecutive figures of one page that do not overlap horizontally are
             placed on one row.
@@ -95,6 +98,7 @@ class RenderSettings(StrictModel):
     inline_math_scale: PositiveFloat
     inline_math_padding_pt: Annotated[float, Field(ge=0.0)]
     figure_padding_pt: Annotated[float, Field(ge=0.0)]
+    original_image_min_cover: Annotated[float, Field(gt=0.0, le=1.0)]
     figure_row_min_overlap: Annotated[float, Field(gt=0.0, le=1.0)]
     figure_row_gap_pt: Annotated[float, Field(ge=0.0)]
     toc_min_headings: Annotated[int, Field(ge=1)]
