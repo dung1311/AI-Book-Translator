@@ -7,6 +7,7 @@ from abt_contracts.ir.book import BookDocument
 from abt_contracts.ir.inspection import InspectionSettings
 from abt_extraction.assemble import assemble
 from abt_extraction.backends import create_extractor
+from abt_extraction.furniture import mark_page_numbers
 from abt_extraction.inspect.inspector import open_pdf, source_info
 from abt_extraction.merge import ParagraphMerger
 from abt_extraction.ocr import add_text_layer, read_broken_blocks
@@ -16,8 +17,8 @@ _OCR_COPY_NAME = "ocr.pdf"
 
 
 def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
-    """Extract every page of a PDF in a single batch, join continued paragraphs, mark
-    chapter and section headings and assemble the document.
+    """Extract every page of a PDF in a single batch, retype page numbers, join
+    continued paragraphs, mark chapter and section headings and assemble the document.
 
     Scanned pages and pages with a broken text layer are read with OCR into an
     invisible text layer of a temporary copy, which is extracted instead of the
@@ -26,7 +27,7 @@ def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
     Args:
         pdf_path: Path to the PDF file.
         settings: Settings providing the ``layout``, ``extract``, ``merge``, ``scan``,
-            ``ocr`` and ``structure`` sections.
+            ``ocr``, ``structure`` and ``page_numbers`` sections.
 
     Returns:
         The assembled document.
@@ -48,6 +49,8 @@ def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
         for level, title, page, *_ in doc.get_toc(simple=True)
         if page >= 1
     ]
+    title = (doc.metadata or {}).get("title") or ""
+    page_heights = [page.rect.height for page in doc]
     doc.close()
 
     extractor = create_extractor(settings)
@@ -57,7 +60,8 @@ def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
         read_path = ocr_copy if ocr_pages else pdf_path
         batch = extractor.extract_pages(read_path, 1, page_count)
         extracted = read_broken_blocks(read_path, batch.blocks, settings.ocr, settings.scan)
+    extracted = mark_page_numbers(extracted, page_heights, settings.page_numbers)
     blocks = ParagraphMerger(settings.merge).merge(extracted)
-    blocks = StructureDetector(settings.structure).apply(blocks, outline)
+    blocks = StructureDetector(settings.structure).apply(blocks, outline, title)
     merged = batch.model_copy(update={"blocks": blocks})
     return assemble(source_info(pdf_path), page_count, [merged], extractor.name)

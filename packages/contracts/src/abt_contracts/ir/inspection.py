@@ -193,6 +193,13 @@ class TextSettings(StrictModel):
             a footnote marker.
         min_vertical_overlap: Minimum vertical overlap between a span and a block box,
             relative to the shorter height, for the span to belong to the box.
+        min_paragraph_indent_pt: Minimum indent of a line from the left edge of the
+            other lines of its paragraph box for the line to start a new paragraph.
+        max_paragraph_indent_pt: Maximum such indent.
+        min_short_line_gap_pt: Minimum gap between a line's end and the right edge of
+            its box for the line to end a paragraph.
+        paragraph_end_pattern: Regular expression matching the end of a line that ends
+            a paragraph regardless of its length.
     """
 
     math_fonts: list[str]
@@ -200,6 +207,10 @@ class TextSettings(StrictModel):
     math_join_gap_pt: Annotated[float, Field(ge=0.0)]
     footnote_marker_pattern: Annotated[str, Field(min_length=1)]
     min_vertical_overlap: Annotated[float, Field(gt=0.0, le=1.0)]
+    min_paragraph_indent_pt: Annotated[float, Field(gt=0.0)]
+    max_paragraph_indent_pt: Annotated[float, Field(gt=0.0)]
+    min_short_line_gap_pt: Annotated[float, Field(gt=0.0)]
+    paragraph_end_pattern: Annotated[str, Field(min_length=1)]
 
 
 class MergeSettings(StrictModel):
@@ -281,6 +292,19 @@ class ReadingOrderSettings(StrictModel):
     min_row_gap_pt: Annotated[float, Field(ge=0.0)]
 
 
+class PageNumberSettings(StrictModel):
+    """Settings for recognising page numbers that the layout model labels as text.
+
+    Attributes:
+        pattern: Regular expression a block's whole text must match.
+        max_margin_ratio: Largest distance from the top or bottom page edge to the
+            block, relative to the page height.
+    """
+
+    pattern: Annotated[str, Field(min_length=1)]
+    max_margin_ratio: Annotated[float, Field(gt=0.0, lt=0.5)]
+
+
 class InspectionSettings(StrictModel):
     """Complete threshold set used by the PDF inspector. Every field is required.
 
@@ -298,6 +322,7 @@ class InspectionSettings(StrictModel):
         reading_order: Page reading order settings.
         ocr: OCR settings for pages without a text layer.
         structure: Chapter and section detection settings.
+        page_numbers: Page number recognition settings.
     """
 
     layout: LayoutSettings
@@ -313,6 +338,7 @@ class InspectionSettings(StrictModel):
     reading_order: ReadingOrderSettings
     ocr: OcrSettings
     structure: StructureSettings
+    page_numbers: PageNumberSettings
 
 
 class ScanKind(StrEnum):

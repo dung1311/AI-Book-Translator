@@ -111,6 +111,12 @@ text:
   math_join_gap_pt: 1.5
   footnote_marker_pattern: "^[0-9*†‡§¶]+$"
   min_vertical_overlap: 0.3
+  # A paragraph box is split before an indented line that follows a short line or a
+  # line ending a sentence (books separating paragraphs by first-line indent only).
+  min_paragraph_indent_pt: 7.0
+  max_paragraph_indent_pt: 36.0
+  min_short_line_gap_pt: 12.0
+  paragraph_end_pattern: "[.!?:…\"”’)\\]]$"
 
 merge:
   continuations:
@@ -118,7 +124,7 @@ merge:
     list_item: [list_item, paragraph]
   skip_types: [page_header, page_footer, figure, caption, footnote, table]
   ignorable_pattern: "^[0-9]{1,4}$"
-  continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad\\u3001\\uff0c\\uff1b-]$"
+  continue_end_pattern: "[\\p{L}\\p{N},;\\u00ad\\u3001\\uff0c\\uff1b-][\"”’')\\]]*$"
   continue_start_pattern: "^(?:\\p{Ll}(?![.)]\\s)|[\\p{Han}\\p{Hiragana}\\p{Katakana}])"
 
 reading_order:
@@ -152,3 +158,9 @@ structure:
   numbering_pattern: "^(?P<number>\\d{1,3}(?:\\.\\d{1,3})*)\\.?\\s+(?=\\p{L})"
   chapter_pattern: "^(chapter|chương|part|phần|kapitel|chapitre|capítulo|глава)\\s+(\\d+|[ivxlc]+|\\p{L}+)\\b"
   min_chapters: 2
+
+# Text blocks holding only a page number near the top or bottom edge become page
+# headers or footers.
+page_numbers:
+  pattern: "^(?:[0-9]{1,4}|[ivxlcdm]{1,7}|[IVXLCDM]{1,7})$"
+  max_margin_ratio: 0.12

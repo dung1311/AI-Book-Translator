@@ -37,7 +37,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Nhận diện chương, mục: theo outline của PDF (bỏ mục gốc trỏ trang 1 là tên sách), nếu không có thì theo cách đánh số (`3`, `3.2`, `Chapter N`); đúng trên 5 sách mẫu (15/12/2026). Caption và footnote đã gắn ở Feature 1.5
 
 ### Công thức
-- [ ] Công thức hiển thị (block `equation`): cắt vùng thành ảnh, VLM chuyển sang LaTeX, đối chiếu với text layer (hiện `text = ""`)
+- [ ] Công thức hiển thị (block `equation`): cắt vùng thành ảnh, VLM chuyển sang LaTeX, đối chiếu với text layer (hiện `text = ""`). Người dùng chấp nhận giữ dạng ảnh (15/12/2026), không làm trừ khi có yêu cầu
 - [ ] Công thức inline: điền LaTeX cho placeholder `<xN/>` từ bbox đã lưu ở Feature 1.5
 - [ ] Chuẩn hóa đầu ra LaTeX (`\tag`, `\eqno`, `\[…\]`), loại chữ thường bị khoanh lẹm vào vùng công thức
 
@@ -61,8 +61,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] CLI: `abt-extract extract book.pdf --out ./output` (ngôn ngữ chọn ở bước dịch, không cần lúc trích)
 
 ### Kiểm thử
-- [ ] Bộ fixture 30–50 PDF, có ground truth cho vài trang mỗi file
-- [ ] Đo text completeness, độ đúng reading order, ghép đoạn, heading, phát hiện vùng hình
+- [x] Bộ PDF mẫu có đáp án: 6 fixture sinh từ sách public domain (1 cột, 2 cột, A6, footnote/danh sách/bảng/hình/công thức, bản scan), đáp án đúng tuyệt đối; `scripts/generate-fixtures.sh`, `scripts/evaluate-extraction.sh` (`docs/benchmarks/2026-12-15-extraction-fixtures.md`, 15/12/2026). Chưa đủ 30–50 PDF
+- [x] Đo text completeness, độ đúng reading order, ghép đoạn, heading, footnote, hình/bảng/công thức, header lọt vào thân bài (`abt-extract evaluate`, 15/12/2026)
 - [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật (đã có mẫu tạo từ Cuồng nhân nhật ký, Rashomon, Kalila wa Dimna, Sáng thế ký trong thư mục tạm, chưa đưa vào fixture)
 - [ ] Viết ADR-014 (Docling cho layout), dẫn chứng bằng so sánh với heuristic gutter ở Feature 1.1 và kết quả trên fixture
 - [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
