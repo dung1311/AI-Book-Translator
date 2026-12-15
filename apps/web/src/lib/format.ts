@@ -26,6 +26,8 @@ const LANG_CODES: Record<string, string> = {
   Japanese: "JA",
   Chinese: "ZH",
   Korean: "KO",
+  Arabic: "AR",
+  Hebrew: "HE",
 };
 
 export function langCode(name: string): string {
@@ -98,6 +100,10 @@ export function reviewReason(reason: string): string {
   if (reason === "lost formatting") return "mất in đậm, in nghiêng hoặc link so với bản gốc";
   const leftover = /^leftover source words: (.+)$/.exec(reason);
   if (leftover) return `còn sót chữ chưa dịch (${leftover[1]})`;
+  const letters = /^leftover source letters: (.+)$/.exec(reason);
+  if (letters) return `còn sót chữ gốc chưa dịch (${letters[1]})`;
+  const stray = /^stray letters: (.+)$/.exec(reason);
+  if (stray) return `có chữ nước ngoài không có trong bản gốc (${stray[1]})`;
   const ratio = /^length ratio ([\d.]+)$/.exec(reason);
   if (ratio) {
     return Number(ratio[1]) < 1 ? "bản dịch ngắn bất thường" : "bản dịch dài bất thường";

@@ -71,6 +71,8 @@ class ScanThresholds(StrictModel):
             broken text layer.
         min_broken_ratio: Minimum fraction of undecodable characters that makes a text
             layer broken.
+        min_broken_block_chars: Fewest undecodable characters that make the text of a
+            single block broken.
     """
 
     min_image_coverage: Ratio
@@ -78,6 +80,7 @@ class ScanThresholds(StrictModel):
     min_invisible_char_ratio: Ratio
     min_broken_chars: NonNegativeInt
     min_broken_ratio: Ratio
+    min_broken_block_chars: NonNegativeInt
 
 
 class ColumnThresholds(StrictModel):

@@ -84,6 +84,16 @@ class ReviewThresholds(StrictModel):
             are not checked.
         min_leftover_words: Number of such words, case-insensitive, from which a
             translation is flagged.
+        length_ratios: ``[minimum, maximum]`` length ratio per source language name,
+            replacing ``min_length_ratio`` and ``max_length_ratio``.
+        min_chars_for_ratio_by_language: Minimum source length for the ratio check per
+            source language name, replacing ``min_chars_for_ratio``.
+        leftover_letters: Regular expression per source language name matching the
+            letters of its script; such letters in a translation are untranslated text.
+        min_leftover_letters: Number of leftover or stray letters from which a
+            translation is flagged.
+        stray_letters: Regular expression of letters that never belong to a
+            translation; such letters absent from the source are flagged as stray.
     """
 
     min_length_ratio: PositiveFloat
@@ -91,6 +101,11 @@ class ReviewThresholds(StrictModel):
     min_chars_for_ratio: PositiveInt
     leftover_words: dict[str, list[str]]
     min_leftover_words: PositiveInt
+    length_ratios: dict[str, Annotated[list[PositiveFloat], Field(min_length=2, max_length=2)]]
+    min_chars_for_ratio_by_language: dict[str, PositiveInt]
+    leftover_letters: dict[str, str]
+    min_leftover_letters: PositiveInt
+    stray_letters: str
 
 
 class GenrePrompt(StrictModel):
@@ -155,6 +170,8 @@ class TranslationSettings(StrictModel):
             are substituted.
         notes: Templates of the book notes section.
         genres: Prompt set per genre.
+        language_rules: Instructions per source language name appended to the system
+            message.
     """
 
     source_lang: str
@@ -172,6 +189,7 @@ class TranslationSettings(StrictModel):
     glossary_entry: str
     notes: NotesPrompt
     genres: dict[Annotated[Genre, Field(strict=False)], GenrePrompt]
+    language_rules: dict[str, str]
 
 
 class GlossaryEntry(StrictModel):

@@ -9,7 +9,7 @@ from abt_extraction.assemble import assemble
 from abt_extraction.backends import create_extractor
 from abt_extraction.inspect.inspector import open_pdf, source_info
 from abt_extraction.merge import ParagraphMerger
-from abt_extraction.ocr import add_text_layer
+from abt_extraction.ocr import add_text_layer, read_broken_blocks
 from abt_extraction.structure import OutlineEntry, StructureDetector
 
 _OCR_COPY_NAME = "ocr.pdf"
@@ -19,8 +19,9 @@ def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
     """Extract every page of a PDF in a single batch, join continued paragraphs, mark
     chapter and section headings and assemble the document.
 
-    Scanned pages are read with OCR into an invisible text layer of a temporary copy,
-    which is extracted instead of the original.
+    Scanned pages and pages with a broken text layer are read with OCR into an
+    invisible text layer of a temporary copy, which is extracted instead of the
+    original; blocks whose text is still broken are read with OCR region by region.
 
     Args:
         pdf_path: Path to the PDF file.
@@ -53,8 +54,10 @@ def extract_book(pdf_path: Path, settings: InspectionSettings) -> BookDocument:
     with tempfile.TemporaryDirectory() as work_dir:
         ocr_copy = Path(work_dir) / _OCR_COPY_NAME
         ocr_pages = add_text_layer(pdf_path, ocr_copy, settings.ocr, settings.scan)
-        batch = extractor.extract_pages(ocr_copy if ocr_pages else pdf_path, 1, page_count)
-    blocks = ParagraphMerger(settings.merge).merge(batch.blocks)
+        read_path = ocr_copy if ocr_pages else pdf_path
+        batch = extractor.extract_pages(read_path, 1, page_count)
+        extracted = read_broken_blocks(read_path, batch.blocks, settings.ocr, settings.scan)
+    blocks = ParagraphMerger(settings.merge).merge(extracted)
     blocks = StructureDetector(settings.structure).apply(blocks, outline)
     merged = batch.model_copy(update={"blocks": blocks})
     return assemble(source_info(pdf_path), page_count, [merged], extractor.name)

@@ -1,9 +1,10 @@
-"""Left-to-right, top-to-bottom reading order of page blocks by recursive XY-cut."""
+"""Top-to-bottom reading order of page blocks by recursive XY-cut."""
 
 from collections import defaultdict
 
 from abt_contracts.ir.extraction import ExtractedBlock
 from abt_contracts.ir.inspection import ReadingOrderSettings
+from abt_extraction.writing_systems import right_to_left
 
 _Item = tuple[ExtractedBlock, tuple[float, float, float, float]]
 
@@ -14,7 +15,8 @@ class ReadingOrder:
     Blocks are grouped by the page of their first box and pages keep their order.
     Within a page, header types come first and footer types last; the remaining
     blocks are ordered by recursive XY-cut: a set is split at empty vertical strips
-    into columns read left to right; otherwise it is split at empty horizontal strips
+    into columns read left to right, or right to left on a page whose block text is
+    mostly in a right-to-left script; otherwise it is split at empty horizontal strips
     into rows, and a row is read together with the rows before it when either has
     several columns and their union keeps that many columns, so two columns
     interrupted by aligned gaps are not interleaved.
@@ -56,13 +58,15 @@ class ReadingOrder:
             for block in blocks
             if block.type not in self._top and block.type not in self._bottom
         ]
-        return top + [block for block, _ in self._cut(body)] + bottom
+        rtl = right_to_left(" ".join(block.text for block, _ in body))
+        return top + [block for block, _ in self._cut(body, rtl)] + bottom
 
-    def _cut(self, items: list[_Item]) -> list[_Item]:
+    def _cut(self, items: list[_Item], rtl: bool) -> list[_Item]:
         """Order a set of blocks by recursive XY-cut.
 
         Args:
             items: Blocks with their box on the page.
+            rtl: Whether columns and blocks side by side are read right to left.
 
         Returns:
             The items in reading order.
@@ -71,9 +75,13 @@ class ReadingOrder:
             return items
         columns = _split(items, axis=0, min_gap=self._settings.min_column_gap_pt)
         if len(columns) > 1:
-            return [item for column in columns for item in self._cut(column)]
+            if rtl:
+                columns.reverse()
+            return [item for column in columns for item in self._cut(column, rtl)]
         rows = _split(items, axis=1, min_gap=self._settings.min_row_gap_pt)
         if len(rows) == 1:
+            if rtl:
+                return sorted(items, key=lambda item: (item[1][1], -item[1][2]))
             return sorted(items, key=lambda item: (item[1][1], item[1][0]))
         groups: list[list[_Item]] = [rows[0]]
         for row in rows[1:]:
@@ -83,7 +91,7 @@ class ReadingOrder:
                 groups[-1] = joined
             else:
                 groups.append(row)
-        return [item for group in groups for item in self._cut(group)]
+        return [item for group in groups for item in self._cut(group, rtl)]
 
     def _columns(self, items: list[_Item]) -> int:
         """Return the number of columns a set of blocks splits into."""

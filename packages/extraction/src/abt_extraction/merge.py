@@ -5,6 +5,7 @@ import regex
 from abt_contracts.ir.book import BlockLayout, Mark
 from abt_contracts.ir.extraction import ExtractedBlock
 from abt_contracts.ir.inspection import MergeSettings
+from abt_extraction.writing_systems import separator
 
 _PLACEHOLDER = regex.compile(r"<(/?)(m|fn|x)(\d+)(/?)>")
 _TAG = regex.compile(r"</?[A-Za-z][A-Za-z0-9_]*/?>")
@@ -48,7 +49,8 @@ def _join(first: ExtractedBlock, second: ExtractedBlock) -> ExtractedBlock:
     """Join two parts of a paragraph into one block.
 
     A word broken by a soft hyphen or a hyphen at the end of the first part is joined
-    with the second part without the hyphen; other parts are joined with a space.
+    with the second part without the hyphen; other parts are joined with
+    ``writing_systems.separator``.
 
     Args:
         first: First part.
@@ -68,7 +70,8 @@ def _join(first: ExtractedBlock, second: ExtractedBlock) -> ExtractedBlock:
     elif _ENDS_HYPHENATED.search(head):
         text = head[: -len(_HYPHEN)] + second_text.lstrip()
     else:
-        text = f"{head} {second_text.lstrip()}"
+        tail = second_text.lstrip()
+        text = f"{head}{separator(_plain(head), _plain(tail))}{tail}"
     layout = BlockLayout(
         boxes=[*first.layout.boxes, *second.layout.boxes],
         confidence=min(first.layout.confidence, second.layout.confidence),

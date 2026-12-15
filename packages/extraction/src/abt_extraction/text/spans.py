@@ -7,6 +7,7 @@ import pymupdf
 import regex
 
 from abt_contracts.ir.inspection import TextSettings
+from abt_extraction.writing_systems import normalize_ideographs, normalize_presentation_forms
 
 Rect = tuple[float, float, float, float]
 
@@ -170,7 +171,7 @@ class SpanReader:
                         continue
                     spans.append(
                         _RawSpan(
-                            text=span["text"],
+                            text=normalize_presentation_forms(normalize_ideographs(span["text"])),
                             bbox=self._displayed(pymupdf.Rect(span["bbox"]), page),
                             line=(block_index, line_index),
                             font=_SUBSET_PREFIX.sub("", span["font"]),

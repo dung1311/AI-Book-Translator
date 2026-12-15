@@ -7,6 +7,12 @@ import regex
 
 from abt_contracts.ir.book import Box, FootnoteRefMark, LinkMark, Mark, MathMark, StyleMark
 from abt_extraction.text.spans import LinkTarget, Span, SpanKind
+from abt_extraction.writing_systems import (
+    attach_marks,
+    leading_punctuation,
+    right_to_left,
+    separator,
+)
 
 _HYPHEN = "-"
 _SOFT_HYPHEN = "\u00ad"
@@ -96,12 +102,36 @@ def _line_tokens(spans: Sequence[Span], page: int) -> list[_Token]:
     return tokens
 
 
+def _fix_rtl_line(line: list[_Token]) -> None:
+    """Repair a right-to-left line: join combining marks to their letters and move the
+    punctuation extracted at its start to its end.
+
+    Args:
+        line: Tokens of one line, updated in place.
+    """
+    texts = [token for token in line if isinstance(token, _Text)]
+    if not texts or not right_to_left("".join(token.text for token in texts)):
+        return
+    for token in texts:
+        token.text = attach_marks(token.text)
+    first = line[0]
+    if not isinstance(first, _Text):
+        return
+    punctuation, rest = leading_punctuation(first.text)
+    if not punctuation:
+        return
+    first.text = rest
+    last = texts[-1]
+    last.text = last.text.rstrip() + punctuation
+
+
 def _join_lines(lines: list[list[_Token]], dehyphenate: list[bool]) -> list[_Token]:
     """Concatenate line tokens, joining hyphenated words where allowed.
 
     A line ending in a soft hyphen is always joined to the next line without the soft
     hyphen, also across boxes; a line ending in a letter and ``-`` is joined when
-    allowed and the next line starts with a lowercase letter.
+    allowed and the next line starts with a lowercase letter. Other text lines are
+    separated by ``writing_systems.separator``.
 
     Args:
         lines: Tokens of each line.
@@ -141,6 +171,13 @@ def _join_lines(lines: list[list[_Token]], dehyphenate: list[bool]) -> list[_Tok
                 keep_hyphen = _HYPHEN in match.group(1)
                 previous.text = stripped if keep_hyphen else stripped[: -len(_HYPHEN)]
                 first.text = first.text.lstrip()
+            elif isinstance(previous, _Text) and isinstance(first, _Text):
+                gap = separator(previous.text, first.text)
+                if gap:
+                    joined.append(_Text(text=gap, style=_NO_STYLE))
+                else:
+                    previous.text = previous.text.rstrip()
+                    first.text = first.text.lstrip()
             else:
                 joined.append(_Text(text=_SPACE, style=_NO_STYLE))
         joined.extend(line)
@@ -342,7 +379,9 @@ def compose(boxes: list[tuple[int, list[list[Span]]]]) -> ComposedText:
         for line_index, line in enumerate(box_lines):
             if lines:
                 dehyphenate.append(not (line_index == 0 and box_index > 0))
-            lines.append(_line_tokens(line, page))
+            tokens = _line_tokens(line, page)
+            _fix_rtl_line(tokens)
+            lines.append(tokens)
     tokens = _join_lines(lines, dehyphenate)
     _drop_full_coverage(tokens)
     return _emit(_segments(tokens))

@@ -20,7 +20,9 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Nhận vùng và loại vùng từ Docling: chữ, tiêu đề, tiêu đề mục, danh sách, bảng, hình, công thức, caption, footnote, header, footer (Feature 1.2)
 - [x] Lấy thứ tự đọc từ Docling, gán `confidence` cho từng block (Feature 1.2)
 - [x] Hậu xử lý thứ tự đọc theo cột, trái→phải (chỉ tiếng Anh), recursive XY-cut (12/12/2026, `docs/design/phase-1/07-reading-order.md`)
-- [ ] (Sau này) Thứ tự đọc cho sách phải→trái và chữ dọc
+- [x] Thứ tự đọc cho sách phải→trái: trang có phần lớn chữ Ả Rập/Hebrew đọc cột từ phải sang trái; dấu câu cuối dòng bị text layer đặt ở đầu dòng được chuyển về cuối. Mẫu Ả Rập 2 cột khớp thứ tự từ 0,495 → 0,989, Hebrew 2 cột 0,999 (15/12/2026)
+- [ ] Thứ tự đọc chữ dọc (Nhật/Trung): chưa có PDF mẫu có text layer để đo
+- [x] Văn bản CJK: không chèn khoảng trắng khi nối dòng/đoạn có chữ Hán, Kana, Thái…; chuẩn hóa chữ Hán tương thích (U+F9xx) về chữ thường dùng. Mẫu tiếng Nhật khớp 37/37 đoạn (trước 3/37), tiếng Trung 48/62 (trước 2/62; phần lệch còn lại là U+200B trong nguồn) (15/12/2026)
 - [x] Loại header, footer, số trang: thành block `page_header`/`page_footer`, khâu dịch và render bỏ qua (Feature 1.2). Heron không nhận ra số trang ở mọi trang
 - [x] Nhận diện cấu trúc bảng bằng VLM local (`qwen3.5:9b`), kiểm tra chữ với text layer (Feature 1.4; TableFormer bị loại)
 
@@ -31,7 +33,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Ghép vùng chữ bị ngắt qua trang hoặc cột thành một block; nối từ bị gạch nối cuối dòng (`docs/design/phase-1/06-paragraph-merge.md`; `list_item` nối với `list_item`/`paragraph` tiếp theo từ 15/12/2026)
 - [ ] Xem lại cách Docling tự nối đoạn: trên fixture, Docling nối các vùng không có dấu kết câu qua 4 trang, vắt qua trang scan và trang chữ dọc (Feature 1.2, mục 11)
 - [x] Lưu `layout.boxes` (danh sách `{page, bbox}`) cho từng block, kể cả đoạn bị ngắt sang trang sau
-- [ ] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic, Trung/Nhật, viết phải sang trái
+- [x] Quy tắc ghép đoạn theo hệ chữ: Latin/Cyrillic (chữ thường), Trung/Nhật (không chèn khoảng trắng, nối qua trang khi đoạn sau bắt đầu bằng Hán/Kana), viết phải sang trái (15/12/2026)
 - [x] Nhận diện chương, mục: theo outline của PDF (bỏ mục gốc trỏ trang 1 là tên sách), nếu không có thì theo cách đánh số (`3`, `3.2`, `Chapter N`); đúng trên 5 sách mẫu (15/12/2026). Caption và footnote đã gắn ở Feature 1.5
 
 ### Công thức
@@ -48,8 +50,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 ### OCR theo vùng
 - [x] OCR cho trang scan (ảnh phủ trang, gần như không có chữ): RapidOCR PP-OCRv6 medium trên GPU, ghi lớp chữ ẩn vào bản sao PDF rồi chạy pipeline như PDF thường; khoảng 1.7 giây/trang, khớp 98–100% từ trên bản scan giả lập của Attention (14/12/2026)
-- [ ] So sánh chữ từ text layer với chữ OCR trên từng vùng
-- [x] Text layer ra ký tự rác (từ 10% ký tự là U+FFFD, PUA ngoài vùng font Symbol, ký tự điều khiển hoặc `(cid:N)`): cả trang được thay bằng ảnh render, xóa lớp chữ hỏng, rồi OCR như trang scan. Thử trên PDF tạo lỗi mã hóa font ("The" ra "7KH"): nhận đủ 3/3 trang, dịch 8/8 đoạn; 0 trang nhận nhầm trên 5 PDF mẫu (15/12/2026). Chưa làm theo vùng, chưa hạ `confidence`
+- [x] OCR theo vùng: block có từ 3 ký tự hỏng và tỷ lệ hỏng ≥ 10% được đọc lại bằng OCR trên vùng của block, `confidence` hạ theo điểm OCR. Trên PDF chỉ tiêu đề in đậm bị hỏng font (cả trang chỉ 0,2–0,3% ký tự hỏng): 3/3 tiêu đề đọc và dịch đúng (15/12/2026)
+- [x] Text layer ra ký tự rác (từ 10% ký tự là U+FFFD, PUA ngoài vùng font Symbol, ký tự điều khiển hoặc `(cid:N)`): cả trang được thay bằng ảnh render, xóa lớp chữ hỏng, rồi OCR như trang scan. Thử trên PDF tạo lỗi mã hóa font ("The" ra "7KH"): nhận đủ 3/3 trang, dịch 8/8 đoạn; 0 trang nhận nhầm trên 5 PDF mẫu (15/12/2026). Trang chỉ có vài block hỏng: xem mục OCR theo vùng
 - [x] Phát hiện ngôn ngữ lúc upload (tỷ lệ hệ chữ, rồi từ dừng), cảnh báo kèm nút sửa nếu người dùng chọn ngôn ngữ khác; bản scan thì nhắc chọn đúng (15/12/2026)
 
 ### Đầu ra
@@ -61,7 +63,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Kiểm thử
 - [ ] Bộ fixture 30–50 PDF, có ground truth cho vài trang mỗi file
 - [ ] Đo text completeness, độ đúng reading order, ghép đoạn, heading, phát hiện vùng hình
-- [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật
+- [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật (đã có mẫu tạo từ Cuồng nhân nhật ký, Rashomon, Kalila wa Dimna, Sáng thế ký trong thư mục tạm, chưa đưa vào fixture)
 - [ ] Viết ADR-014 (Docling cho layout), dẫn chứng bằng so sánh với heuristic gutter ở Feature 1.1 và kết quả trên fixture
 - [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
 
@@ -94,6 +96,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Placeholder khớp với nguồn
 - [x] Tỷ lệ độ dài bản dịch so với nguồn
 - [x] Phát hiện câu còn sót ngôn ngữ nguồn: đếm từ chức năng của ngôn ngữ nguồn (Anh, Pháp, Đức, Tây Ban Nha) trong bản dịch, từ 3 từ thì gắn cờ "cần xem lại" (14/12/2026)
+- [x] Bản dịch còn chữ Hán/Kana/Hangul/Kirin/Ả Rập/Hebrew của bản gốc, hoặc chữ CJK lạ không có trong bản gốc: dịch lại, hết số lần thử thì gắn cờ "cần xem lại"; tỷ lệ độ dài theo ngôn ngữ nguồn (Trung, Nhật) (15/12/2026)
 - [x] Retry theo loại lỗi, tách nhỏ batch khi lỗi lặp lại
 
 ### Script
@@ -149,9 +152,9 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
 - [ ] Tín hiệu từ extraction: font monospace, code, in đậm/nghiêng lần đầu, viết tắt
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
-- [x] Lọc theo tần suất và số chương: giữ thuật ngữ có từ `min_term_count` (2) lần; sách nhiều chương thì thuật ngữ chỉ ở 1 chương cần từ `min_single_chapter_count` (4) lần; xếp theo số chương rồi số lần, giữ `max_terms` (300) mục. Trên Jekyll (10 chương) bỏ 2/27 tên phụ (15/12/2026)
+- [x] Lọc theo tần suất và xếp theo số chương: giữ thuật ngữ có từ `min_term_count` (2) lần, xếp theo số chương có thuật ngữ rồi số lần, giữ `max_terms` (300) mục (15/12/2026). Không loại thuật ngữ chỉ ở một chương: tuyển tập truyện ngắn mất tên nhân vật chính ("Jig", 2 lần, 1 truyện)
 - [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
-- [ ] Tra từ điển Hán-Việt cho tên tiếng Trung
+- [ ] Tra từ điển Hán-Việt cho tên tiếng Trung (hiện chỉ có quy tắc trong prompt: tên tiếng Trung đọc Hán-Việt, Nhật Hepburn, Hàn Revised Romanization, Ả Rập/Hebrew phiên âm Latin)
 - [x] Tự duyệt glossary; tùy chọn duyệt trước khi dịch (Feature 2.2)
 
 ### Bảng xưng hô (sách văn học)

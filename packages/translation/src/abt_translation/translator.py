@@ -60,6 +60,8 @@ _MAX_LISTED = 5
 MemoryLookup = Callable[[list[str]], list[MemoryReference]]
 
 LOST_FORMATTING = "lost formatting"
+LEFTOVER_LETTERS = "leftover source letters: "
+STRAY_LETTERS = "stray letters: "
 _VALID = "valid"
 _INVALID = "invalid"
 _HIT = "hit"
@@ -194,9 +196,18 @@ class Translator:
         self._notes = notes
         self._memory = memory
         self._system = system_prompt(settings, genre)
-        self._leftover_words = {
-            word.lower() for word in settings.review.leftover_words.get(settings.source_lang, [])
-        }
+        review = settings.review
+        language = settings.source_lang
+        self._leftover_words = {word.lower() for word in review.leftover_words.get(language, [])}
+        pattern = review.leftover_letters.get(language)
+        self._leftover_letters = regex.compile(pattern) if pattern else None
+        self._stray_letters = regex.compile(review.stray_letters)
+        self._length_ratio = review.length_ratios.get(
+            language, [review.min_length_ratio, review.max_length_ratio]
+        )
+        self._min_chars_for_ratio = review.min_chars_for_ratio_by_language.get(
+            language, review.min_chars_for_ratio
+        )
         self.stats = RunStats()
 
     def _key(self, item: Item, context: list[str]) -> str:
@@ -307,9 +318,11 @@ class Translator:
             context: Context texts.
             references: Approved translations of similar passages.
 
-        A single item still invalid after every attempt is accepted without the
-        formatting tags it dropped when those dropped ``<mN>`` pairs were its only
-        placeholder problem.
+        A translation holding letters of a script it must not contain (see
+        ``_script_errors``) is retried like an invalid one. A single item still
+        invalid after every attempt is accepted with those letters when its placeholders
+        were valid, or without the formatting tags it dropped when those
+        dropped ``<mN>`` pairs were its only placeholder problem.
 
         Returns:
             Validated translations and final errors per item id.
@@ -326,6 +339,7 @@ class Translator:
         remaining = list(items)
         last_errors: dict[str, str] = {}
         unformatted: dict[str, str] = {}
+        foreign: dict[str, tuple[str, str]] = {}
         for _attempt in range(self._settings.max_attempts):
             try:
                 reply = self._request(remaining, context, references)
@@ -338,9 +352,18 @@ class Translator:
             for item in remaining:
                 text = restore_pair_name(item.text, restore_tag_case(item.text, reply[item.id]))
                 error = placeholder_error(item.text, text)
-                if error is None:
+                scripts = (
+                    self._script_errors(plain_text(item.text), plain_text(text))
+                    if error is None
+                    else []
+                )
+                if error is None and not scripts:
                     outcome.texts[item.id] = text
                     self._cache.put(self._key(item, context), text)
+                elif error is None:
+                    last_errors[item.id] = "; ".join(scripts)
+                    foreign[item.id] = (text, last_errors[item.id])
+                    still.append(item)
                 else:
                     last_errors[item.id] = error
                     if missing_pairs(item.text, text):
@@ -356,6 +379,12 @@ class Translator:
                 single = self._translate([item], context, references)
                 outcome.texts.update(single.texts)
                 outcome.errors.update(single.errors)
+        elif remaining and remaining[0].id in foreign:
+            item = remaining[0]
+            text, reason = foreign[item.id]
+            outcome.texts[item.id] = text
+            self._cache.put(self._key(item, context), text)
+            _log.warning("Accepting %s with %s", item.id, reason)
         elif remaining and remaining[0].id in unformatted:
             item = remaining[0]
             outcome.texts[item.id] = unformatted[item.id]
@@ -406,6 +435,35 @@ class Translator:
             outcome.errors.update(fresh.errors)
         return outcome
 
+    def _script_errors(self, source: str, translation: str) -> list[str]:
+        """Return the letters of a translation written in a script it must not contain.
+
+        Args:
+            source: Source text without tags.
+            translation: Translated text without tags.
+
+        Returns:
+            A ``LEFTOVER_LETTERS`` reason when the translation keeps at least
+            ``review.min_leftover_letters`` letters of the source script, and a
+            ``STRAY_LETTERS`` reason when it holds as many ``review.stray_letters``
+            letters absent from the source; empty otherwise.
+        """
+        minimum = self._settings.review.min_leftover_letters
+        errors: list[str] = []
+        letters = (
+            self._leftover_letters.findall(translation)
+            if self._leftover_letters is not None
+            else []
+        )
+        if len(letters) >= minimum:
+            errors.append(LEFTOVER_LETTERS + "".join(letters[:_MAX_LISTED]))
+        stray = [
+            letter for letter in self._stray_letters.findall(translation) if letter not in source
+        ]
+        if len(stray) >= minimum:
+            errors.append(STRAY_LETTERS + "".join(stray[:_MAX_LISTED]))
+        return errors
+
     def _review(self, source: str, translation: str) -> list[str]:
         """Return review reasons for a translated text.
 
@@ -432,9 +490,11 @@ class Translator:
             ]
             if len(leftovers) >= thresholds.min_leftover_words:
                 reasons.append("leftover source words: " + ", ".join(leftovers[:_MAX_LISTED]))
-        if len(plain_source) >= thresholds.min_chars_for_ratio:
+            reasons.extend(self._script_errors(plain_source, plain_translation))
+        if len(plain_source) >= self._min_chars_for_ratio:
             ratio = len(plain_translation) / len(plain_source)
-            if not thresholds.min_length_ratio <= ratio <= thresholds.max_length_ratio:
+            low, high = self._length_ratio
+            if not low <= ratio <= high:
                 reasons.append(f"length ratio {ratio:.2f}")
         return reasons
 

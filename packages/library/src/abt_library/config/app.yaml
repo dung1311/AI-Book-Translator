@@ -85,6 +85,8 @@ languages:
     - {name: Japanese, label: Tiếng Nhật, letters: '[\p{Hiragana}\p{Katakana}]', stopwords: []}
     - {name: Chinese, label: Tiếng Trung, letters: '[\p{Han}]', stopwords: []}
     - {name: Korean, label: Tiếng Hàn, letters: '[\p{Hangul}]', stopwords: []}
+    - {name: Arabic, label: Tiếng Ả Rập, letters: '[\p{Arabic}]', stopwords: []}
+    - {name: Hebrew, label: Tiếng Hebrew, letters: '[\p{Hebrew}]', stopwords: []}
 
 # Model profiles used until the user saves the Settings page.
 profiles:
@@ -138,7 +140,6 @@ preparation:
   chunk_chars: 6000
   max_chunks: 40
   min_term_count: 2
-  min_single_chapter_count: 4
   max_terms: 300
   term_batch: 40
   term_context_chars: 160
@@ -196,10 +197,21 @@ preparation:
     translate_system: |-
       You translate glossary terms from {source_lang} into {target_lang} for a book translation.
       Rules:
-      - Keep personal names and place names in their original spelling unless a well-known {target_lang} form exists.
+      - Keep personal names and place names in their original spelling unless a well-known {target_lang} form exists or a rule below says otherwise.
       - Keep widely used technical terms, product names and abbreviations in their original form when {target_lang} writers usually keep them.
       - Otherwise give the standard {target_lang} translation.
-      Reply with one line per term in exactly the form "<term> => <translation>", in the given order. Write nothing else.
+      {language_rule}Reply with one line per term in exactly the form "<term> => <translation>", in the given order. Write nothing else.
+    language_rules:
+      Chinese: >-
+        Write Chinese personal names, place names and titles in their Sino-Vietnamese (Hán-Việt) reading, for example 魯迅 => Lỗ Tấn, 北京 => Bắc Kinh. Never leave Chinese characters in the translation.
+      Japanese: >-
+        Write Japanese personal names and place names in Hepburn romanization without long-vowel marks, for example 芥川龍之介 => Akutagawa Ryunosuke, 京都 => Kyoto, unless a well-known Vietnamese form exists. Never leave Japanese characters in the translation.
+      Korean: >-
+        Write Korean personal names and place names in Revised Romanization, for example 서울 => Seoul, 김민준 => Kim Min-jun. Never leave Hangul in the translation.
+      Arabic: >-
+        Write Arabic personal names and place names in their common Latin transliteration, for example محمد => Muhammad, unless a well-known Vietnamese form exists, for example القاهرة => Cairo. Never leave Arabic letters in the translation.
+      Hebrew: >-
+        Write Hebrew personal names and place names in their common Latin transliteration, for example דוד => David, unless a well-known Vietnamese form exists, for example ירושלים => Jerusalem. Never leave Hebrew letters in the translation.
     translate_user: |-
       About the book: {summary}
 
