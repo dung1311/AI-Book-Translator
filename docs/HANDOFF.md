@@ -75,7 +75,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: tăng tốc đọc bảng (tạm gác; phương án: rút gọn định dạng trả về, đọc bảng song song với phân tích bố cục lô sau, hoặc model 4B riêng cho bảng); bản dịch thuật ngữ còn chưa nhất quán giữa các thuật ngữ liên quan (leader giữ nguyên, follower dịch). Người dùng chấp nhận công thức dạng ảnh (15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu. Nếu thay đổi trích xuất làm kết quả tệ đi so với bản trước, đề xuất quay về bản cũ (người dùng dặn 15/12/2026).
+1. Còn lại: tăng tốc đọc bảng (tạm gác; phương án: rút gọn định dạng trả về, đọc bảng song song với phân tích bố cục lô sau, hoặc model 4B riêng cho bảng); tín hiệu viết tắt cho glossary; ADR, video demo; test tự động (chỉ khi người dùng yêu cầu). Đã xong 15/12/2026 (tối): rà soát cả glossary, code inline giữ nguyên, khối code giữ xuống dòng, kiểm tra số bị mất cho sách kỹ thuật, ISBN, tuổi nhân vật, đo Pro Git 501 trang (`docs/benchmarks/2026-12-15-progit-500-pages.md`). Hai cuốn DDIA không còn trong thư viện (bị xoá trước khi WSL khởi động lại); thư viện có Qwen-SVG, Pro Git (bản đo gốc), Pro Git (bản mới). Người dùng chấp nhận công thức dạng ảnh (15/12/2026). Bản scan, chữ dọc, Hán-Việt, công thức LaTeX: chỉ làm khi người dùng yêu cầu. Nếu thay đổi trích xuất làm kết quả tệ đi so với bản trước, đề xuất quay về bản cũ (người dùng dặn 15/12/2026).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
