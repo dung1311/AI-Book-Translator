@@ -49,7 +49,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### OCR theo vùng
 - [x] OCR cho trang scan (ảnh phủ trang, gần như không có chữ): RapidOCR PP-OCRv6 medium trên GPU, ghi lớp chữ ẩn vào bản sao PDF rồi chạy pipeline như PDF thường; khoảng 1.7 giây/trang, khớp 98–100% từ trên bản scan giả lập của Attention (14/12/2026)
 - [ ] So sánh chữ từ text layer với chữ OCR trên từng vùng
-- [ ] Text layer trống hoặc ra ký tự rác thì dùng OCR cho vùng đó và hạ `confidence`
+- [x] Text layer ra ký tự rác (từ 10% ký tự là U+FFFD, PUA ngoài vùng font Symbol, ký tự điều khiển hoặc `(cid:N)`): cả trang được thay bằng ảnh render, xóa lớp chữ hỏng, rồi OCR như trang scan. Thử trên PDF tạo lỗi mã hóa font ("The" ra "7KH"): nhận đủ 3/3 trang, dịch 8/8 đoạn; 0 trang nhận nhầm trên 5 PDF mẫu (15/12/2026). Chưa làm theo vùng, chưa hạ `confidence`
 - [x] Phát hiện ngôn ngữ lúc upload (tỷ lệ hệ chữ, rồi từ dừng), cảnh báo kèm nút sửa nếu người dùng chọn ngôn ngữ khác; bản scan thì nhắc chọn đúng (15/12/2026)
 
 ### Đầu ra

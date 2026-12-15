@@ -8,6 +8,8 @@ scan:
   min_image_coverage: 0.8
   max_visible_chars: 20
   min_invisible_char_ratio: 0.8
+  min_broken_chars: 50
+  min_broken_ratio: 0.1
 
 columns:
   body_labels:
