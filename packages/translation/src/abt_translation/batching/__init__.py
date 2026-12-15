@@ -163,6 +163,30 @@ class Batch:
     chapter: int = 0
 
 
+_HEADING_TYPES = frozenset({BlockType.CHAPTER, BlockType.SECTION, BlockType.HEADING})
+
+
+def kept_blocks(blocks: list[Block], sections: regex.Pattern[str]) -> set[str]:
+    """Return the ids of blocks inside sections kept in the source language.
+
+    Args:
+        blocks: Source blocks in reading order.
+        sections: Pattern matched against the whole plain text of each heading.
+
+    Returns:
+        Ids of the blocks after a matching chapter, section or heading block up to the
+        next one of those types.
+    """
+    kept: set[str] = set()
+    inside = False
+    for block in blocks:
+        if block.type in _HEADING_TYPES:
+            inside = sections.fullmatch(_TAG.sub("", block.text).strip()) is not None
+        elif inside:
+            kept.add(block.id)
+    return kept
+
+
 def collect_items(
     blocks: list[Block], translate_types: set[BlockType], min_capital_words: int
 ) -> list[Item]:

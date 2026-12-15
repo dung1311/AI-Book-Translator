@@ -156,6 +156,17 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   const structured = useMemo(() => headings.some((b) => b.type !== "heading"), [headings]);
   const highlight = useMemo(() => termHighlight(terms), [terms]);
   const translatable = doc ? doc.blocks.filter((b) => b.status !== "skipped").length : 0;
+  const failedCount = useMemo(() => blocks.filter((b) => b.status === "failed").length, [blocks]);
+
+  const retranslateFailed = async () => {
+    try {
+      const count = await api.retranslateFailed(bookId);
+      toast(`Đang dịch lại ${formatNumber(count)} đoạn lỗi`);
+      setDoc(await api.document(bookId));
+    } catch (error) {
+      toast(errorText(error), true);
+    }
+  };
 
   const register = useCallback((id: string, element: HTMLDivElement | null) => {
     if (element) elements.current.set(id, element);
@@ -450,6 +461,17 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
             </div>
           )}
         </div>
+        {failedCount > 0 && (
+          <button
+            className="btn btn-secondary"
+            style={{ height: 42 }}
+            disabled={bookBusy}
+            title="Dịch lại mọi đoạn dịch lỗi bằng model của sách"
+            onClick={() => void retranslateFailed()}
+          >
+            <RefreshCw size={17} /> Dịch lại {formatNumber(failedCount)} đoạn lỗi
+          </button>
+        )}
         {proposals.length > 0 && (
           <button
             className="btn btn-primary"

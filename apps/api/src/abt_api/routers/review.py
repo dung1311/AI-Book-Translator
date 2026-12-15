@@ -32,8 +32,13 @@ from abt_api.schemas import (
 )
 from abt_contracts.events import API_ORIGIN
 from abt_contracts.ir.book import FootnoteRefMark, LinkMark, Mark
-from abt_contracts.ir.translation import BlockTranslation, RenderBlock, RenderDocument
-from abt_library.errors import ConflictError
+from abt_contracts.ir.translation import (
+    BlockTranslation,
+    RenderBlock,
+    RenderDocument,
+    TranslationStatus,
+)
+from abt_library.errors import ConflictError, InvalidRequestError
 from abt_library.services.documents import counts, now
 from abt_library.services.export import ExportOptions
 from abt_library.services.glossary import affected_blocks
@@ -50,6 +55,7 @@ ServicesDep = Annotated[Services, Depends(services)]
 
 _PNG_MEDIA = "image/png"
 _RETRANSLATE_NOTE = "Dịch lại đoạn"
+_FAILED_NOTE = "Dịch lại đoạn lỗi"
 _TERM_NOTE = "Thuật ngữ: {source} → {target}"
 
 
@@ -158,6 +164,29 @@ async def retranslate_block(app: ServicesDep, book_id: str, block_id: str) -> Bl
     find_block(app.review.document(book_id), block_id)
     await app.jobs.retranslate_block(book, block_id, _RETRANSLATE_NOTE)
     return await run_in_threadpool(_translation_out, app, book_id, block_id)
+
+
+@router.post("/retranslate-failed", status_code=202)
+async def retranslate_failed(app: ServicesDep, book_id: str) -> int:
+    """Start translating every failed block of a book again.
+
+    Returns:
+        Number of blocks sent.
+
+    Raises:
+        InvalidRequestError: If the book has no failed block.
+        ConflictError: If the book's pipeline is running.
+    """
+    book = app.book(book_id)
+    failed = [
+        block.id
+        for block in app.review.document(book_id).blocks
+        if block.translation.status == TranslationStatus.FAILED
+    ]
+    if not failed:
+        raise InvalidRequestError("The book has no failed block")
+    await app.jobs.start_revision(book, failed, _FAILED_NOTE, propose=False)
+    return len(failed)
 
 
 @router.get("/blocks/{block_id}/history")

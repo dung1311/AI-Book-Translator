@@ -338,6 +338,8 @@ export const api = {
     request<Notes>(`/api/books/${id}/notes`, json("PUT", { summary, style })),
   saveAddress: (id: string, entry: Omit<Address, "id" | "origin">) =>
     request<Address>(`/api/books/${id}/address`, json("POST", entry)),
+  retranslateFailed: (id: string) =>
+    request<number>(`/api/books/${id}/retranslate-failed`, { method: "POST" }),
   proposals: (id: string) => request<Proposal[]>(`/api/books/${id}/proposals`),
   acceptProposals: (id: string, ids: number[]) =>
     request<{ applied: number; stale: number }>(`/api/books/${id}/proposals/accept`, json("POST", { ids })),

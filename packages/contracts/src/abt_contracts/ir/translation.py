@@ -157,6 +157,9 @@ class TranslationSettings(StrictModel):
         prompt_version: Version label included in cache keys.
         item_marker: Marker starting the id line of each item in prompts and replies.
         translate_types: Block types whose text is translated.
+        untranslated_sections: Regex matched against whole heading texts,
+            case-insensitively; blocks after a matching heading up to the next heading
+            are kept in the source language.
         max_attempts: Attempts per batch and per single item before giving up.
         provider: Model endpoint settings.
         batching: Batch limits.
@@ -180,6 +183,7 @@ class TranslationSettings(StrictModel):
     prompt_version: str
     item_marker: Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
     translate_types: Annotated[list[Annotated[BlockType, Field(strict=False)]], Field(min_length=1)]
+    untranslated_sections: str
     max_attempts: PositiveInt
     provider: ProviderSettings
     batching: BatchingSettings

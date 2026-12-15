@@ -303,7 +303,7 @@ class JobService:
     async def start_revision(
         self, book: Book, block_ids: list[str], note: str, propose: bool
     ) -> None:
-        """Start a workflow translating blocks again after a glossary change.
+        """Start a workflow translating blocks again.
 
         Args:
             book: Book row.

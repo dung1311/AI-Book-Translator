@@ -91,6 +91,10 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Đầu ra có cấu trúc: khối `@@ <id>` thay cho JSON schema (DECISIONS: model hay để dấu `"` không escape trong lời thoại làm hỏng JSON)
 - [x] Tính `cache_key`, bỏ qua đoạn đã dịch (cache bản dịch theo nguồn + prompt + model)
 
+- [x] Giữ nguyên ngôn ngữ gốc cho mục References/Bibliography/Works Cited (`untranslated_sections`), heading vẫn dịch (15/12/2026)
+- [x] Nút "Dịch lại N đoạn lỗi" ở trang duyệt (`POST /api/books/{id}/retranslate-failed`) (15/12/2026)
+- [x] Hồ sơ cloud tắt reasoning (`reasoning_effort: none`), thử với OpenRouter `deepseek/deepseek-v4.1-flash-1214` (15/12/2026)
+
 ### Validation
 - [x] Đủ ID, không thừa, không trùng
 - [x] Placeholder khớp với nguồn

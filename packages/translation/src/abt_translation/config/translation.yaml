@@ -7,6 +7,8 @@ prompt_version: "app-2"
 item_marker: "@@"
 
 translate_types: [chapter, section, heading, paragraph, list_item, caption, footnote, table]
+# Headings whose section stays in the source language (the heading itself is translated).
+untranslated_sections: "(?:[0-9]+\\.?\\s*)?(?:references|bibliography|works cited|literature cited)"
 
 max_attempts: 3
 

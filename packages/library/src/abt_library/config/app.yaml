@@ -101,7 +101,8 @@ profiles:
     model: ""
   # Provider settings that replace translation.yaml values for cloud models.
   cloud_provider:
-    reasoning_effort: null
+    # OpenRouter DeepSeek V4.1 Flash reasons by default (130 vs 34 output tokens for one sentence, same translation).
+    reasoning_effort: none
     context_window: 128000
     max_output_tokens: 8192
   models_timeout_s: 10
@@ -309,7 +310,9 @@ kafka:
     session_timeout_ms: 45000
   # US dollars per million tokens, by model identifier. Models not listed (such as
   # local models) are counted at 0.
-  prices: {}
+  prices:
+    # OpenRouter list price on 15/12/2026.
+    deepseek/deepseek-v4.1-flash-1214: {input: 0.018, output: 0.2}
   memory:
     embedding_url: "${ABT_OLLAMA_URL}"
     model: qwen3-embedding:0.6b

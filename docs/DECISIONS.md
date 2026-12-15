@@ -386,3 +386,12 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Đổi thuật ngữ có dịch lại tạo đề xuất (`revision_proposals`), không ghi thẳng vào bản dịch; nhận thì ghi revision vào lịch sử; đề xuất của đoạn đã đổi sau đó không nhận được | Ghi thẳng như trước (không xem được diff); hỏi lại từng đoạn trước khi dịch |
 | Diff theo từ, tính ở trình duyệt (LCS) | Diff theo ký tự (khó đọc với tiếng Việt có dấu); diff ở server |
 | Dịch lại một đoạn (menu chuột phải) vẫn áp dụng ngay | Cũng qua đề xuất (thêm một bước cho thao tác người dùng đã chủ động chọn) |
+
+## Dịch bằng cloud qua OpenRouter (15/12/2026, AI tự quyết)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Hồ sơ cloud mặc định gửi `reasoning_effort: none`: DeepSeek V4.1 Flash trên OpenRouter tự suy nghĩ nếu không tắt (130 so với 34 token đầu ra cho cùng một câu, bản dịch giống nhau) | Để model tự quyết (`null`) |
+| Giữ nguyên ngôn ngữ gốc cho phần sau heading khớp `untranslated_sections` (References, Bibliography, Works Cited, có thể có số mục) tới heading kế tiếp; heading vẫn dịch | Dịch cả danh mục tài liệu tham khảo (model để nguyên phần lớn, sinh cờ review giả và tốn token); đánh dấu theo thể loại |
+| Cờ review `unchanged` chỉ bật khi nguồn có từ chức năng của ngôn ngữ nguồn (`leftover_words`); tên riêng, URL, email, tên bộ dữ liệu giữ nguyên là đúng | Giữ cờ cho mọi đoạn không đổi |
+| Nút "Dịch lại N đoạn lỗi" ở trang duyệt: dịch lại mọi đoạn `failed` bằng model của sách, ghi thẳng (không qua đề xuất) | Dịch lại từng đoạn bằng tay; tự động thử lại trong pipeline (đã có `max_attempts`) |

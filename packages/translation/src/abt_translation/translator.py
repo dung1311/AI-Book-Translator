@@ -23,7 +23,7 @@ from abt_contracts.ir.translation import (
     TranslationSettings,
     TranslationStatus,
 )
-from abt_translation.batching import Batch, Item, collect_items, make_batches
+from abt_translation.batching import Batch, Item, collect_items, kept_blocks, make_batches
 from abt_translation.cache import CacheStore, cache_key
 from abt_translation.errors import (
     InvalidOutputError,
@@ -203,6 +203,7 @@ class Translator:
         pattern = review.leftover_letters.get(language)
         self._leftover_letters = regex.compile(pattern) if pattern else None
         self._stray_letters = regex.compile(review.stray_letters)
+        self._kept_sections = regex.compile(settings.untranslated_sections, regex.IGNORECASE)
         self._length_ratio = review.length_ratios.get(
             language, [review.min_length_ratio, review.max_length_ratio]
         )
@@ -477,7 +478,9 @@ class Translator:
             translation: Translated text.
 
         Returns:
-            Reasons; empty when no threshold is crossed.
+            Reasons; empty when no threshold is crossed. An unchanged translation is
+            reported only when the source holds one of the source language's
+            ``leftover_words``, or when the language has none.
         """
         thresholds = self._settings.review
         reasons: list[str] = []
@@ -485,7 +488,14 @@ class Translator:
         plain_translation = _TAG.sub("", translation).strip()
         if missing_pairs(source, translation):
             reasons.append(LOST_FORMATTING)
-        if plain_source == plain_translation and _LETTER.search(plain_source):
+        if (
+            plain_source == plain_translation
+            and _LETTER.search(plain_source)
+            and (
+                not self._leftover_words
+                or any(word.lower() in self._leftover_words for word in _WORD.findall(plain_source))
+            )
+        ):
             reasons.append("unchanged")
         else:
             leftovers = [
@@ -503,6 +513,15 @@ class Translator:
                 reasons.append(f"length ratio {ratio:.2f}")
         return reasons
 
+    def _items(self, document: BookDocument) -> list[Item]:
+        """Return the items of a book, leaving out sections kept in the source language."""
+        kept = kept_blocks(document.blocks, self._kept_sections)
+        return collect_items(
+            [block for block in document.blocks if block.id not in kept],
+            set(self._settings.translate_types),
+            self._settings.batching.min_capital_words,
+        )
+
     def _block_translation(
         self, block: Block, outcome: BatchOutcome, items: dict[str, Item]
     ) -> BlockTranslation:
@@ -514,14 +533,16 @@ class Translator:
             items: Items per item id, used to restore capitals and masked LaTeX.
 
         Returns:
-            Translation of the block.
+            Translation of the block; ``skipped`` for blocks without items, such as
+            blocks of sections kept in the source language.
         """
         translate_types = set(self._settings.translate_types)
         skipped = BlockTranslation(status=TranslationStatus.SKIPPED, text=None)
         if block.type not in translate_types:
             return skipped
         if block.type == BlockType.TABLE:
-            if block.table is None:
+            prefix = f"{block.id}."
+            if block.table is None or not any(item_id.startswith(prefix) for item_id in items):
                 return skipped
             cells: list[list[str]] = []
             errors: list[str] = []
@@ -541,7 +562,7 @@ class Translator:
                     status=TranslationStatus.FAILED, text=None, error="; ".join(errors)
                 )
             return BlockTranslation(status=TranslationStatus.TRANSLATED, text=None, cells=cells)
-        if not block.text.strip():
+        if not block.text.strip() or block.id not in items:
             return skipped
         if block.id in outcome.errors:
             return BlockTranslation(
@@ -565,11 +586,7 @@ class Translator:
         Returns:
             Batches in reading order.
         """
-        items = collect_items(
-            document.blocks,
-            set(self._settings.translate_types),
-            self._settings.batching.min_capital_words,
-        )
+        items = self._items(document)
         if block_ids is None:
             return make_batches(items, self._settings.batching)
         return _selected_batches(items, set(block_ids), self._settings.batching)
@@ -600,11 +617,7 @@ class Translator:
         Returns:
             Render document with one translation record per block.
         """
-        items = collect_items(
-            document.blocks,
-            set(self._settings.translate_types),
-            self._settings.batching.min_capital_words,
-        )
+        items = self._items(document)
         by_id = {item.id: item for item in items}
         blocks = [
             RenderBlock(
@@ -644,11 +657,7 @@ class Translator:
             Translation per selected block id.
         """
         wanted = set(block_ids)
-        items = collect_items(
-            document.blocks,
-            set(self._settings.translate_types),
-            self._settings.batching.min_capital_words,
-        )
+        items = self._items(document)
         by_id = {item.id: item for item in items}
         return {
             block.id: self._block_translation(block, outcome, by_id)

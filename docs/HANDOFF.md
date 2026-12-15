@@ -56,6 +56,8 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 - Feature 4.1, 2.1, 3.1, 1.x: đã merge (1.3 tạm dừng).
 - **Máy mới cần:** Docker có NVIDIA runtime; `cp .env.example .env` và điền secret + `KAFKA_CLUSTER_ID`; model layout trong `models/docling`; model OCR trong `models/rapidocr` (`scripts/download-ocr-models.sh`); Ollama có `qwen3.5:9b` và `qwen3-embedding:0.6b` ở `OLLAMA_MODELS_DIR`; `GRAFANA_ADMIN_PASSWORD` trong `.env`.
 
+- Cloud qua OpenRouter (`deepseek/deepseek-v4.1-flash-1214`, reasoning tắt): DeepSeek-V3 Technical Report 53 trang dịch hết khoảng 6 phút (trích xuất 3:18, chuẩn bị 1:06, dịch 1:06, dựng PDF 0:33), 348 đoạn, 1 lỗi (mục lục dài vượt giới hạn token, dịch lại được), 3 cờ review; hai lượt cloud hôm 15/12 tốn tổng 309k token vào, 121k ra, khoảng 0,03 USD. Mục References giữ nguyên tiếng Anh.
+
 ## Câu hỏi mở
 
 - Duyệt các quyết định AI tự chọn ở Feature 4.1, 4.2, 2.2, 5.1, 6.1 (DECISIONS).
