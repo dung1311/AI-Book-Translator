@@ -1269,10 +1269,25 @@ mark {
   border: none;
   background: none;
   border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.side-tab.on {
   color: var(--primary);
   font-weight: 600;
-  cursor: default;
   border-bottom-color: var(--primary);
+}
+
+.address-editor {
+  display: grid;
+  gap: 8px;
+}
+
+.term-row .src svg {
+  vertical-align: -1px;
+  color: var(--text-muted);
 }
 
 .side-body {

@@ -149,7 +149,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
 - [ ] Tín hiệu từ extraction: font monospace, code, in đậm/nghiêng lần đầu, viết tắt
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
-- [ ] Lọc theo tần suất và số chương, giới hạn khoảng 300 mục
+- [x] Lọc theo tần suất (`min_term_count`), giới hạn `max_terms` (150) mục, nhiều nhất trước (Feature 2.2; chưa lọc theo số chương)
 - [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
 - [ ] Tra từ điển Hán-Việt cho tên tiếng Trung
 - [x] Tự duyệt glossary; tùy chọn duyệt trước khi dịch (Feature 2.2)
@@ -216,7 +216,7 @@ Duyệt bản dịch
 - [x] Sửa tại chỗ: ô sửa ngay trong đoạn, Ctrl+Enter lưu, Esc hủy (Feature 4.1)
 - [x] Gạch chân chấm cho thuật ngữ trong glossary; rê chuột xem bản dịch thống nhất (Feature 4.1)
 - [x] Đánh dấu đoạn cần xem lại: viền vàng bên bản dịch, chấm vàng trên PDF gốc, kèm lý do (Feature 4.1)
-- [ ] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong (Feature 4.1 mới có tab Thuật ngữ)
+- [x] Bảng Thuật ngữ & xưng hô trượt ra bên phải: tab Thuật ngữ, Xưng hô, Văn phong (15/12/2026; xưng hô và văn phong áp dụng cho các đoạn dịch sau, đoạn đã dịch dùng "Dịch lại đoạn này")
 - [x] Sửa toàn cục: nhập cách dịch mới, xem số đoạn bị ảnh hưởng và diff, cảnh báo đoạn đã sửa tay, nút dịch lại (Feature 4.1, glossary tay; xem trước là bản dịch hiện tại, chưa có diff)
 - [x] Hiển thị xung đột khi bản dịch lại khác đoạn đã sửa tay: dịch lại đoạn đã sửa tay phải xác nhận; Lịch sử chỉnh sửa có nút "Dùng bản này" để khôi phục mọi phiên bản (14/12/2026). Đổi thuật ngữ toàn sách vẫn bỏ qua đoạn đã sửa tay
 - [x] Tùy chọn hiện khung trích xuất (ảnh debug) trên PDF gốc (Feature 4.1)
