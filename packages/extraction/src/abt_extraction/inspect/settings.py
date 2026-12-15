@@ -78,6 +78,7 @@ def validate_text_patterns(settings: InspectionSettings) -> None:
     patterns = [
         *text.math_fonts,
         *text.ambiguous_fonts,
+        *text.code_fonts,
         text.footnote_marker_pattern,
         settings.merge.ignorable_pattern,
         settings.merge.continue_end_pattern,

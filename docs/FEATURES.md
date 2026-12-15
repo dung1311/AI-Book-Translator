@@ -166,10 +166,12 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 ### Glossary
 - [x] Map: LLM trích tên riêng, thuật ngữ từ từng đoạn khoảng 3K token (Feature 2.2)
 - [x] Tín hiệu từ extraction: in đậm/nghiêng lần đầu xuất hiện, LLM duyệt ứng viên (15/12/2026, `docs/design/phase-2/03-formatting-term-signals.md`)
-- [ ] Tín hiệu từ extraction: font monospace, code, viết tắt
+- [x] Tín hiệu từ extraction: font monospace thành dấu `code` (cờ monospace của PDF hoặc tên font khớp `text.code_fonts`); chữ trong dấu code được trả về nguyên văn sau khi dịch, đoạn chỉ có code không gửi đi dịch, khối code giữ xuống dòng và thụt lề (15/12/2026)
+- [ ] Tín hiệu từ extraction: viết tắt
 - [ ] Reduce: chuẩn hóa, gộp alias, đếm toàn văn bằng Aho-Corasick, lemmatize
 - [x] Lọc theo tần suất và xếp theo số chương: giữ thuật ngữ có từ `min_term_count` (2) lần, xếp theo số chương có thuật ngữ rồi số lần, giữ `max_terms` (300) mục (15/12/2026). Không loại thuật ngữ chỉ ở một chương: tuyển tập truyện ngắn mất tên nhân vật chính ("Jig", 2 lần, 1 truyện)
-- [ ] Đề xuất bản dịch theo lô kèm ngữ cảnh; ưu tiên glossary sách trước, tên trong book brief
+- [x] Đề xuất bản dịch theo lô kèm câu ví dụ đầu tiên và tóm tắt sách (Feature 2.2)
+- [x] Rà soát cả glossary sau khi dịch thuật ngữ: thuật ngữ cùng từ gửi chung một request (150 mục), model sửa cặp thuật ngữ lệch nhau, bản dịch từng chữ khó hiểu, tên sản phẩm bị dịch, và xoá mục chỉ là từ thường (15/12/2026)
 - [ ] Tra từ điển Hán-Việt cho tên tiếng Trung (hiện chỉ có quy tắc trong prompt: tên tiếng Trung đọc Hán-Việt, Nhật Hepburn, Hàn Revised Romanization, Ả Rập/Hebrew phiên âm Latin)
 - [x] Tự duyệt glossary; tùy chọn duyệt trước khi dịch (Feature 2.2)
 
@@ -181,7 +183,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Thiết lập cấp cả cuốn: cách người kể gọi nhân vật, văn phong (Feature 2.2)
 
 ### Dịch theo thể loại
-- [ ] Prompt và quy tắc QA riêng cho sách kỹ thuật và văn học
+- [x] Prompt và quy tắc QA riêng cho sách kỹ thuật và văn học: prompt hệ thống theo thể loại (Feature 2.1), QA xưng hô chỉ cho văn học, kiểm tra số bị mất chỉ cho kỹ thuật (`review.number_genres`, 15/12/2026)
 - [x] Translation memory: tìm đoạn tương tự trong pgvector, đưa vào prompt (11/12/2026)
 - [x] Chỉ đưa vào prompt glossary và cặp xưng hô xuất hiện trong batch (Feature 2.2)
 - [x] QA xưng hô theo từng chương bằng LLM, đánh dấu "cần xem lại" (15/12/2026). Chạy một lần sau khi dịch xong cả sách, không chen giữa các chương. Model phải nêu từ sai và từ đúng; chỉ giữ cờ khi từ sai nằm trong lời thoại, không theo sau bởi "ấy/ta/kia/nọ" (ngôi thứ ba), và từ đúng là từ trong bảng của đúng cặp nhân vật và vai (model chỉ khai cặp, vai, từ đã dùng; code tự tra bảng); bỏ từ số nhiều (chúng/bọn/các/mấy) và danh xưng trước tên. Mặc định chỉ chạy với hồ sơ cloud: với qwen3.5 9B cục bộ, 3 lần chạy trên cùng sách cho 0, 0 và 3 cờ (cờ sai người nói), lần chạy đầu với prompt cũ cho 21 cờ, đa số nhầm
@@ -284,8 +286,8 @@ Cài đặt
 ### Benchmark
 - [x] Ollama ở mức đồng thời 1, 2, 4, 8, 16: `docs/benchmarks/2026-12-14-ollama-concurrency.md` (song song không tăng throughput, đã chỉnh về 1). vLLM: `docs/benchmarks/2026-12-15-vllm-concurrency.md` (8 request cùng lúc, nhanh gấp 4.5 lần Ollama; service `vllm` profile `gpu-vllm`, `batch_concurrency` theo runtime)
 - [ ] Chất lượng dịch theo cặp ngôn ngữ và thể loại (chấm tay)
-- [ ] Chi phí cloud cho một cuốn 300 trang
-- [ ] Thời gian end-to-end và peak RAM
+- [x] Chi phí cloud cho một cuốn 300 trang: đo trên Pro Git 501 trang, khoảng 0,07 USD (`docs/benchmarks/2026-12-15-progit-500-pages.md`)
+- [x] Thời gian end-to-end và peak RAM: Pro Git 501 trang 5 phút 40 giây, RAM WSL cao nhất 13 GB (cùng tài liệu)
 
 ### Failure drill
 - [x] Worker chết giữa chừng (Feature 6.1: worker bị tạo lại hai lần giữa lúc chạy, workflow hoàn thành)

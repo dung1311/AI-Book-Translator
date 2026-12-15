@@ -23,14 +23,14 @@ _WHITESPACE_SPLIT = regex.compile(r"(\s+)")
 _ENDS_WITH_HYPHENATED_WORD = regex.compile(r"(\S*\p{L})-$")
 _STARTS_LOWERCASE = regex.compile(r"^\p{Ll}")
 
-_Style = tuple[LinkTarget | None, bool, bool]
-_NO_STYLE: _Style = (None, False, False)
-_LINK, _BOLD, _ITALIC = range(3)
+_Style = tuple[LinkTarget | None, bool, bool, bool]
+_NO_STYLE: _Style = (None, False, False, False)
+_LINK, _BOLD, _ITALIC, _CODE = range(4)
 
 
 @dataclass
 class _Text:
-    """Run of plain text with its style ``(link, bold, italic)``."""
+    """Run of plain text with its style ``(link, bold, italic, code)``."""
 
     text: str
     style: _Style
@@ -84,7 +84,9 @@ def _line_tokens(spans: Sequence[Span], page: int) -> list[_Token]:
     for span in spans:
         previous = tokens[-1] if tokens else None
         if span.kind is SpanKind.TEXT:
-            tokens.append(_Text(text=span.text, style=(span.link, span.bold, span.italic)))
+            tokens.append(
+                _Text(text=span.text, style=(span.link, span.bold, span.italic, span.code))
+            )
         elif span.kind is SpanKind.MATH:
             box = Box(page=page, bbox=span.bbox)
             if isinstance(previous, _Math):
@@ -184,7 +186,8 @@ def _join_lines(lines: list[list[_Token]], hyphenation: Hyphenation) -> list[_To
 
 
 def _drop_full_coverage(tokens: list[_Token]) -> None:
-    """Remove each style component that covers all non-whitespace text of the tokens.
+    """Remove each link, bold or italic component that covers all non-whitespace text
+    of the tokens; code covering all text is kept.
 
     Args:
         tokens: Tokens to update in place.
@@ -198,11 +201,12 @@ def _drop_full_coverage(tokens: list[_Token]) -> None:
     drop_italic = all(t.style[_ITALIC] for t in styled)
     for token in tokens:
         if isinstance(token, _Text):
-            link, bold, italic = token.style
+            link, bold, italic, code = token.style
             token.style = (
                 None if drop_link else link,
                 False if drop_bold else bold,
                 False if drop_italic else italic,
+                code,
             )
 
 
@@ -255,8 +259,8 @@ def _common_style(first: _Style, second: _Style) -> _Style:
     Returns:
         Shared style; an inner component is kept only when every outer one is shared.
     """
-    shared: list[object] = [None, False, False]
-    for position in (_LINK, _BOLD, _ITALIC):
+    shared: list[object] = [None, False, False, False]
+    for position in (_LINK, _BOLD, _ITALIC, _CODE):
         if first[position] != second[position]:
             break
         shared[position] = first[position]
@@ -265,6 +269,7 @@ def _common_style(first: _Style, second: _Style) -> _Style:
         link if isinstance(link, LinkTarget) else None,
         bool(shared[_BOLD]),
         bool(shared[_ITALIC]),
+        bool(shared[_CODE]),
     )
 
 
@@ -272,12 +277,12 @@ def _open_marks(style: _Style) -> list[Mark]:
     """List the marks to open for a style, outermost first.
 
     Args:
-        style: ``(link, bold, italic)``.
+        style: ``(link, bold, italic, code)``.
 
     Returns:
         Marks for each active component in nesting order.
     """
-    link, bold, italic = style
+    link, bold, italic, code = style
     marks: list[Mark] = []
     if link is not None:
         marks.append(LinkMark(kind="link", href=link.href, page=link.page, point=link.point))
@@ -285,12 +290,14 @@ def _open_marks(style: _Style) -> list[Mark]:
         marks.append(StyleMark(kind="bold"))
     if italic:
         marks.append(StyleMark(kind="italic"))
+    if code:
+        marks.append(StyleMark(kind="code"))
     return marks
 
 
 def _stack_keys(style: _Style) -> list[object]:
     """Return comparable keys for the open-tag stack of a style, outermost first."""
-    link, bold, italic = style
+    link, bold, italic, code = style
     keys: list[object] = []
     if link is not None:
         keys.append(("link", link))
@@ -298,6 +305,8 @@ def _stack_keys(style: _Style) -> list[object]:
         keys.append("bold")
     if italic:
         keys.append("italic")
+    if code:
+        keys.append("code")
     return keys
 
 
@@ -381,3 +390,34 @@ def compose(boxes: list[tuple[int, list[list[Span]]]], hyphenation: Hyphenation)
     tokens = _join_lines(lines, hyphenation)
     _drop_full_coverage(tokens)
     return _emit(_segments(tokens))
+
+
+def compose_code(boxes: list[tuple[int, list[list[Span]]]]) -> ComposedText:
+    """Compose the spans of a code block into plain text, one text line per line.
+
+    Line text is kept as extracted, with trailing whitespace removed. A line without
+    leading whitespace that starts to the right of the leftmost line of its box is
+    indented with spaces, one per average character width of the box.
+
+    Args:
+        boxes: For each box of the block, its 1-based page number and its lines of spans.
+
+    Returns:
+        Composed text without marks.
+    """
+    out: list[str] = []
+    for _page, lines in boxes:
+        spans = [span for line in lines for span in line]
+        if not spans:
+            continue
+        chars = sum(len(span.text) for span in spans)
+        width = sum(span.bbox[2] - span.bbox[0] for span in spans) / max(chars, 1)
+        left = min(line[0].bbox[0] for line in lines if line)
+        for line in lines:
+            if not line:
+                continue
+            text = "".join(span.text for span in line).rstrip()
+            if text and not text[0].isspace() and width > 0:
+                text = _SPACE * round((line[0].bbox[0] - left) / width) + text
+            out.append(text)
+    return ComposedText(text="\n".join(out).strip("\n"))

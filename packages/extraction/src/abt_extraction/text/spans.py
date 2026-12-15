@@ -19,6 +19,7 @@ _SUBSET_PREFIX = regex.compile(r"^[A-Z]{6}\+")
 _SUPERSCRIPT_FLAG = 1
 _ITALIC_FLAG = 2
 _BOLD_FLAG = 16
+_MONOSPACE_FLAG = 8
 _TEXT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_LIGATURES
 
 
@@ -69,6 +70,7 @@ class Span:
         kind: Role of the span.
         italic: Whether a text span is italic.
         bold: Whether a text span is bold.
+        code: Whether a text span is in a monospace font.
         link: Target of the link covering the span centre, for text spans.
     """
 
@@ -78,6 +80,7 @@ class Span:
     kind: SpanKind
     italic: bool
     bold: bool
+    code: bool
     link: LinkTarget | None
 
 
@@ -104,6 +107,7 @@ class SpanReader:
         self._settings = settings
         self._math_fonts = [regex.compile(pattern) for pattern in settings.math_fonts]
         self._ambiguous_fonts = [regex.compile(pattern) for pattern in settings.ambiguous_fonts]
+        self._code_fonts = [regex.compile(pattern) for pattern in settings.code_fonts]
         self._footnote_marker = regex.compile(settings.footnote_marker_pattern)
 
     @staticmethod
@@ -221,6 +225,12 @@ class SpanReader:
                         break
         return is_math
 
+    def _is_code(self, span: _RawSpan) -> bool:
+        """Return whether a span is set in a monospace font."""
+        return bool(span.flags & _MONOSPACE_FLAG) or any(
+            pattern.search(span.font) for pattern in self._code_fonts
+        )
+
     def is_footnote_marker(self, text: str) -> bool:
         """Return whether a text matches the configured footnote marker pattern.
 
@@ -262,6 +272,7 @@ class SpanReader:
                     kind=kind,
                     italic=text_span and bool(raw.flags & _ITALIC_FLAG),
                     bold=text_span and bool(raw.flags & _BOLD_FLAG),
+                    code=text_span and self._is_code(raw),
                     link=_link_at(raw.bbox, links) if text_span else None,
                 )
             )

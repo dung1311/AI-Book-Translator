@@ -94,6 +94,12 @@ class ReviewThresholds(StrictModel):
             translation is flagged.
         stray_letters: Regular expression of letters that never belong to a
             translation; such letters absent from the source are flagged as stray.
+        number_genres: Genres whose translations are flagged when a number of the
+            source is missing from them.
+        number_pattern: Regular expression matching a number of the source or the
+            translation.
+        number_separators: Regular expression of the group and decimal separators
+            removed from a matched number before comparing.
     """
 
     min_length_ratio: PositiveFloat
@@ -106,6 +112,9 @@ class ReviewThresholds(StrictModel):
     leftover_letters: dict[str, str]
     min_leftover_letters: PositiveInt
     stray_letters: str
+    number_genres: list[Annotated[Genre, Field(strict=False)]]
+    number_pattern: str
+    number_separators: str
 
 
 class GenrePrompt(StrictModel):

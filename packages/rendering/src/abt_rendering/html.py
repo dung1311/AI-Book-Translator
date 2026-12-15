@@ -21,7 +21,7 @@ from abt_rendering.layout import figure_rows
 from abt_rendering.tex import text_html
 
 _PLACEHOLDER = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
-_STYLE_TAGS = {"italic": "em", "bold": "strong"}
+_STYLE_TAGS = {"italic": "em", "bold": "strong", "code": "code"}
 _SKIPPED_TYPES = frozenset(
     {BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.LIST, BlockType.TOC}
 )

@@ -189,6 +189,8 @@ class TextSettings(StrictModel):
         math_fonts: Regular expressions matching fonts used only for mathematics.
         ambiguous_fonts: Regular expressions matching fonts used for both text and
             mathematics; spans in these fonts are mathematics only next to a math span.
+        code_fonts: Regular expressions matching monospace fonts; text spans in these
+            fonts, or flagged monospace by the PDF, are code.
         math_join_gap_pt: Maximum horizontal gap in points between spans on one line
             for them to count as adjacent.
         footnote_marker_pattern: Regular expression a superscript span must match to be
@@ -206,6 +208,7 @@ class TextSettings(StrictModel):
 
     math_fonts: list[str]
     ambiguous_fonts: list[str]
+    code_fonts: list[str]
     math_join_gap_pt: Annotated[float, Field(ge=0.0)]
     footnote_marker_pattern: Annotated[str, Field(min_length=1)]
     min_vertical_overlap: Annotated[float, Field(gt=0.0, le=1.0)]

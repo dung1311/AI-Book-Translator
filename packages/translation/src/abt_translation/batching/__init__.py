@@ -15,6 +15,7 @@ _TAG = regex.compile(r"<(/?)([A-Za-z][A-Za-z0-9_]*)(/?)>")
 _INNERMOST_PAIR = regex.compile(r"<(m\d+)>([^<]*)</\1>")
 _WORD = regex.compile(r"\p{L}+")
 _WHOLE_TEXT = ""
+_CODE_KIND = "code"
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ class Item:
         capitals: Names of the ``<mN>`` pairs whose all-capital source text is sent
             with only initial capitals, or ``""`` for the whole text; their
             translation is restored to capitals.
+        verbatim: ``(name, source text)`` of the code ``<mN>`` pairs, whose text in
+            the translation is replaced by the source text.
     """
 
     id: str
@@ -45,6 +48,7 @@ class Item:
     chapter_start: bool = False
     chapter: int = 0
     capitals: tuple[str, ...] = ()
+    verbatim: tuple[tuple[str, str], ...] = ()
 
     def restore(self, translation: str) -> str:
         """Put capitals and masked LaTeX segments back into a translation.
@@ -54,7 +58,8 @@ class Item:
 
         Returns:
             Translation with the text of every pair in ``capitals`` (or all text) in
-            capitals and every ``<xN/>`` placeholder replaced by its LaTeX segment.
+            capitals, the text of every pair in ``verbatim`` replaced by its source text
+            and every ``<xN/>`` placeholder replaced by its LaTeX segment.
         """
         if _WHOLE_TEXT in self.capitals:
             translation = _upper_outside_tags(translation)
@@ -65,9 +70,35 @@ class Item:
                     lambda match, name=name: f"<{name}>{match.group(1).upper()}</{name}>",
                     translation,
                 )
+        for name, source in self.verbatim:
+            translation = regex.sub(
+                rf"<{name}>.*?</{name}>",
+                lambda _match, name=name, source=source: f"<{name}>{source}</{name}>",
+                translation,
+                flags=regex.DOTALL,
+            )
         for number, segment in enumerate(self.masked, start=1):
             translation = translation.replace(f"<{_MASK_PREFIX}{number}/>", segment)
         return translation
+
+
+def code_pairs(block: Block) -> tuple[tuple[str, str], ...]:
+    """Return ``(name, source text)`` of the code ``<mN>`` pairs of a block."""
+    pairs: list[tuple[str, str]] = []
+    for name, mark in block.marks.items():
+        if mark.kind != _CODE_KIND:
+            continue
+        match = regex.search(rf"<{name}>(.*?)</{name}>", block.text, flags=regex.DOTALL)
+        if match is not None:
+            pairs.append((name, match.group(1)))
+    return tuple(pairs)
+
+
+def _without_code(text: str, pairs: tuple[tuple[str, str], ...]) -> str:
+    """Return a text without the code pairs and their content."""
+    for name, _source in pairs:
+        text = regex.sub(rf"<{name}>.*?</{name}>", " ", text, flags=regex.DOTALL)
+    return text
 
 
 def _upper_outside_tags(text: str) -> str:
@@ -192,7 +223,8 @@ def collect_items(
 ) -> list[Item]:
     """List the texts to translate in reading order.
 
-    Text blocks yield one item when their text is not empty. Tables yield one item per
+    Text blocks yield one item when their text is not empty and, for blocks other than
+    chapter headings, has a word of at least two letters outside code. Tables yield one item per
     cell whose text, outside inline LaTeX, contains a word of at least two letters;
     inline LaTeX of such cells is masked. All-capital runs are eased by
     ``ease_capitals``.
@@ -231,6 +263,13 @@ def collect_items(
                         )
             continue
         if block.text.strip():
+            verbatim = code_pairs(block)
+            if (
+                verbatim
+                and block.type != BlockType.CHAPTER
+                and not _HAS_WORD.search(_TAG.sub(" ", _without_code(block.text, verbatim)))
+            ):
+                continue
             eased, capitals = ease_capitals(block.text, min_capital_words)
             if block.type == BlockType.CHAPTER:
                 chapter += 1
@@ -243,6 +282,7 @@ def collect_items(
                     chapter_start=block.type == BlockType.CHAPTER,
                     chapter=chapter,
                     capitals=capitals,
+                    verbatim=verbatim,
                 )
             )
     return items

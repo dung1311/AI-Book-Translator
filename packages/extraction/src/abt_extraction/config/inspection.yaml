@@ -109,6 +109,7 @@ table:
 text:
   math_fonts: ["^CMMI", "^CMSY", "^CMEX", "^MSAM", "^MSBM", "^EUFM", "^EUSM", "^RSFS", "^STIXMath", "Math"]
   ambiguous_fonts: ["^CMR\\d", "^CMBX\\d", "^CMTI\\d", "^CMSS\\d"]
+  code_fonts: ["(?i)mono", "(?i)courier", "(?i)consolas", "(?i)menlo", "(?i)inconsolata", "(?i)typewriter", "(?i)sourcecode", "(?i)firacode", "^CMTT", "^LMTT", "(?i)^lmmono", "(?i)^mplus1mn"]
   math_join_gap_pt: 1.5
   footnote_marker_pattern: "^[0-9*†‡§¶]+$"
   min_vertical_overlap: 0.3

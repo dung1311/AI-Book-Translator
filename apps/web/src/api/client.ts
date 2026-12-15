@@ -59,7 +59,7 @@ export interface Options {
 }
 
 export interface Mark {
-  kind: "italic" | "bold" | "link" | "footnote_ref" | "math";
+  kind: "italic" | "bold" | "code" | "link" | "footnote_ref" | "math";
   label: string | null;
   href: string | null;
 }

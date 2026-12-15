@@ -390,6 +390,10 @@ class PreparationPrompts(StrictModel):
         language_rules: Term translation rule per source language name.
         translate_user: User message of term translation; ``{summary}`` and
             ``{terms}`` are substituted.
+        review_system: System message reviewing all term translations together;
+            ``{drop}`` (``review_drop``) is substituted.
+        review_user: User message of the term review; ``{summary}`` and ``{terms}``
+            are substituted.
         address_system: System message of forms of address.
         address_user: User message of forms of address; ``{summary}``,
             ``{characters}``, ``{pairs}`` (excerpts) and ``{lines}`` (lines to
@@ -414,6 +418,8 @@ class PreparationPrompts(StrictModel):
     translate_system: str
     language_rules: dict[str, str]
     translate_user: str
+    review_system: str
+    review_user: str
     address_system: str
     address_user: str
     address_line: str
@@ -434,6 +440,8 @@ class PreparationSettings(StrictModel):
         min_term_count: Fewest occurrences of a kept term.
         max_terms: Most generated terms kept.
         term_batch: Terms translated per request.
+        review_batch: Terms reviewed per request.
+        review_drop: Translation the term review gives to terms it removes.
         term_context_chars: Characters of the example sentence sent with a term.
         term_stop_words: Generated terms dropped, compared case-insensitively.
         term_stop_prefixes: Prefixes of generated descriptive phrases that are dropped.
@@ -464,6 +472,8 @@ class PreparationSettings(StrictModel):
     min_term_count: PositiveInt
     max_terms: PositiveInt
     term_batch: PositiveInt
+    review_batch: PositiveInt
+    review_drop: Annotated[str, Field(min_length=1)]
     term_context_chars: PositiveInt
     term_stop_words: list[str]
     term_stop_prefixes: tuple[str, ...]

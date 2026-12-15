@@ -38,6 +38,7 @@ _PHRASE_EDGES = " \t\n.,;:!?()[]{}\"'\u201c\u201d\u2018\u2019"
 _MAX_SUFFIX_CHARS = 3
 _KINDS = ("person", "place", "organization", "term")
 _NAME_KINDS = frozenset({"person"})
+_EMPHASIS_KINDS = frozenset({"italic", "bold"})
 _NONE_REPLY = "NONE"
 _SUMMARY_PREFIX = "SUMMARY:"
 _CHARACTER_PREFIX = "CHARACTER:"
@@ -65,6 +66,7 @@ _HAN = regex.compile(r"\p{Han}")
 _NAME_TOKEN = regex.compile(r"[\p{L}\p{M}'\u2019-]+")
 _BLANK = "?"
 _LABEL = regex.compile(r"^[\p{L} ]{1,20}[:=]\s*")
+_TERM_WORD = regex.compile(r"\p{L}{4,}")
 
 _log = logging.getLogger(__name__)
 
@@ -279,7 +281,8 @@ def _prose_and_spans(document: BookDocument, kept: set[str]) -> tuple[str, list[
                 opened[name] = length
             elif name in opened:
                 start = opened.pop(name)
-                if isinstance(block.marks.get(name), StyleMark):
+                mark = block.marks.get(name)
+                if isinstance(mark, StyleMark) and mark.kind in _EMPHASIS_KINDS:
                     spans.append((offset + start, offset + length))
         tail = block.text[position:]
         pieces.append(tail)
@@ -320,6 +323,42 @@ def emphasized_phrases(
         first = term_pattern(phrase).search(prose, 0, end)
         found[folded] = phrase if first is not None and first.start() >= start else ""
     return [phrase for phrase in found.values() if phrase]
+
+
+def related_order(sources: list[str], suffix: str = "") -> list[int]:
+    """Order terms so that terms sharing a word of four letters or more are adjacent.
+
+    Terms are grouped transitively by shared words, compared case-insensitively and
+    without a word ending matching ``suffix``. Groups keep the position of their first
+    term, and terms keep their order within a group.
+
+    Args:
+        sources: Terms in rank order.
+        suffix: Regular expression of word endings ignored when comparing words.
+
+    Returns:
+        Indexes into ``sources``.
+    """
+    ending = regex.compile(f"(?:{suffix})$") if suffix else None
+    parent = list(range(len(sources)))
+
+    def root(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    owner: dict[str, int] = {}
+    for index, source in enumerate(sources):
+        for word in _TERM_WORD.findall(source.casefold()):
+            if ending is not None:
+                word = ending.sub("", word)
+            first = owner.setdefault(word, index)
+            parent[root(index)] = root(first)
+    groups: dict[int, list[int]] = {}
+    for index in range(len(sources)):
+        groups.setdefault(root(index), []).append(index)
+    return [index for group in sorted(groups.values()) for index in group]
 
 
 def _chunks(blocks: list[str], size: int, limit: int) -> list[str]:
@@ -792,11 +831,67 @@ class Preparer:
         ]
         for reply in self._ask_all(complete, system, users, progress):
             translations.update(parse_translations(reply))
-        return [
+        terms = [
             Term(source, kind, count, translations[source.casefold()])
             for source, kind, count in counted
             if source.casefold() in translations
         ]
+        return self._review(complete, summary, terms, progress)
+
+    def _review(
+        self,
+        complete: Complete,
+        summary: str,
+        terms: list[Term],
+        progress: Callable[[], None],
+    ) -> list[Term]:
+        """Have the model review term translations for consistency and readability.
+
+        Terms sharing a word are sent in the same request where possible, in batches of
+        ``review_batch``. The model returns every term with its final translation, or
+        ``review_drop`` for terms that are ordinary words; replies naming a term that
+        was not sent, or giving no translation, change nothing.
+
+        Args:
+            complete: Chat completion function.
+            summary: Book summary.
+            terms: Translated terms in rank order.
+            progress: Called after each request.
+
+        Returns:
+            The terms in the same order with reviewed translations, without the dropped
+            terms.
+        """
+        drop = self._settings.review_drop
+        system = self._prompts.review_system.format(drop=drop)
+        batch = self._settings.review_batch
+        order = related_order([term.source for term in terms], self._suffix)
+        batches = [order[start : start + batch] for start in range(0, len(order), batch)]
+        users = [
+            self._prompts.review_user.format(
+                summary=summary,
+                terms="\n".join(
+                    f"- {terms[index].kind} | {terms[index].source} => {terms[index].target}"
+                    for index in indexes
+                ),
+            )
+            for indexes in batches
+        ]
+        replies = self._ask_all(complete, system, users, progress)
+        reviewed: list[Term | None] = list(terms)
+        for indexes, reply in zip(batches, replies, strict=True):
+            targets = parse_translations(reply)
+            for index in indexes:
+                target = targets.get(terms[index].source.casefold())
+                if target == drop:
+                    reviewed[index] = None
+                elif target:
+                    reviewed[index] = replace(terms[index], target=target)
+        return [term for term in reviewed if term is not None]
+
+    def review_batches(self) -> int:
+        """Return the most requests sent to review term translations."""
+        return -(-self._settings.max_terms // self._settings.review_batch)
 
     def _base_form(self, phrase: str, text: str) -> str:
         """Return a phrase without a word ending when the shorter form occurs in a text.
@@ -1078,7 +1173,7 @@ class Preparer:
             document, kept, settings.signal_max_words, settings.signal_min_letters
         )
         chunk_count = len(self.chunks(blocks)) + self.signal_batches(emphasized)
-        term_batches = -(-settings.max_terms // settings.term_batch)
+        term_batches = -(-settings.max_terms // settings.term_batch) + self.review_batches()
         pair_batches = (
             -(-settings.max_pairs // settings.pair_batch) if genre == Genre.LITERARY else 0
         )

@@ -11,7 +11,7 @@ import regex
 from abt_contracts.ir.book import BlockType, Box, FootnoteRefMark
 from abt_contracts.ir.extraction import ExtractedBlock
 from abt_contracts.ir.inspection import TextSettings
-from abt_extraction.text.compose import ComposedText, compose
+from abt_extraction.text.compose import ComposedText, compose, compose_code
 from abt_extraction.text.hyphenation import Hyphenation
 from abt_extraction.text.spans import Rect, Span, SpanKind, SpanReader, center, contains
 from abt_extraction.writing_systems import right_to_left, separator
@@ -332,7 +332,9 @@ class TextComposer:
         first = lines[0][0]
         if first.kind is not SpanKind.TEXT or not self._reader.is_footnote_marker(first.text):
             return boxes
-        marker = replace(first, kind=SpanKind.FOOTNOTE, italic=False, bold=False, link=None)
+        marker = replace(
+            first, kind=SpanKind.FOOTNOTE, italic=False, bold=False, code=False, link=None
+        )
         return [(page, [[marker, *lines[0][1:]], *lines[1:]]), *boxes[1:]]
 
     def apply(self, blocks: list[ExtractedBlock]) -> list[ExtractedBlock]:
@@ -368,7 +370,11 @@ class TextComposer:
                 else [(block, boxes)]
             )
             for part, part_boxes in parts:
-                composed = compose(part_boxes, hyphenation)
+                composed = (
+                    compose_code(part_boxes)
+                    if part.type == BlockType.CODE
+                    else compose(part_boxes, hyphenation)
+                )
                 if not composed.text.strip() and all(
                     box.bbox[0] >= box.bbox[2] or box.bbox[1] >= box.bbox[3]
                     for box in part.layout.boxes

@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -211,6 +212,10 @@ class Translator:
         self._min_chars_for_ratio = review.min_chars_for_ratio_by_language.get(
             language, review.min_chars_for_ratio
         )
+        self._numbers = (
+            regex.compile(review.number_pattern) if genre in review.number_genres else None
+        )
+        self._number_separators = regex.compile(review.number_separators)
         self.stats = RunStats()
 
     def _key(self, item: Item, context: list[str]) -> str:
@@ -511,12 +516,32 @@ class Translator:
             if len(leftovers) >= thresholds.min_leftover_words:
                 reasons.append("leftover source words: " + ", ".join(leftovers[:_MAX_LISTED]))
             reasons.extend(self._script_errors(plain_source, plain_translation))
+        missing = self._missing_numbers(plain_source, plain_translation)
+        if missing:
+            reasons.append("missing numbers: " + ", ".join(missing[:_MAX_LISTED]))
         if len(plain_source) >= self._min_chars_for_ratio:
             ratio = len(plain_translation) / len(plain_source)
             low, high = self._length_ratio
             if not low <= ratio <= high:
                 reasons.append(f"length ratio {ratio:.2f}")
         return reasons
+
+    def _missing_numbers(self, source: str, translation: str) -> list[str]:
+        """Return the numbers of a source text missing from its translation.
+
+        Numbers are compared without group and decimal separators; nothing is checked
+        for genres outside ``review.number_genres``.
+        """
+        pattern = self._numbers
+        if pattern is None:
+            return []
+
+        def numbers(text: str) -> Counter[str]:
+            return Counter(
+                self._number_separators.sub("", match) for match in pattern.findall(text)
+            )
+
+        return sorted((numbers(source) - numbers(translation)).keys())
 
     def _items(self, document: BookDocument) -> list[Item]:
         """Return the items of a book, leaving out sections kept in the source language."""

@@ -55,13 +55,15 @@ class BlockLayout(StrictModel):
 
 
 class StyleMark(StrictModel):
-    """Italic or bold text wrapped by a paired placeholder ``<mN>...</mN>``.
+    """Italic, bold or code text wrapped by a paired placeholder ``<mN>...</mN>``.
+
+    Code text is printed in a monospace font and is never translated.
 
     Attributes:
         kind: Style kind.
     """
 
-    kind: Literal["italic", "bold"]
+    kind: Literal["italic", "bold", "code"]
 
 
 class LinkMark(StrictModel):

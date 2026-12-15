@@ -76,6 +76,7 @@ export function renderInline(
       const frameMark = marks[frame.name];
       if (frameMark?.kind === "italic") push(<em key={k}>{children}</em>);
       else if (frameMark?.kind === "bold") push(<strong key={k}>{children}</strong>);
+      else if (frameMark?.kind === "code") push(<code key={k}>{children}</code>);
       else if (frameMark?.kind === "link" && frameMark.href)
         push(
           <a key={k} href={frameMark.href} target="_blank" rel="noreferrer">

@@ -67,6 +67,11 @@ review:
     Hebrew: '\p{Hebrew}'
   min_leftover_letters: 2
   stray_letters: '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Arabic}\p{Hebrew}]'
+  # Numbers of the source missing from the translation (code text is restored, so it
+  # always matches). Ordinals such as 1st are left out.
+  number_genres: [technical]
+  number_pattern: '(?<![\p{L}\d])\d+(?:[.,\u00a0\u202f ]\d+)*(?![\p{L}\d])(?!\s*(?:st|nd|rd|th)\b)'
+  number_separators: '[.,\u00a0\u202f ]'
 
 user_prompt: |
   {notes}Context (preceding text, for reference only, do not translate):
