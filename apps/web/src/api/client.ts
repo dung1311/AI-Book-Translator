@@ -237,6 +237,42 @@ export interface Settings {
   has_api_key: boolean;
 }
 
+export interface SystemLink {
+  key: string;
+  label: string;
+  description: string;
+  url: string;
+  up: boolean;
+}
+
+export interface SystemLinks {
+  links: SystemLink[];
+  grafana_url: string;
+  grafana_up: boolean;
+  dashboards: { uid: string; label: string }[];
+  dashboard_query: string;
+}
+
+export interface StorageGroup {
+  key: string;
+  title: string | null;
+  prefix: string | null;
+  objects: number;
+  bytes: number;
+}
+
+export interface Storage {
+  objects: number;
+  bytes: number;
+  groups: StorageGroup[];
+}
+
+export interface StorageFile {
+  key: string;
+  bytes: number;
+  modified: string;
+}
+
 export interface ConnectionResult {
   ok: boolean;
   models: string[];
@@ -346,6 +382,11 @@ export const api = {
     request<Notes>(`/api/books/${id}/notes`, json("PUT", { summary, style })),
   saveAddress: (id: string, entry: Omit<Address, "id" | "origin">) =>
     request<Address>(`/api/books/${id}/address`, json("POST", entry)),
+  systemLinks: () => request<SystemLinks>("/api/system/links"),
+  storage: () => request<Storage>("/api/system/storage"),
+  storageFiles: (prefix: string) =>
+    request<StorageFile[]>(`/api/system/storage/files?prefix=${encodeURIComponent(prefix)}`),
+  storageObjectUrl: (key: string) => `/api/system/storage/object?key=${encodeURIComponent(key)}`,
   retranslateFailed: (id: string) =>
     request<number>(`/api/books/${id}/retranslate-failed`, { method: "POST" }),
   proposals: (id: string) => request<Proposal[]>(`/api/books/${id}/proposals`),

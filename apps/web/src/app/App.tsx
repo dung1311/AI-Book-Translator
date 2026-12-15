@@ -5,6 +5,7 @@ import { TopBar, ToastProvider } from "../components/ui";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { NotesPage } from "../features/notes/NotesPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { SystemPage } from "../features/system/SystemPage";
 import { useRoute } from "../lib/router";
 import { useNotifications } from "./useNotifications";
 
@@ -31,6 +32,8 @@ export function App() {
           <TopBar route={route} />
           {route.name === "settings" ? (
             <SettingsPage />
+          ) : route.name === "system" ? (
+            <SystemPage />
           ) : route.name === "notes" ? (
             <NotesPage key={route.bookId} bookId={route.bookId} />
           ) : (

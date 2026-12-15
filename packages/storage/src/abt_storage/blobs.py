@@ -2,6 +2,9 @@
 
 import os
 import threading
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import boto3
@@ -15,6 +18,21 @@ _TMP_SUFFIX = ".part"
 
 class ObjectNotFoundError(Exception):
     """Raised when an object key does not exist."""
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    """An object of the bucket.
+
+    Attributes:
+        key: Object key.
+        size: Size in bytes.
+        modified: Last modification time.
+    """
+
+    key: str
+    size: int
+    modified: datetime
 
 
 class ObjectStore:
@@ -85,6 +103,21 @@ class ObjectStore:
             raise self._translate(exc, key) from exc
         return response["Body"].read()
 
+    def stream(self, key: str) -> tuple[Iterator[bytes], str]:
+        """Open an object for reading in chunks.
+
+        Returns:
+            Chunks of the content and the stored content type.
+
+        Raises:
+            ObjectNotFoundError: If the key does not exist.
+        """
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=key)
+        except ClientError as exc:
+            raise self._translate(exc, key) from exc
+        return response["Body"].iter_chunks(_CHUNK_BYTES), response["ContentType"]
+
     def download(self, key: str, path: Path) -> None:
         """Download an object to a local file, replacing it atomically.
 
@@ -122,6 +155,15 @@ class ObjectStore:
     def delete(self, key: str) -> None:
         """Delete an object; deleting a missing key succeeds."""
         self._client.delete_object(Bucket=self._bucket, Key=key)
+
+    def list(self, prefix: str) -> list[StoredObject]:
+        """Return every object whose key starts with a prefix, in key order."""
+        paginator = self._client.get_paginator("list_objects_v2")
+        return [
+            StoredObject(key=item["Key"], size=item["Size"], modified=item["LastModified"])
+            for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix)
+            for item in page.get("Contents", [])
+        ]
 
     def delete_prefix(self, prefix: str) -> None:
         """Delete every object whose key starts with a prefix."""

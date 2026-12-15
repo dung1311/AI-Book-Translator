@@ -267,6 +267,7 @@ Cài đặt
 ## Giai đoạn 6 — Hoàn thiện
 
 ### Observability
+- [x] Trang Hệ thống trong web: trạng thái dịch vụ, dashboard Grafana nhúng, dung lượng lưu trữ theo sách và tải tệp; Temporal UI, Kafka UI, SeaweedFS filer mở tab mới (15/12/2026)
 - [x] OpenTelemetry trace từ API tới worker và Kafka (Feature 6.1)
 - [x] Dashboard: tổng quan, pipeline, inference (token, chi phí theo model ở thẻ Mức sử dụng), Kafka (Feature 6.1), hệ thống: GPU, Redis, chờ rate limit (11/12/2026); chưa có CPU/RAM của WSL2
 - [x] Cảnh báo: outbox tồn đọng, DLQ có message, consumer lag, tỷ lệ `InvalidOutput` cao (Feature 6.1)

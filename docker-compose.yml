@@ -23,6 +23,10 @@ x-app: &app
     ABT_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
     ABT_ALERTS_TOKEN: ${ALERTS_TOKEN:-}
     ABT_WORK_DIR: /work
+    ABT_GRAFANA_PUBLIC_URL: ${GRAFANA_PUBLIC_URL:-http://localhost:3000}
+    ABT_TEMPORAL_UI_PUBLIC_URL: ${TEMPORAL_UI_PUBLIC_URL:-http://localhost:8080}
+    ABT_KAFKA_UI_PUBLIC_URL: ${KAFKA_UI_PUBLIC_URL:-http://localhost:8081}
+    ABT_S3_FILER_PUBLIC_URL: ${S3_FILER_PUBLIC_URL:-http://localhost:8888}
     HF_HUB_OFFLINE: "1"
   depends_on: &app-deps
     migrate:
@@ -183,6 +187,7 @@ services:
       - s3-data:/data
     ports:
       - 127.0.0.1:8333:8333
+      - 127.0.0.1:8888:8888
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
       interval: 5s
@@ -379,6 +384,7 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/abt-dashboards/overview.json
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d
       ALERTS_TOKEN: ${ALERTS_TOKEN:?}

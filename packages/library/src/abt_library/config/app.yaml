@@ -341,3 +341,37 @@ telemetry:
   environment: docker
   # Worker processes with GPU access that export GPU load and memory (NVML).
   gpu_metrics_queues: [cpu]
+
+# System page: web UIs of backing services (opened by the browser at `url`, checked by
+# the API at `probe_url`) and the Grafana dashboards embedded on the page.
+system:
+  links:
+    - key: grafana
+      label: Grafana
+      description: Dashboard metrics, log, trace và cảnh báo
+      url: "${ABT_GRAFANA_PUBLIC_URL}"
+      probe_url: http://lgtm:3000/api/health
+    - key: temporal
+      label: Temporal UI
+      description: Workflow, activity và lịch sử chạy của từng job
+      url: "${ABT_TEMPORAL_UI_PUBLIC_URL}"
+      probe_url: http://temporal-ui:8080/
+    - key: kafka
+      label: Kafka UI
+      description: Topic, consumer group và event
+      url: "${ABT_KAFKA_UI_PUBLIC_URL}"
+      probe_url: http://kafka-ui:8080/
+    - key: storage
+      label: SeaweedFS Filer
+      description: Trình duyệt file của kho lưu trữ S3
+      url: "${ABT_S3_FILER_PUBLIC_URL}"
+      probe_url: http://s3:8888/
+  grafana_link: grafana
+  dashboards:
+    - {uid: abt-overview, label: Tổng quan}
+    - {uid: abt-pipeline, label: Pipeline}
+    - {uid: abt-inference, label: Inference}
+    - {uid: abt-system, label: Hệ thống}
+    - {uid: abt-kafka, label: Kafka}
+  dashboard_query: "kiosk&refresh=30s"
+  probe_timeout_s: 3

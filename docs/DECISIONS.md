@@ -401,3 +401,12 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Cloud: 16 batch song song, worker io 24, 300 request và 1,5 triệu token mỗi phút; key OpenRouter không giới hạn request, nhà cung cấp khác trả 429 thì app chờ và thử lại | Giữ 4 batch |
 | Bỏ benchmark 300 trang theo yêu cầu người dùng; chỉ ghi lần chạy cũ thất bại do RAM và lần kiểm tra DeepSeek-V3 (trích xuất 3:09, tổng 5:50, RAM máy tối đa 9,1 GB, worker trích xuất 3,45 GB) | Chạy benchmark đầy đủ |
 | Giới hạn cloud (batch song song, request/phút, token/phút) nằm trong hồ sơ cloud đã lưu, sửa ở trang Cài đặt; hồ sơ lưu trước đó thiếu trường thì nhận giá trị trong `profiles.cloud` của app.yaml. Token bucket đọc giới hạn mỗi lần mở provider; số batch song song chốt khi job bắt đầu | Để trong app.yaml (đổi nhà cung cấp phải sửa file và build lại) |
+
+## Trang Hệ thống (15/12/2026, AI tự quyết theo yêu cầu người dùng)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Trang `#/system` trong web: trạng thái dịch vụ (API kiểm tra `probe_url` trong mạng Docker), dashboard Grafana nhúng bằng iframe (`GF_SECURITY_ALLOW_EMBEDDING`, chế độ kiosk, chọn 5 dashboard), dung lượng kho lưu trữ theo sách, xem và tải từng tệp | Chỉ có nút mở tab mới |
+| Temporal UI và Kafka UI chặn nhúng (`X-Frame-Options` SAMEORIGIN/DENY) nên mở tab mới | Proxy qua API để gỡ header (thêm bề mặt tấn công, vỡ đường dẫn tài nguyên) |
+| Kho lưu trữ là SeaweedFS (người dùng gọi là MinIO): trình duyệt file làm sẵn trong app qua S3 API; filer UI của SeaweedFS mở cổng 127.0.0.1:8888 để mở tab mới | Nhúng filer UI (không có thông tin theo sách, cho phép xoá tệp đang dùng); chuyển sang MinIO (đã loại ở trên) |
+| Địa chỉ mở bằng trình duyệt nằm trong biến môi trường `*_PUBLIC_URL` (mặc định localhost) | Ghi cứng trong code |

@@ -645,6 +645,54 @@ class TelemetrySettings(StrictModel):
     gpu_metrics_queues: list[str]
 
 
+class SystemLink(StrictModel):
+    """Web UI of a backing service shown on the System page.
+
+    Attributes:
+        key: Identifier.
+        label: Name shown to the user.
+        description: What the UI shows.
+        url: Address opened by the browser.
+        probe_url: Address the API requests to check that the service is up.
+    """
+
+    key: str
+    label: str
+    description: str
+    url: str
+    probe_url: str
+
+
+class Dashboard(StrictModel):
+    """Grafana dashboard embedded on the System page.
+
+    Attributes:
+        uid: Dashboard uid.
+        label: Name shown to the user.
+    """
+
+    uid: str
+    label: str
+
+
+class SystemSettings(StrictModel):
+    """System page settings.
+
+    Attributes:
+        links: Web UIs of backing services.
+        grafana_link: Key of the link whose URL serves the embedded dashboards.
+        dashboards: Dashboards offered for embedding, the first shown by default.
+        dashboard_query: Query string appended to embedded dashboard URLs.
+        probe_timeout_s: Timeout of each service probe.
+    """
+
+    links: list[SystemLink]
+    grafana_link: str
+    dashboards: Annotated[list[Dashboard], Field(min_length=1)]
+    dashboard_query: str
+    probe_timeout_s: PositiveFloat
+
+
 class AppSettings(StrictModel):
     """Settings shared by the API and the workers.
 
@@ -664,6 +712,7 @@ class AppSettings(StrictModel):
         address_check: Address check settings.
         kafka: Event pipeline settings.
         telemetry: OpenTelemetry settings.
+        system: System page settings.
     """
 
     server: ServerSettings
@@ -681,6 +730,7 @@ class AppSettings(StrictModel):
     address_check: AddressCheckSettings
     kafka: KafkaSettings
     telemetry: TelemetrySettings
+    system: SystemSettings
 
 
 def expand_env(value: Any) -> Any:
@@ -742,6 +792,8 @@ def load_app_settings(path: Path | None) -> AppSettings:
         raise AppConfigError("render.default_paper is not a key of render.paper_sizes")
     if set(settings.jobs.batch_concurrency) != {"ollama", "vllm"}:
         raise AppConfigError("jobs.batch_concurrency must define ollama and vllm")
+    if settings.system.grafana_link not in {link.key for link in settings.system.links}:
+        raise AppConfigError("system.grafana_link is not a key of system.links")
     if set(settings.jobs.worker_concurrency) != {"cpu", "gpu", "io"}:
         raise AppConfigError("jobs.worker_concurrency must define cpu, gpu and io")
     if set(settings.profiles.local.runtimes) != {"ollama", "vllm"}:

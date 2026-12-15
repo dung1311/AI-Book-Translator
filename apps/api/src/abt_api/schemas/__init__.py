@@ -431,3 +431,56 @@ class UsageOut(BaseModel):
     days: int
     rows: list[UsageRow]
     outbox: OutboxStatus
+
+
+class SystemLinkOut(BaseModel):
+    """Web UI of a backing service."""
+
+    key: str
+    label: str
+    description: str
+    url: str
+    up: bool
+
+
+class DashboardOut(BaseModel):
+    """Grafana dashboard offered for embedding."""
+
+    uid: str
+    label: str
+
+
+class SystemLinksOut(BaseModel):
+    """Service web UIs and the Grafana dashboards to embed."""
+
+    links: list[SystemLinkOut]
+    grafana_url: str
+    grafana_up: bool
+    dashboards: list[DashboardOut]
+    dashboard_query: str
+
+
+class StorageGroupOut(BaseModel):
+    """Objects of one book, of pending uploads (``uploads``) or of other keys (``other``)."""
+
+    key: str
+    title: str | None
+    prefix: str | None
+    objects: int
+    bytes: int
+
+
+class StorageOut(BaseModel):
+    """Object storage usage."""
+
+    objects: int
+    bytes: int
+    groups: list[StorageGroupOut]
+
+
+class StorageFileOut(BaseModel):
+    """One stored object."""
+
+    key: str
+    bytes: int
+    modified: datetime

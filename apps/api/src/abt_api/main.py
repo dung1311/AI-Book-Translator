@@ -18,7 +18,7 @@ from temporalio.client import Client, WorkflowFailureError
 from abt_api.container import Services
 from abt_api.jobs import JobService
 from abt_api.metrics import register_library_metrics
-from abt_api.routers import activity, alerts, books, health, notes, review
+from abt_api.routers import activity, alerts, books, health, notes, review, system
 from abt_api.routers import settings as settings_routes
 from abt_library.errors import (
     AppConfigError,
@@ -146,6 +146,7 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
     app.include_router(activity.router)
     app.include_router(alerts.router)
     app.include_router(settings_routes.router)
+    app.include_router(system.router)
     if serve_web:
         app.mount("/", WebFiles(directory=settings.web_dist, html=True), name="web")
     return app

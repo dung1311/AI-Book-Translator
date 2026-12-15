@@ -1,6 +1,6 @@
 /** Shared UI components: top bar, modal, menu, segmented control, toasts, confirm dialog. */
 
-import { BookOpen, SlidersHorizontal, X } from "lucide-react";
+import { Activity, BookOpen, SlidersHorizontal, X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -26,6 +26,10 @@ export function TopBar({ route }: { route: Route }) {
         Thư viện
       </a>
       <div className="spacer" />
+      <a className={`nav-link ${route.name === "system" ? "active" : ""}`} href="#/system">
+        <Activity size={17} />
+        Hệ thống
+      </a>
       <a className={`nav-link ${route.name === "settings" ? "active" : ""}`} href="#/settings">
         <SlidersHorizontal size={17} />
         Cài đặt
