@@ -27,25 +27,29 @@ _RATE_LIMIT_WAIT = metrics.get_meter("abt.ratelimit").create_histogram(
 class BucketLimiter:
     """Request limiter of the provider backed by Redis token buckets."""
 
-    def __init__(self, buckets: TokenBuckets, chars_per_token: float) -> None:
+    def __init__(self, buckets: TokenBuckets, chars_per_token: float, rpm: int, tpm: int) -> None:
         """Create the limiter.
 
         Args:
             buckets: RPM and TPM buckets.
             chars_per_token: Characters per token used to estimate prompt tokens.
+            rpm: Requests allowed per minute.
+            tpm: Tokens allowed per minute.
         """
         self._buckets = buckets
         self._chars_per_token = chars_per_token
+        self._rpm = rpm
+        self._tpm = tpm
 
     def acquire(self, prompt_chars: int, max_output_tokens: int) -> int:
         """Wait for one request and the estimated tokens; return the reserved tokens."""
         reserved = round(prompt_chars / self._chars_per_token) + max_output_tokens
-        _RATE_LIMIT_WAIT.record(self._buckets.acquire(reserved))
+        _RATE_LIMIT_WAIT.record(self._buckets.acquire(reserved, self._rpm, self._tpm))
         return reserved
 
     def settle(self, reserved: int, used: int) -> None:
         """Return unused reserved tokens to the TPM bucket."""
-        self._buckets.settle(reserved, used)
+        self._buckets.settle(reserved, used, self._tpm)
 
 
 class TranslatorFactory:
@@ -73,7 +77,8 @@ class TranslatorFactory:
         self._sessions = sessions
         self._profiles = profiles
         self._base = base_settings
-        self._cloud_limiter = BucketLimiter(cloud_buckets, rate_limit.chars_per_token)
+        self._cloud_buckets = cloud_buckets
+        self._chars_per_token = rate_limit.chars_per_token
         self._notes = NotesStore(sessions)
         self._memory = memory
 
@@ -111,7 +116,15 @@ class TranslatorFactory:
         settings, api_key = self._profiles.translation_settings(
             self._base, profile, book.model, book.source_lang
         )
-        limiter = self._cloud_limiter if profile == _CLOUD else None
+        limiter = None
+        if profile == _CLOUD:
+            cloud = self._profiles.load().cloud
+            limiter = BucketLimiter(
+                self._cloud_buckets,
+                self._chars_per_token,
+                cloud.requests_per_minute,
+                cloud.tokens_per_minute,
+            )
         with OpenAICompatibleProvider(settings.provider, api_key, limiter) as provider:
             yield settings, provider
 

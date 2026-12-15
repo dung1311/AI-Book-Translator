@@ -1,9 +1,9 @@
 """API-local request and response models."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 ProfileKey = Literal["local", "cloud"]
 
@@ -299,6 +299,14 @@ class EndpointIo(BaseModel):
     model: str
 
 
+class CloudIo(EndpointIo):
+    """Cloud endpoint, model and limits."""
+
+    concurrency: Annotated[int, Field(ge=1, le=64)]
+    requests_per_minute: Annotated[int, Field(ge=1)]
+    tokens_per_minute: Annotated[int, Field(ge=1)]
+
+
 class LocalIo(BaseModel):
     """Local runtime profile."""
 
@@ -311,7 +319,7 @@ class SettingsOut(BaseModel):
 
     default_profile: ProfileKey
     local: LocalIo
-    cloud: EndpointIo
+    cloud: CloudIo
     has_api_key: bool
 
 
@@ -320,7 +328,7 @@ class SettingsIn(BaseModel):
 
     default_profile: ProfileKey
     local: LocalIo
-    cloud: EndpointIo
+    cloud: CloudIo
     api_key: str | None
 
 

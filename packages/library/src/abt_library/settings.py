@@ -20,7 +20,7 @@ PositiveFloat = Annotated[float, Field(gt=0.0)]
 NonNegativeFloat = Annotated[float, Field(ge=0.0)]
 Runtime = Literal["ollama", "vllm"]
 ProfileKey = Literal["local", "cloud"]
-ConcurrencyKey = Literal["ollama", "vllm", "cloud"]
+ConcurrencyKey = Literal["ollama", "vllm"]
 
 
 class ServerSettings(StrictModel):
@@ -135,7 +135,8 @@ class JobSettings(StrictModel):
     """Workflow and activity settings.
 
     Attributes:
-        batch_concurrency: Translation batches running at once per local runtime and
+        batch_concurrency: Translation batches running at once per local runtime; the
+            cloud profile uses the saved ``concurrency`` of its endpoint.
             for the cloud profile.
         worker_concurrency: Concurrent activities per worker process and task queue.
         extract_timeout_s: Longest extraction activity.
@@ -167,13 +168,9 @@ class RateLimitSettings(StrictModel):
     """Token buckets of cloud API calls.
 
     Attributes:
-        requests_per_minute: Requests allowed per minute.
-        tokens_per_minute: Prompt plus completion tokens allowed per minute.
         chars_per_token: Characters per token used to estimate a request's tokens.
     """
 
-    requests_per_minute: PositiveInt
-    tokens_per_minute: PositiveInt
     chars_per_token: PositiveFloat
 
 
@@ -232,6 +229,21 @@ class Endpoint(StrictModel):
     model: str
 
 
+class CloudEndpoint(Endpoint):
+    """Cloud endpoint, model and limits.
+
+    Attributes:
+        concurrency: Translation batches of one book running at once.
+        requests_per_minute: Requests allowed per minute across all books.
+        tokens_per_minute: Prompt plus completion tokens allowed per minute across all
+            books.
+    """
+
+    concurrency: Annotated[int, Field(ge=1, le=64)]
+    requests_per_minute: PositiveInt
+    tokens_per_minute: PositiveInt
+
+
 class LocalProfile(StrictModel):
     """Local runtime profile.
 
@@ -264,14 +276,14 @@ class ProfileSettings(StrictModel):
     Attributes:
         default_profile: Profile preselected when adding a book.
         local: Local runtime profile.
-        cloud: Cloud endpoint.
+        cloud: Cloud endpoint, model and limits.
         cloud_provider: Provider overrides for cloud models.
         models_timeout_s: Timeout of model listing requests.
     """
 
     default_profile: ProfileKey
     local: LocalProfile
-    cloud: Endpoint
+    cloud: CloudEndpoint
     cloud_provider: CloudProvider
     models_timeout_s: PositiveFloat
 
@@ -728,8 +740,8 @@ def load_app_settings(path: Path | None) -> AppSettings:
         raise AppConfigError("render.default_profile is not a key of render.profiles")
     if settings.render.default_paper not in settings.render.paper_sizes:
         raise AppConfigError("render.default_paper is not a key of render.paper_sizes")
-    if set(settings.jobs.batch_concurrency) != {"ollama", "vllm", "cloud"}:
-        raise AppConfigError("jobs.batch_concurrency must define ollama, vllm and cloud")
+    if set(settings.jobs.batch_concurrency) != {"ollama", "vllm"}:
+        raise AppConfigError("jobs.batch_concurrency must define ollama and vllm")
     if set(settings.jobs.worker_concurrency) != {"cpu", "gpu", "io"}:
         raise AppConfigError("jobs.worker_concurrency must define cpu, gpu and io")
     if set(settings.profiles.local.runtimes) != {"ollama", "vllm"}:

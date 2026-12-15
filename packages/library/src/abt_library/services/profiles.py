@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from abt_contracts.ir.common import StrictModel
 from abt_contracts.ir.translation import ProviderSettings, TranslationSettings
 from abt_library.errors import InvalidRequestError
-from abt_library.settings import AppSettings, Endpoint, LocalProfile, ProfileKey
+from abt_library.settings import AppSettings, CloudEndpoint, Endpoint, LocalProfile, ProfileKey
 from abt_storage.models import Book, Setting
 
 _PROFILE_KEYS: tuple[ProfileKey, ...] = ("local", "cloud")
@@ -39,7 +39,7 @@ class ProfileState(StrictModel):
 
     default_profile: ProfileKey
     local: LocalProfile
-    cloud: Endpoint
+    cloud: CloudEndpoint
 
 
 class ProfileStore:
@@ -58,6 +58,8 @@ class ProfileStore:
     def load(self) -> ProfileState:
         """Return the saved profiles, or the configured profiles when none are saved.
 
+        Cloud limits missing from saved profiles take their configured values.
+
         Raises:
             InvalidRequestError: If the saved value does not match the schema.
         """
@@ -68,8 +70,11 @@ class ProfileStore:
             return ProfileState(
                 default_profile=initial.default_profile, local=initial.local, cloud=initial.cloud
             )
+        value = dict(row.value)
+        configured = self._settings.profiles.cloud.model_dump()
+        value["cloud"] = {**configured, **dict(value.get("cloud", {}))}
         try:
-            return ProfileState.model_validate(row.value, strict=False)
+            return ProfileState.model_validate(value, strict=False)
         except ValidationError as exc:
             raise InvalidRequestError(f"Saved profiles are invalid: {exc}") from exc
 

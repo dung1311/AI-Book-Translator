@@ -71,47 +71,46 @@ class LibraryEvents:
 class TokenBuckets:
     """Requests-per-minute and tokens-per-minute buckets shared through Redis."""
 
-    def __init__(self, client: redis.Redis, name: str, rpm: int, tpm: int) -> None:
+    def __init__(self, client: redis.Redis, name: str) -> None:
         """Create the buckets of one provider.
 
         Args:
             client: Redis client.
             name: Provider name used in the keys ``rl:<name>:rpm`` and ``rl:<name>:tpm``.
-            rpm: Requests allowed per minute.
-            tpm: Tokens allowed per minute.
         """
         self._keys = [f"rl:{name}:rpm", f"rl:{name}:tpm"]
-        self._rpm = rpm
-        self._tpm = tpm
         self._take = client.register_script(_TAKE_SCRIPT)
         self._settle = client.register_script(_SETTLE_SCRIPT)
 
-    def acquire(self, tokens: int) -> float:
+    def acquire(self, tokens: int, rpm: int, tpm: int) -> float:
         """Take one request and an estimated number of tokens, waiting until available.
 
         Args:
             tokens: Estimated prompt plus completion tokens, capped at the TPM capacity.
+            rpm: Requests allowed per minute.
+            tpm: Tokens allowed per minute.
 
         Returns:
             Seconds spent waiting.
         """
-        amount = min(tokens, self._tpm)
+        amount = min(tokens, tpm)
         waited = 0.0
         while True:
             now_ms = int(time.time() * 1000)
-            wait_ms = int(self._take(self._keys, [now_ms, self._rpm, 1, self._tpm, amount]))
+            wait_ms = int(self._take(self._keys, [now_ms, rpm, 1, tpm, amount]))
             if wait_ms == 0:
                 return waited
             time.sleep(wait_ms / 1000)
             waited += wait_ms / 1000
 
-    def settle(self, estimated: int, actual: int) -> None:
+    def settle(self, estimated: int, actual: int, tpm: int) -> None:
         """Correct the TPM bucket after a request with its actual token use.
 
         Args:
             estimated: Tokens taken by ``acquire``.
             actual: Tokens reported by the provider.
+            tpm: Tokens allowed per minute.
         """
-        delta = min(estimated, self._tpm) - actual
+        delta = min(estimated, tpm) - actual
         if delta:
-            self._settle([self._keys[1]], [self._tpm, delta])
+            self._settle([self._keys[1]], [tpm, delta])

@@ -96,7 +96,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Hồ sơ cloud tắt reasoning (`reasoning_effort: none`), thử với OpenRouter `deepseek/deepseek-v4.1-flash-1214` (15/12/2026)
 
 - [x] Mục lục gốc của sách (nhãn Docling `document_index`) thành block `toc` cùng tiêu đề ngay trước nó: không dịch, không dựng; PDF chỉ giữ mục lục app sinh (15/12/2026)
-- [x] Cloud chạy 16 batch song song, worker io 24 slot, token bucket 300 request và 1,5 triệu token mỗi phút (15/12/2026)
+- [x] Cloud chạy 16 batch song song, worker io 24 slot, token bucket 300 request và 1,5 triệu token mỗi phút (15/12/2026); ba giới hạn này sửa được ở trang Cài đặt
 
 ### Validation
 - [x] Đủ ID, không thừa, không trùng

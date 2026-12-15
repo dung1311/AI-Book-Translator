@@ -43,8 +43,8 @@ extraction:
 
 # Temporal workflow and activity settings.
 jobs:
-  # Translation batches running at the same time per local runtime and for the cloud profile.
-  batch_concurrency: {ollama: 1, vllm: 8, cloud: 16}
+  # Translation batches running at the same time per local runtime (cloud: profiles.cloud.concurrency).
+  batch_concurrency: {ollama: 1, vllm: 8}
   # Activities running at the same time per worker process and task queue.
   worker_concurrency: {cpu: 1, gpu: 4, io: 24}
   extract_timeout_s: 7200
@@ -64,8 +64,6 @@ jobs:
 
 # Token buckets for cloud API calls, shared by every worker through Redis.
 rate_limit:
-  requests_per_minute: 300
-  tokens_per_minute: 1500000
   # Characters per token used to estimate the tokens of a request before sending it.
   chars_per_token: 3.0
 
@@ -96,9 +94,13 @@ profiles:
     runtimes:
       ollama: {base_url: "${ABT_OLLAMA_URL}", model: "qwen3.5:9b"}
       vllm: {base_url: "${ABT_VLLM_URL}", model: ""}
+  # Cloud limits apply to saved profiles that predate them.
   cloud:
     base_url: ""
     model: ""
+    concurrency: 16
+    requests_per_minute: 300
+    tokens_per_minute: 1500000
   # Provider settings that replace translation.yaml values for cloud models.
   cloud_provider:
     # OpenRouter DeepSeek V4.1 Flash reasons by default (130 vs 34 output tokens for one sentence, same translation).

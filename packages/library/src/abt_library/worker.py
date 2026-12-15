@@ -43,12 +43,7 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
     """
     infra = connect(settings)
     profiles = ProfileStore(infra.sessions, settings)
-    buckets = TokenBuckets(
-        infra.redis,
-        _CLOUD_BUCKETS,
-        settings.rate_limit.requests_per_minute,
-        settings.rate_limit.tokens_per_minute,
-    )
+    buckets = TokenBuckets(infra.redis, _CLOUD_BUCKETS)
     http = httpx.Client()
     memory = MemoryRetriever(
         infra.sessions, EmbeddingClient(settings.kafka.memory, http), settings.kafka.memory

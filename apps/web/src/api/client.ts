@@ -222,10 +222,18 @@ export interface Endpoint {
   model: string;
 }
 
+export interface CloudEndpoint extends Endpoint {
+  concurrency: number;
+  requests_per_minute: number;
+  tokens_per_minute: number;
+}
+
+export type CloudLimit = "concurrency" | "requests_per_minute" | "tokens_per_minute";
+
 export interface Settings {
   default_profile: ProfileKey;
   local: { runtime: "ollama" | "vllm"; runtimes: Record<"ollama" | "vllm", Endpoint> };
-  cloud: Endpoint;
+  cloud: CloudEndpoint;
   has_api_key: boolean;
 }
 

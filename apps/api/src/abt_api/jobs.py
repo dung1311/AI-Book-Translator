@@ -44,7 +44,9 @@ from abt_storage.models import AddressTerm, Book, GlossaryTerm, Job, Render
 ACTIVE_STATUSES = frozenset({JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.PAUSED})
 
 
-def job_options(settings: JobSettings, prepare_timeout_s: float, runtime: Runtime) -> JobOptions:
+def job_options(
+    settings: JobSettings, prepare_timeout_s: float, runtime: Runtime, cloud_concurrency: int
+) -> JobOptions:
     """Convert the job settings into workflow options.
 
     Args:
@@ -52,6 +54,7 @@ def job_options(settings: JobSettings, prepare_timeout_s: float, runtime: Runtim
         prepare_timeout_s: Longest preparation activity.
         runtime: Selected local runtime, whose batch concurrency applies to the local
             profile.
+        cloud_concurrency: Batch concurrency of the cloud profile.
 
     Returns:
         Workflow options.
@@ -59,7 +62,7 @@ def job_options(settings: JobSettings, prepare_timeout_s: float, runtime: Runtim
     retry = settings.retry
     concurrency = settings.batch_concurrency
     return JobOptions(
-        batch_concurrency={"local": concurrency[runtime], "cloud": concurrency["cloud"]},
+        batch_concurrency={"local": concurrency[runtime], "cloud": cloud_concurrency},
         extract_timeout_s=settings.extract_timeout_s,
         prepare_timeout_s=prepare_timeout_s,
         batch_timeout_s=settings.batch_timeout_s,
@@ -110,7 +113,10 @@ class JobService:
 
     def _options(self) -> JobOptions:
         """Return workflow options for the local runtime selected now."""
-        return job_options(self._jobs, self._prepare_timeout_s, self._profiles.load().local.runtime)
+        state = self._profiles.load()
+        return job_options(
+            self._jobs, self._prepare_timeout_s, state.local.runtime, state.cloud.concurrency
+        )
 
     def _new_job(self, book: Book, kind: JobKind, config: dict[str, Any]) -> JobRef:
         """Record a new job of a book and return its reference."""

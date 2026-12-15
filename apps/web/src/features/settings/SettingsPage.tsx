@@ -2,13 +2,26 @@
 
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type ConnectionResult, type ProfileKey, type Settings, type Usage } from "../../api/client";
+import {
+  api,
+  type CloudLimit,
+  type ConnectionResult,
+  type ProfileKey,
+  type Settings,
+  type Usage,
+} from "../../api/client";
 import { Segmented, errorText, useToast } from "../../components/ui";
 import { formatDuration, formatNumber } from "../../lib/format";
 
 const USAGE_DAYS = 30;
 
 type Runtime = "ollama" | "vllm";
+
+const CLOUD_LIMITS: { key: CloudLimit; label: string; hint: string }[] = [
+  { key: "concurrency", label: "Batch song song", hint: "Mỗi cuốn; áp dụng cho sách bắt đầu sau khi lưu" },
+  { key: "requests_per_minute", label: "Request mỗi phút", hint: "Theo hạn mức của nhà cung cấp" },
+  { key: "tokens_per_minute", label: "Token mỗi phút", hint: "Vào cộng ra, theo hạn mức của nhà cung cấp" },
+];
 
 function ConnectionChip({ result, configured }: { result: ConnectionResult | null; configured: boolean }) {
   if (!configured) return <span className="chip chip-neutral">Chưa cấu hình</span>;
@@ -204,6 +217,23 @@ export function SettingsPage() {
           />
           <span className="field-hint">Lưu cục bộ trên máy này, không hiển thị lại sau khi lưu.</span>
         </label>
+        <div className="row">
+          {CLOUD_LIMITS.map(({ key, label, hint }) => (
+            <label className="field" key={key}>
+              <span className="field-label">{label}</span>
+              <input
+                className="input"
+                type="number"
+                min={1}
+                value={settings.cloud[key]}
+                onChange={(e) =>
+                  setSettings({ ...settings, cloud: { ...settings.cloud, [key]: e.target.valueAsNumber } })
+                }
+              />
+              <span className="field-hint">{hint}</span>
+            </label>
+          ))}
+        </div>
         <button
           className="btn btn-secondary"
           disabled={testing !== null || !settings.cloud.base_url}

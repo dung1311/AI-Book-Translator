@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends
 
 from abt_api.container import Services, services
 from abt_api.schemas import (
+    CloudIo,
     ConnectionResult,
     ConnectionTest,
-    EndpointIo,
     LocalIo,
     SettingsIn,
     SettingsOut,
@@ -29,7 +29,7 @@ def _settings_out(app: Services) -> SettingsOut:
     return SettingsOut(
         default_profile=state.default_profile,
         local=LocalIo.model_validate(state.local.model_dump()),
-        cloud=EndpointIo.model_validate(state.cloud.model_dump()),
+        cloud=CloudIo.model_validate(state.cloud.model_dump()),
         has_api_key=app.profiles.api_key() is not None,
     )
 
