@@ -104,6 +104,8 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 
 - [x] Glossary từ tín hiệu định dạng: cụm in nghiêng hoặc đậm ở lần xuất hiện đầu, model lọc, ưu tiên khi xếp hạng; glossary khớp dạng số nhiều (15/12/2026)
 
+- [x] PDF giống sách in: không lặp dấu đầu dòng, footer chẵn/lẻ có tên chương và mục, nhận diện Chapter dưới Part, hình mở chương đi cùng chương (15/12/2026)
+
 ### Validation
 - [x] Đủ ID, không thừa, không trùng
 - [x] Placeholder khớp với nguồn

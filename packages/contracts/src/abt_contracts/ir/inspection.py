@@ -261,7 +261,12 @@ class StructureSettings(StrictModel):
         numbering_pattern: Regular expression matching the leading section number of a
             heading, with the dotted number in group ``number``.
         chapter_pattern: Regular expression matching a heading that names a chapter,
-            matched case-insensitively at the start.
+            matched case-insensitively at the start; the match is ignored when an
+            outline title is compared with a heading, and a heading holding only the
+            match is joined to the chapter heading after it on the same page.
+        part_pattern: Regular expression matching an outline title that names a part
+            of the book, matched case-insensitively at the start; entries nested in a
+            part are one level shallower, so the part's chapters are chapters.
         min_chapters: Chapter-level headings required to use numbering when there is no
             usable outline.
     """
@@ -273,6 +278,7 @@ class StructureSettings(StrictModel):
     min_outline_match: Ratio
     numbering_pattern: Annotated[str, Field(min_length=1)]
     chapter_pattern: Annotated[str, Field(min_length=1)]
+    part_pattern: Annotated[str, Field(min_length=1)]
     min_chapters: PositiveInt
 
 

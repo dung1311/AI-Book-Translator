@@ -19,6 +19,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
   - Worker dùng chung bản sách đã đọc và kết quả chia batch, lọc glossary trước bằng so chuỗi (16 batch song song từ 69–90 giây xuống 7,9 giây); `worker-io` 1 536 MB.
   - Glossary từ tín hiệu định dạng và khớp số nhiều (`docs/design/phase-2/03-formatting-term-signals.md`).
   - Designing Data-Intensive Applications (613 trang, cloud): lượt mới 6 phút, 0 lỗi (lượt đầu của người dùng mất 46 phút vì lỗi hiệu năng đã sửa).
+  - PDF giống sách in: không lặp dấu đầu dòng, footer chẵn/lẻ, nhận diện Chapter dưới Part (sách cũ cần "Trích xuất lại từ PDF…" để có chương mới).
   - Đọc bảng bằng vLLM không đủ VRAM trên RTX 3060 12 GB; việc tăng tốc đọc bảng đang tạm gác theo người dùng.
 - **15/12/2026 (chiều):**
   - Glossary tự sinh xếp theo số chương có thuật ngữ; không loại thuật ngữ chỉ ở một chương.

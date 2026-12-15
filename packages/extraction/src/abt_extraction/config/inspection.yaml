@@ -158,6 +158,7 @@ structure:
   min_outline_match: 0.6
   numbering_pattern: "^(?P<number>\\d{1,3}(?:\\.\\d{1,3})*)\\.?\\s+(?=\\p{L})"
   chapter_pattern: "^(chapter|chương|part|phần|kapitel|chapitre|capítulo|глава)\\s+(\\d+|[ivxlc]+|\\p{L}+)\\b"
+  part_pattern: "^(part|phần|teil|partie|parte|часть)\\s+(\\d+|[ivxlc]+|\\p{L}+)\\b"
   min_chapters: 2
 
 # Text blocks holding only a page number near the top or bottom edge become page

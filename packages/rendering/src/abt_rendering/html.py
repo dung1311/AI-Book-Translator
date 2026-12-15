@@ -27,8 +27,9 @@ _SKIPPED_TYPES = frozenset(
 )
 _IMAGE_TYPES = frozenset({BlockType.FIGURE, BlockType.EQUATION})
 _HEADING_TAGS = {BlockType.CHAPTER: "h1", BlockType.SECTION: "h2", BlockType.HEADING: "h3"}
-_CHAPTER_OPEN = '<h1 id="'
-_CHAPTER_BREAK_OPEN = '<h1 class="chapter-break" id="'
+_CHAPTER_SECTION_OPEN = '<section class="chapter">'
+_CHAPTER_SECTION_CLOSE = "</section>"
+_RUNNING_SEPARATOR = " | "
 _ROW_WIDTH_SLACK = 1.01
 _HEADING_HTML = regex.compile(r'<(h[123])[^>]* id="([^"]+)">(.*?)</\1>', regex.DOTALL)
 _TAG_HTML = regex.compile(r"<[^>]+>")
@@ -42,6 +43,35 @@ def heading_anchor(block_id: str) -> str:
 def block_marker(block_id: str) -> str:
     """Return the HTML comment placed before a rendered block of the book page."""
     return f"<!--block:{escape(block_id)}-->"
+
+
+def _chapter_openers(rows: list[list[RenderBlock]]) -> set[int]:
+    """Return the indices of the rows that start a chapter.
+
+    A chapter starts at its chapter heading, or at the figure rows right before the
+    heading that lie on the heading's source page or the page before it.
+
+    Args:
+        rows: Block rows in reading order.
+
+    Returns:
+        Row indices.
+    """
+    openers: set[int] = set()
+    for index, row in enumerate(rows):
+        if row[0].type != BlockType.CHAPTER:
+            continue
+        page = row[0].layout.boxes[0].page
+        start = index
+        while (
+            start > 0
+            and start - 1 not in openers
+            and all(block.type == BlockType.FIGURE for block in rows[start - 1])
+            and rows[start - 1][0].layout.boxes[-1].page >= page - 1
+        ):
+            start -= 1
+        openers.add(start)
+    return openers
 
 
 def _font_stack(families: list[str], generic: str) -> str:
@@ -61,27 +91,28 @@ class HtmlBuilder:
         """
         self._settings = settings
         self._cropper = cropper
+        self._list_bullet = regex.compile(settings.list_bullet)
+        self._list_number = regex.compile(settings.list_number)
+        self._attribution = regex.compile(settings.attribution)
 
     def _css(self) -> str:
         """Return the stylesheet of the generated pages."""
         s = self._settings
         return f"""
 @page {{ size: {s.page.size}; margin: {s.page.margin};
-  @top-center {{ content: string(running); font-size: 8.5pt; color: #777;
-    font-family: {_font_stack(s.fonts.heading, "sans-serif")}; }}
-  @bottom-center {{ content: counter(page); font-size: 9pt; color: #666; }}
   @footnote {{ border-top: 0.5pt solid #999; padding-top: 0.3em; }} }}
-@page :first {{ @top-center {{ content: none; }} }}
-h1, h2, h3 {{ string-set: running content(text); }}
-.toc h1 {{ string-set: none; }}
 html {{ font-family: {_font_stack(s.fonts.body, "serif")}; font-size: {s.text.font_size_pt}pt;
   line-height: {s.text.line_height}; color: #1a1a1a; background: #fff; }}
 body {{ max-width: 46em; margin: 0 auto; padding: 0 1em; }}
 h1, h2, h3 {{ font-family: {_font_stack(s.fonts.heading, "sans-serif")}; line-height: 1.25;
   break-after: avoid; margin: 1.4em 0 0.5em; }}
 h1 {{ font-size: 1.6em; }} h2 {{ font-size: 1.3em; }} h3 {{ font-size: 1.1em; }}
-h1.chapter-break {{ break-before: page; margin-top: 0; }}
+section.chapter {{ page: chapter; break-before: page; }}
+section.chapter > h1:first-child {{ margin-top: 0; }}
 p {{ margin: 0 0 0.6em; text-align: justify; orphans: 2; widows: 2; }}
+li {{ margin: 0 0 0.3em; }}
+li.numbered {{ list-style: none; }}
+p.attribution {{ break-before: avoid; }}
 pre, code {{ font-family: {_font_stack(s.fonts.mono, "monospace")}; font-size: 0.85em; }}
 pre {{ white-space: pre-wrap; background: #f5f5f5; padding: 0.5em; }}
 figure {{ margin: 1em 0; text-align: center; break-inside: avoid; }}
@@ -227,7 +258,9 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             tag = _HEADING_TAGS[block.type]
             return f'<{tag} id="{heading_anchor(block.id)}">{body}</{tag}>'
         if block.type == BlockType.LIST_ITEM:
-            return f"<li>{body}</li>"
+            if self._list_number.match(body):
+                return f'<li class="numbered">{body}</li>'
+            return f"<li>{self._list_bullet.sub('', body, count=1)}</li>"
         if block.type == BlockType.CAPTION:
             return f'<p class="caption">{body}</p>'
         if block.type == BlockType.FOOTNOTE:
@@ -236,6 +269,8 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             return f'<p class="footnote">{prefix}{body}</p>'
         if block.type == BlockType.CODE:
             return f"<pre>{body}</pre>"
+        if self._attribution.match(body):
+            return f'<p class="attribution">{body}</p>'
         return f"<p>{body}</p>"
 
     def _images(self, block: RenderBlock) -> tuple[str, float]:
@@ -331,12 +366,66 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             raise RenderInputError(f"Translated block {block.id} has no text")
         return self._text_block(block, self.inline(translation.text, block.marks))
 
-    def _document(self, title: str, lang: str, body: str) -> str:
-        """Wrap body HTML in a complete document."""
+    def _running_css(self, body: str) -> str:
+        """Return the page header and footer rules of a book body.
+
+        Args:
+            body: Book body HTML.
+
+        Returns:
+            Stylesheet rules for ``running_style``; with the ``book`` style the left
+            footer shows the chapter title when the body has ``h1`` chapters, the right
+            footer shows the title of the last chapter or ``h2`` heading (``h3`` when
+            there is no ``h2``), and either title is left out when unset.
+        """
+        s = self._settings
+        family = _font_stack(s.fonts.heading, "sans-serif")
+        font = f"font-size: 8.5pt; color: #666; font-family: {family};"
+        if s.running_style == "centered":
+            return (
+                f"@page {{ @top-center {{ content: string(running); {font} }}\n"
+                f"  @bottom-center {{ content: counter(page); {font} }} }}\n"
+                "@page :first { @top-center { content: none; } }\n"
+                "h1, h2, h3 { string-set: running content(text); }\n"
+                ".toc h1 { string-set: none; }\n"
+            )
+        tags = {tag for tag, _anchor, _inner in _HEADING_HTML.findall(body)}
+        section_tag = "h2" if "h2" in tags else "h3"
+        separator = f'"{_RUNNING_SEPARATOR}"'
+        chapter_rule = (
+            f"h1 {{ string-set: chapter {separator} content(text),"
+            f" section content(text) {separator}; }}\n"
+            if "h1" in tags
+            else ""
+        )
+        return (
+            "@page :left { @bottom-left {"
+            f" content: counter(page) string(chapter); {font} }} }}\n"
+            "@page :right { @bottom-right {"
+            f" content: string(section) counter(page); {font} }} }}\n"
+            "@page :nth(1 of chapter):left { @bottom-left { content: counter(page); } }\n"
+            "@page :nth(1 of chapter):right { @bottom-right { content: counter(page); } }\n"
+            f"{chapter_rule}"
+            f"{section_tag} {{ string-set: section content(text) {separator}; }}\n"
+            ".toc h1 { string-set: none; }\n"
+        )
+
+    def _document(self, title: str, lang: str, body: str, extra_css: str = "") -> str:
+        """Wrap body HTML in a complete document.
+
+        Args:
+            title: Document title.
+            lang: Language code of the document.
+            body: Body HTML.
+            extra_css: Rules appended to the stylesheet.
+
+        Returns:
+            HTML document.
+        """
         return (
             f'<!doctype html><html lang="{escape(lang)}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{escape(title)}</title><style>{self._css()}</style></head>"
+            f"<title>{escape(title)}</title><style>{self._css()}{extra_css}</style></head>"
             f"<body>{body}</body></html>"
         )
 
@@ -346,7 +435,8 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         Page headers, page footers and list containers are omitted; consecutive list
         items are grouped into one list, and figures that sit side by side on a source
         page are placed on one row. Each rendered block is preceded by the HTML comment
-        returned by ``block_marker``.
+        returned by ``block_marker``. When chapters start on a new page, each chapter is
+        wrapped in a ``section`` of the ``chapter`` page group.
 
         Args:
             document: Render document.
@@ -356,8 +446,12 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
         """
         parts: list[str] = []
         in_list = False
+        in_chapter = False
         blocks = [block for block in document.blocks if block.type not in _SKIPPED_TYPES]
-        for row in figure_rows(blocks, self._settings.figure_row_min_overlap):
+        breaks = self._breaks_chapters(blocks)
+        rows = figure_rows(blocks, self._settings.figure_row_min_overlap)
+        openers = _chapter_openers(rows) if breaks else set()
+        for index, row in enumerate(rows):
             block = row[0]
             is_item = block.type == BlockType.LIST_ITEM
             if is_item and not in_list:
@@ -365,6 +459,11 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             elif not is_item and in_list:
                 parts.append("</ul>")
             in_list = is_item
+            if index in openers:
+                if in_chapter:
+                    parts.append(_CHAPTER_SECTION_CLOSE)
+                parts.append(_CHAPTER_SECTION_OPEN)
+                in_chapter = True
             if len(row) > 1:
                 parts.append(self.figure_row(row))
                 continue
@@ -372,11 +471,16 @@ tr.failed td {{ background: #fdecea; }} tr.flagged td {{ background: #fff8e1; }}
             parts.append(self.translated_block(block))
         if in_list:
             parts.append("</ul>")
+        if in_chapter:
+            parts.append(_CHAPTER_SECTION_CLOSE)
         body = "".join(parts)
-        if self._breaks_chapters(blocks):
-            body = body.replace(_CHAPTER_OPEN, _CHAPTER_BREAK_OPEN)
         title = document.source.file_name
-        return self._document(title, document.translation.target_lang_code, self._toc(body) + body)
+        return self._document(
+            title,
+            document.translation.target_lang_code,
+            self._toc(body) + body,
+            self._running_css(body),
+        )
 
     def _breaks_chapters(self, blocks: list[RenderBlock]) -> bool:
         """Return whether chapters start on a new page.

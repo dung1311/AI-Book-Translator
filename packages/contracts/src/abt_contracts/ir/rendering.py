@@ -1,6 +1,6 @@
 """Render settings schema."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -88,6 +88,19 @@ class RenderSettings(StrictModel):
             the book starts with one.
         chapter_break_min_pages: Average source pages per chapter from which every
             chapter starts on a new page.
+        list_bullet: Regex of a bullet sign, with the spaces after it, at the start of
+            a list item; the sign is removed and the list draws its own bullet.
+        list_number: Regex of a number or letter label at the start of a list item,
+            matched against the item HTML; the label is kept and the list draws no
+            bullet for the item.
+        attribution: Regex matching the start of a paragraph that attributes the
+            paragraph before it, such as ``—Author``; it stays on the page of that
+            paragraph.
+        running_style: Page footer of the book: ``book`` puts the page number and
+            chapter title at the outer bottom corner of left pages and the section title
+            and page number at the outer bottom corner of right pages, with only the
+            page number on the first page of a chapter; ``centered`` puts the current
+            heading at the top centre and the page number at the bottom centre.
         page: Page box settings.
         fonts: Font families.
         text: Body text metrics.
@@ -103,6 +116,10 @@ class RenderSettings(StrictModel):
     figure_row_gap_pt: Annotated[float, Field(ge=0.0)]
     toc_min_headings: Annotated[int, Field(ge=1)]
     chapter_break_min_pages: Annotated[float, Field(gt=0.0)]
+    list_bullet: str
+    list_number: str
+    attribution: str
+    running_style: Literal["book", "centered"]
     page: PageSettings
     fonts: FontSettings
     text: TextStyleSettings

@@ -442,3 +442,13 @@ Thiết kế ở `docs/design/phase-2/03-formatting-term-signals.md`.
 | Glossary khớp cả đuôi số nhiều theo `translation.yaml` → `term_suffixes` (tiếng Anh: `s`, `es`), khi chọn glossary cho batch, khi đếm, khi tìm đoạn bị ảnh hưởng; cụm nhấn mạnh được đưa về dạng gốc nếu dạng gốc có trong sách | Chỉ khớp nguyên văn (glossary "consumer" không áp dụng cho "consumers") |
 | Chưa làm: font code (IR chưa lưu loại font này, phải trích xuất lại sách); mẫu "Full Name (ABBR)" (DDIA: 108 lần khớp, phần lớn là tên hội nghị trong tài liệu tham khảo) | |
 | Kết quả trên DDIA: "consumer" từ 44 "người tiêu dùng" + 3 "người tiêu thụ" + 58 giữ tiếng Anh thành 123 "người tiêu thụ" + 11 giữ tiếng Anh; "lost update" từ 0 thành 34 lần dịch "cập nhật bị mất"; "follower" thống nhất "người theo dõi" (137). Cả cuốn 613 trang chạy 6 phút, 0 lỗi | |
+
+## Trình bày PDF giống sách in (15/12/2026)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| List item có ký hiệu đầu dòng trong chữ (•, ◦, –…) thì bỏ ký hiệu đó để danh sách tự vẽ; mục có nhãn số hoặc chữ (1., a), [34]) thì giữ nhãn gốc và không vẽ thêm. Mẫu nằm trong `render.yaml` (`list_bullet`, `list_number`); chỉ cần dựng lại PDF | Bỏ ký hiệu ở bước trích xuất (phải trích xuất lại mọi sách); đổi số gốc thành số tự đánh |
+| Footer kiểu sách in (`running_style: book`, mặc định): trang chẵn "số trang \| tên chương" căn trái, trang lẻ "tên mục \| số trang" căn phải, trang mở chương chỉ có số trang (nhóm trang `:nth(1 of chapter)` của WeasyPrint); kiểu cũ là `centered`. Số trang không trùng bản gốc vì bản dịch dài ngắn khác | Header ở giữa phía trên như trước |
+| Outline có Part chứa Chapter (DDIA): các mục dưới Part được nâng lên một cấp, nên Chapter là chương và Part là mục phân tách. Chỉ áp dụng khi con trực tiếp của Part có chữ "Chapter …"; PDF mẫu relativity (Part → "I. …") giữ nguyên cách cũ | Luôn nâng cấp mục dưới Part (làm cấp tiêu đề của relativity tụt từ 100% xuống 17%) |
+| Khi so tiêu đề với outline, bỏ chữ "Chapter n" ở đầu; dòng chỉ có "CHAPTER 2" được gộp vào tiêu đề chương ngay sau nó trên cùng trang. DDIA từ 8 lên 20 mục cấp chương (12 chương, 3 Part, phần đầu và cuối sách); bộ PDF mẫu giữ nguyên điểm | |
+| Hình ngay trước tiêu đề chương, ở cùng trang hoặc trang trước, mở đầu chương đó; đoạn bắt đầu bằng "—" (dòng tác giả) không bị tách khỏi đoạn trước (`attribution` trong `render.yaml`) | |

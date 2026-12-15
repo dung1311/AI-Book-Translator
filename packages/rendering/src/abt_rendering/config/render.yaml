@@ -15,6 +15,15 @@ figure_row_gap_pt: 12.0
 toc_min_headings: 3
 # Chapters start on a new page when they average at least this many source pages.
 chapter_break_min_pages: 4
+# A bullet sign written at the start of a list item is removed; the list draws its own.
+list_bullet: "^\\s*[\u2022\u25e6\u25aa\u25ab\u25cf\u25cb\u25a0\u25a1\u2023\u2043\u2013\u2014*-]\\s+"
+# A list item starting with a number or letter label keeps it and gets no extra bullet.
+list_number: "^\\s*(?:\\(?(?:[0-9]{1,3}|[A-Za-z]|[ivxlcIVXLC]{1,6})[.)]|\\[(?:<[^>]+>)*[0-9]{1,4}(?:<[^>]+>)*\\])\\s"
+# A paragraph starting with a dash attributes the one before it and stays on its page.
+attribution: "^\\s*[\u2014\u2015]\\s*\\S"
+# Page footer like a printed book (number and chapter on left pages, section and
+# number on right pages), or "centered" (heading at the top, number at the bottom).
+running_style: book
 
 page:
   size: A4
