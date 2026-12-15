@@ -234,7 +234,7 @@ services:
   worker-io:
     <<: *app
     command: ["abt-worker-io"]
-    mem_limit: 768m
+    mem_limit: 1536m
 
   searxng:
     image: searxng/searxng:2026.11.29-254cb8159

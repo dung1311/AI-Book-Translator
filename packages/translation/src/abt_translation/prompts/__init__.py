@@ -46,8 +46,15 @@ def select_glossary(entries: list[GlossaryEntry], items: list[Item]) -> list[Glo
         Entries found in at least one item text, in glossary order.
     """
     texts = [plain_text(item.text) for item in items]
+    folded = [text.casefold() for text in texts]
     return [
-        entry for entry in entries if any(term_pattern(entry.source).search(text) for text in texts)
+        entry
+        for entry in entries
+        if any(
+            term_pattern(entry.source).search(text)
+            for text, lowered in zip(texts, folded, strict=True)
+            if entry.source.casefold() in lowered
+        )
     ]
 
 

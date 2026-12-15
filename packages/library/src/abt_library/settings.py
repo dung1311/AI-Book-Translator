@@ -145,6 +145,8 @@ class JobSettings(StrictModel):
             which also bounds the delay before an activity sees a cancellation.
         retry: Retry policy of activities.
         wait_timeout_s: Longest wait of the API for a workflow result.
+        source_cache_size: Parsed source documents, and batch plans, kept in memory per
+            process.
     """
 
     worker_concurrency: dict[Literal["cpu", "gpu", "io"], PositiveInt]
@@ -157,6 +159,7 @@ class JobSettings(StrictModel):
     heartbeat_throttle_s: PositiveFloat
     retry: RetrySettings
     wait_timeout_s: PositiveFloat
+    source_cache_size: PositiveInt
 
 
 class RateLimitSettings(StrictModel):

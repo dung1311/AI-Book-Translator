@@ -1,6 +1,8 @@
 """Book rows, their source IR and the snapshots of their render IR."""
 
 import tempfile
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -109,13 +111,18 @@ def manual_translation(text: str) -> BlockTranslation:
 class BookStore:
     """Read and change books, publishing a library event after each change."""
 
-    def __init__(self, infra: Infrastructure) -> None:
+    def __init__(self, infra: Infrastructure, source_cache_size: int) -> None:
         """Create the store.
 
         Args:
             infra: Backing service clients.
+            source_cache_size: Parsed source documents kept in memory, least recently
+                used first out.
         """
         self._infra = infra
+        self._source_cache_size = source_cache_size
+        self._sources: OrderedDict[str, BookDocument] = OrderedDict()
+        self._sources_lock = threading.Lock()
 
     def get(self, book_id: str) -> Book:
         """Load a book.
@@ -158,9 +165,21 @@ class BookStore:
             ConflictError: If the book has not been extracted yet.
             SourceIrError: If the stored IR is invalid.
         """
-        if book.source_ir_key is None:
+        key = book.source_ir_key
+        if key is None:
             raise ConflictError(f"Book {book.id} has not been extracted yet")
-        return load_source_ir(self._infra.objects.path(book.source_ir_key))
+        with self._sources_lock:
+            document = self._sources.get(key)
+            if document is not None:
+                self._sources.move_to_end(key)
+                return document
+        document = load_source_ir(self._infra.objects.path(key))
+        with self._sources_lock:
+            self._sources[key] = document
+            self._sources.move_to_end(key)
+            while len(self._sources) > self._source_cache_size:
+                self._sources.popitem(last=False)
+        return document
 
     def render_document(self, book: Book) -> RenderDocument:
         """Return the current render IR of a book.

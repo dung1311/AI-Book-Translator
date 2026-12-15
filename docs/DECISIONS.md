@@ -420,3 +420,12 @@ Số liệu: `docs/benchmarks/2026-11-26-table-structure.md`.
 | Nút "Đo mức song song": một request khởi động không tính, rồi gửi cùng một đoạn dịch ở mức 1, 2, 4… 32, dừng khi có lỗi hoặc tăng dưới 10%; gợi ý mức thấp nhất đạt trong 10% của tốc độ tốt nhất; không chờ khi bị 429. Đo được: OpenRouter tăng tới 32 (2 657 token/giây), Ollama gợi ý 1 (55,8 token/giây, mức 2 bằng mức 1) | Tự đặt mức song song khi lưu (người dùng nên thấy số đo trước khi đổi) |
 | Ollama giữ `OLLAMA_NUM_PARALLEL=1`: thử 4 slot cho nhận dạng bảng, 10 bảng DeepSeek-V3 mất 157,5 giây so với 159,5 giây khi 1 slot | 4 slot |
 | Nhận dạng bảng vẫn dùng Ollama tuần tự. Đo trên 10 bảng DeepSeek-V3: 159,5 giây, gần hết thời gian trích xuất (189 giây); bảng dài nhất 49 giây, thời gian tăng theo độ dài HTML trả về. vLLM bật đọc ảnh (bỏ `--language-model-only`) không khởi động được trên RTX 3060 12 GB: KV cache âm ở `gpu-memory-utilization` 0,8 và 0,85, kể cả khi giới hạn ảnh 1,6 triệu pixel và 2048 token mỗi bước. Đã hoàn tác thử nghiệm | vLLM đọc ảnh cho bảng (không đủ VRAM); Ollama 4 slot (không nhanh hơn); TensorRT-LLM (phải build engine riêng cho từng GPU, khó dựng trên WSL, chưa rõ hỗ trợ Qwen3.5 đọc ảnh; vLLM đã dùng CUDA graph và kernel AWQ Marlin) |
+
+## Hiệu năng dịch song song trong một worker (15/12/2026)
+
+| Quyết định | Phương án bị loại |
+| --- | --- |
+| Mỗi tiến trình giữ lại bản sách nguồn đã đọc và kết quả chia batch (`jobs.source_cache_size: 4`, loại cái dùng lâu nhất trước); các model IR đều `frozen` nên dùng chung an toàn. Trước đây batch nào cũng đọc lại toàn bộ sách và chia lại 4 222 đoạn. Thư viện `regex` nhả GIL ở mỗi lần gọi nên khi 16 luồng chạy cùng lúc thì chúng tranh nhau GIL: 16 batch tốn 101 giây CPU và 69–90 giây chạy | Chia batch lại trong mỗi activity; tách worker thành nhiều tiến trình |
+| Khi chọn glossary cho một batch, so chuỗi thường (đã `casefold`) trước rồi mới kiểm tra ranh giới từ bằng regex. 16 batch song song sau khi sửa: 7,9 giây, 1,3 giây CPU | Regex cho mọi cặp thuật ngữ và đoạn |
+| `worker-io` được 1 536 MB RAM thay vì 768 MB: khi 16 batch cloud chạy cùng lúc, worker này đã phải dùng thêm 318 MB swap | Giữ 768 MB |
+| Sách 613 trang "Designing Data-Intensive Applications" dịch bằng cloud: trích xuất 2 phút 13 giây, chuẩn bị 33 giây, 4 189 đoạn dịch, 0 lỗi, 13 đoạn cần xem lại. Sau khi sửa, khoảng 1 800 đoạn cuối dịch trong chưa đầy 4 phút | |

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from importlib import resources
@@ -67,6 +68,7 @@ from abt_orchestration import (
 )
 from abt_storage.models import BatchFailure, Book, Job, Render
 from abt_storage.outbox import add_events
+from abt_translation.batching import Batch
 from abt_translation.prompts import plain_text
 from abt_translation.translator import BatchOutcome, RunStats, Translator
 
@@ -162,6 +164,43 @@ class Activities:
         self._notes = notes
         self._proposals = ProposalStore(infra.sessions, books)
         self._work = settings.infrastructure.work_dir
+        self._plans: OrderedDict[tuple[str, tuple[str, ...] | None], list[Batch]] = OrderedDict()
+        self._plans_lock = threading.Lock()
+
+    def _plan(
+        self,
+        translator: Translator,
+        book: Book,
+        document: BookDocument,
+        block_ids: list[str] | None,
+    ) -> list[Batch]:
+        """Return the batches of a book's source document, or of selected blocks.
+
+        Plans are kept per source document and block selection, up to
+        ``jobs.source_cache_size`` of them, least recently used first out.
+
+        Args:
+            translator: Translator of the book.
+            book: Book whose source document is planned.
+            document: Source document of the book.
+            block_ids: Ids of the selected blocks, or ``None`` for every block.
+
+        Returns:
+            Batches in reading order.
+        """
+        key = (book.source_ir_key or book.id, None if block_ids is None else tuple(block_ids))
+        with self._plans_lock:
+            batches = self._plans.get(key)
+            if batches is not None:
+                self._plans.move_to_end(key)
+                return batches
+        batches = translator.plan(document, block_ids)
+        with self._plans_lock:
+            self._plans[key] = batches
+            self._plans.move_to_end(key)
+            while len(self._plans) > self._settings.jobs.source_cache_size:
+                self._plans.popitem(last=False)
+        return batches
 
     @activity.defn(name=Activity.SET_STATUS)
     def set_status(self, data: StatusUpdate) -> None:
@@ -432,7 +471,7 @@ class Activities:
         book = self._books.get(data.job.book_id)
         document = self._books.source_document(book)
         with self._translators.open(book) as translator:
-            batches = translator.plan(document, data.block_ids)
+            batches = self._plan(translator, book, document, data.block_ids)
         item_count = sum(len(batch.items) for batch in batches)
         if data.block_ids is not None:
             return Plan(batch_count=len(batches), item_count=item_count)
@@ -465,7 +504,7 @@ class Activities:
             _heartbeating(self._settings.jobs.heartbeat_interval_s),
             self._translators.open(book) as translator,
         ):
-            batch = translator.plan(document, data.block_ids)[data.index]
+            batch = self._plan(translator, book, document, data.block_ids)[data.index]
             outcome = translator.translate_batch(batch, use_cache=True)
             stats = translator.stats
         with self._infra.sessions.begin() as session:
@@ -528,6 +567,7 @@ class Activities:
     def _outcome(
         self,
         translator: Translator,
+        book: Book,
         document: BookDocument,
         job_id: str,
         block_ids: list[str] | None,
@@ -541,7 +581,7 @@ class Activities:
                 )
             }
         outcome = BatchOutcome()
-        for batch in translator.plan(document, block_ids):
+        for batch in self._plan(translator, book, document, block_ids):
             cached = translator.cached_outcome(batch)
             outcome.texts.update(cached.texts)
             for item in batch.items:
@@ -556,7 +596,7 @@ class Activities:
         document = self._books.source_document(book)
         with self._translators.open(book) as translator:
             rendered = translator.render_document(
-                document, self._outcome(translator, document, job.job_id, None)
+                document, self._outcome(translator, book, document, job.job_id, None)
             )
         with self._infra.sessions() as session:
             edits = manual_texts(session, book.id)
@@ -635,7 +675,7 @@ class Activities:
         book = self._books.get(data.job.book_id)
         document = self._books.source_document(book)
         with self._translators.open(book) as translator:
-            outcome = self._outcome(translator, document, data.job.job_id, data.block_ids)
+            outcome = self._outcome(translator, book, document, data.job.job_id, data.block_ids)
             results = translator.block_translations(document, data.block_ids, outcome)
         apply_retranslations(self._books, book.id, results, data.note, _workflow_id())
 
@@ -645,7 +685,7 @@ class Activities:
         book = self._books.get(data.job.book_id)
         document = self._books.source_document(book)
         with self._translators.open(book) as translator:
-            outcome = self._outcome(translator, document, data.job.job_id, data.block_ids)
+            outcome = self._outcome(translator, book, document, data.job.job_id, data.block_ids)
             results = translator.block_translations(document, data.block_ids, outcome)
         self._proposals.store(book.id, self._books.render_document(book), results, data.note)
 

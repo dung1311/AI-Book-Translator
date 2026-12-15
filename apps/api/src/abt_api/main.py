@@ -71,7 +71,7 @@ def build_services(settings: AppSettings, infra: Infrastructure, client: Client)
     Raises:
         RenderConfigError: If ``render.yaml`` is invalid.
     """
-    books_store = BookStore(infra)
+    books_store = BookStore(infra, settings.jobs.source_cache_size)
     profiles = ProfileStore(infra.sessions, settings)
     render_settings = load_render_settings(None)
     return Services(

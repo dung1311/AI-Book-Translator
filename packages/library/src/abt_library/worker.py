@@ -59,7 +59,7 @@ async def serve(settings: AppSettings, queue: TaskQueue) -> None:
     activities = Activities(
         settings,
         infra,
-        BookStore(infra),
+        BookStore(infra, settings.jobs.source_cache_size),
         translators,
         ExportService(load_render_settings(None), settings.render),
         NotesStore(infra.sessions),

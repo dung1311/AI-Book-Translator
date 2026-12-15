@@ -59,6 +59,8 @@ jobs:
     max_attempts: 5
   # Seconds the API waits for a single-block retranslation or an export render.
   wait_timeout_s: 900
+  # Parsed source documents and batch plans shared by the activities of one process.
+  source_cache_size: 4
 
 # Token buckets for cloud API calls, shared by every worker through Redis.
 rate_limit:
