@@ -16,6 +16,9 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 - **15/12/2026:**
   - vLLM: service `vllm` (profile `gpu-vllm`), benchmark gấp 4.5 lần Ollama, `batch_concurrency` theo runtime, đổi runtime thì sách local đổi model theo. Mặc định vẫn Ollama; container vLLM đang tắt, model đã tải ở `models/huggingface`.
+  - Màn duyệt: khung bên phải có tab Thuật ngữ, Xưng hô, Văn phong.
+  - Tách batch trước khi gửi khi ước lượng prompt + trả lời vượt context window.
+  - Trang có lớp chữ hỏng (lỗi mã hóa font) được làm phẳng thành ảnh rồi OCR.
   - Tiêu đề viết hoa toàn bộ dịch qua dạng chữ thường; sửa tên cặp thẻ bị model đổi; bản dịch mất định dạng giờ được ghi cache (trước đó bị tính là lỗi khi dịch cả cuốn).
   - Chia chương: nhận diện chương/mục từ outline PDF hoặc số đánh mục; PDF có `h1`/`h2`/`h3`, mục lục phân cấp, chương dài sang trang mới; dịch theo chương, thư viện hiện "Chương i/n", `continue-as-new` ở ranh giới chương.
   - "Trích xuất lại từ PDF…": trích xuất lại sách cũ, chuyển bản sửa tay sang block mới cùng nội dung.
@@ -53,7 +56,7 @@ Người dùng yêu cầu bỏ quy trình duyệt của `AGENTS.md` và "build p
 
 ## Việc tiếp theo
 
-1. Còn lại: công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), CJK/RTL, đo chi phí cloud (cần key thật), OCR trên bản scan thật (nghiêng, nhiễu).
+1. Còn lại: đo chi phí cloud (người dùng sẽ gửi API key), công thức → LaTeX bằng VLM (đã quyết định giữ ảnh, xem DECISIONS), OCR theo vùng (hiện theo trang), lọc thuật ngữ theo số chương, CJK/RTL, đo chi phí cloud (cần key thật), OCR trên bản scan thật (nghiêng, nhiễu).
 2. Người dùng dùng thử và duyệt quyết định.
 
 ## Câu mở đầu gợi ý cho phiên mới
