@@ -64,7 +64,7 @@ Chia theo 6 giai đoạn của lộ trình. Mỗi giai đoạn kết thúc bằn
 - [x] Bộ PDF mẫu có đáp án: 6 fixture sinh từ sách public domain (1 cột, 2 cột, A6, footnote/danh sách/bảng/hình/công thức, bản scan), đáp án đúng tuyệt đối; `scripts/generate-fixtures.sh`, `scripts/evaluate-extraction.sh` (`docs/benchmarks/2026-12-15-extraction-fixtures.md`, 15/12/2026). Chưa đủ 30–50 PDF
 - [x] Đo text completeness, độ đúng reading order, ghép đoạn, heading, footnote, hình/bảng/công thức, header lọt vào thân bài (`abt-extract evaluate`, 15/12/2026)
 - [ ] Fixture có sách nhiều sơ đồ và sách tiếng Trung, tiếng Nhật (đã có mẫu tạo từ Cuồng nhân nhật ký, Rashomon, Kalila wa Dimna, Sáng thế ký trong thư mục tạm, chưa đưa vào fixture)
-- [ ] Viết ADR-014 (Docling cho layout), dẫn chứng bằng so sánh với heuristic gutter ở Feature 1.1 và kết quả trên fixture
+- [x] Viết ADR-014 (Docling cho layout): `docs/adr/ADR-014-extraction-docling-pymupdf-ocr.md` (16/12/2026)
 - [ ] Nếu Heron yếu với sách CJK: thử PP-DocLayout làm layout model thay thế
 
 ### Ý tưởng để sau (chưa quyết, ghi 27/11/2026)
@@ -300,7 +300,7 @@ Cài đặt
 - [x] Postgres khởi động lại (`docs/drills/2026-12-12-postgres-redis.md`)
 
 ### Tài liệu và CI
-- [ ] ADR cho mọi quyết định lớn
+- [x] ADR cho mọi quyết định lớn: `docs/adr/` (ADR-001 đến ADR-020, mục lục trong `docs/adr/README.md`) (16/12/2026)
 - [x] CI chạy `uv run pytest`: unit test trong `packages/*/tests` (bảng HTML, ghép chữ và code, khôi phục code/chữ hoa/LaTeX, ISBN, viết tắt, thứ tự thuật ngữ, đọc reply) và integration `tests/integration` (Translator với provider giả: dịch, giữ code, thử lại khi reply hỏng, mất footnote, kiểm tra số, cache) (16/12/2026)
 - [ ] End-to-end qua API và worker với provider giả (cần stack Docker; chưa làm)
 - [x] README có sơ đồ kiến trúc (mermaid, 12/12/2026)
