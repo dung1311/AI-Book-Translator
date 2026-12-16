@@ -379,7 +379,7 @@ telemetry:
   gpu_metrics_queues: [cpu]
 
 # System page: web UIs of backing services (opened by the browser at `url`, checked by
-# the API at `probe_url`) and the Grafana dashboards embedded on the page.
+# the API at `probe_url`).
 system:
   links:
     - key: grafana
@@ -402,14 +402,6 @@ system:
       description: Trình duyệt file của kho lưu trữ S3
       url: "${ABT_S3_FILER_PUBLIC_URL}"
       probe_url: http://s3:8888/
-  grafana_link: grafana
-  dashboards:
-    - {uid: abt-overview, label: Tổng quan}
-    - {uid: abt-pipeline, label: Pipeline}
-    - {uid: abt-inference, label: Inference}
-    - {uid: abt-system, label: Hệ thống}
-    - {uid: abt-kafka, label: Kafka}
-  dashboard_query: "kiosk&refresh=30s"
   probe_timeout_s: 3
 
 # Concurrency probe of the Settings page: the same translation request is sent at each

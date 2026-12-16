@@ -478,21 +478,10 @@ class SystemLinkOut(BaseModel):
     up: bool
 
 
-class DashboardOut(BaseModel):
-    """Grafana dashboard offered for embedding."""
-
-    uid: str
-    label: str
-
-
 class SystemLinksOut(BaseModel):
-    """Service web UIs and the Grafana dashboards to embed."""
+    """Web UIs of backing services."""
 
     links: list[SystemLinkOut]
-    grafana_url: str
-    grafana_up: bool
-    dashboards: list[DashboardOut]
-    dashboard_query: str
 
 
 class StorageGroupOut(BaseModel):

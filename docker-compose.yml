@@ -384,7 +384,6 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_SECURITY_ALLOW_EMBEDDING: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/abt-dashboards/overview.json
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d
       ALERTS_TOKEN: ${ALERTS_TOKEN:?}

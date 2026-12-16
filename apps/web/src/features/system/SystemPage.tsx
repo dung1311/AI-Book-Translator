@@ -1,9 +1,9 @@
-/** System screen: service status, embedded Grafana dashboards and object storage usage. */
+/** System screen: service status and object storage usage. */
 
 import { ChevronDown, ChevronRight, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type Storage, type StorageFile, type SystemLinks } from "../../api/client";
-import { Segmented, errorText, useToast } from "../../components/ui";
+import { errorText, useToast } from "../../components/ui";
 import { formatBytes, formatDateTime, formatNumber } from "../../lib/format";
 
 const UPLOADS_GROUP = "uploads";
@@ -47,33 +47,6 @@ function Services({ links, onRefresh }: { links: SystemLinks; onRefresh: () => v
           </div>
         ))}
       </div>
-    </section>
-  );
-}
-
-function Dashboards({ links }: { links: SystemLinks }) {
-  const [uid, setUid] = useState(links.dashboards[0].uid);
-  const url = `${links.grafana_url}/d/${uid}?${links.dashboard_query}`;
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h2 className="card-title">Giám sát</h2>
-        <a className="btn btn-secondary btn-sm" href={url} target="_blank" rel="noreferrer">
-          <ExternalLink size={15} /> Mở trong Grafana
-        </a>
-      </div>
-      <Segmented
-        value={uid}
-        onChange={setUid}
-        options={links.dashboards.map((item) => ({ value: item.uid, label: item.label }))}
-      />
-      {!links.grafana_up ? (
-        <div className="muted dashboard-off">
-          Grafana không chạy. Bật bằng <code>docker compose --profile observability up -d lgtm</code>.
-        </div>
-      ) : (
-        <iframe className="dashboard-frame" title="Grafana" src={url} />
-      )}
     </section>
   );
 }
@@ -167,9 +140,8 @@ export function SystemPage() {
   return (
     <main className="page">
       <h1 className="page-title">Hệ thống</h1>
-      <p className="page-sub">Trạng thái các dịch vụ, dashboard giám sát và dung lượng kho lưu trữ.</p>
+      <p className="page-sub">Trạng thái các dịch vụ và dung lượng kho lưu trữ. Dashboard giám sát mở trong Grafana.</p>
       {links && <Services links={links} onRefresh={loadLinks} />}
-      {links && <Dashboards links={links} />}
       {storage && <StorageCard storage={storage} onRefresh={loadStorage} />}
     </main>
   );

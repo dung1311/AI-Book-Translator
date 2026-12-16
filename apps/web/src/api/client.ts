@@ -250,10 +250,6 @@ export interface SystemLink {
 
 export interface SystemLinks {
   links: SystemLink[];
-  grafana_url: string;
-  grafana_up: boolean;
-  dashboards: { uid: string; label: string }[];
-  dashboard_query: string;
 }
 
 export interface StorageGroup {

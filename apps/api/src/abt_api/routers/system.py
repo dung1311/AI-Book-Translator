@@ -13,7 +13,6 @@ from sqlalchemy import select
 
 from abt_api.container import Services, services
 from abt_api.schemas import (
-    DashboardOut,
     StorageFileOut,
     StorageGroupOut,
     StorageOut,
@@ -45,16 +44,12 @@ async def _reachable(client: httpx.AsyncClient, url: str) -> bool:
 
 @router.get("/links")
 async def links(app: ServicesDep) -> SystemLinksOut:
-    """Return the web UIs of backing services, each with whether it is up, and the
-    Grafana dashboards to embed."""
+    """Return the web UIs of backing services, each with whether it is up."""
     system = app.settings.system
     async with httpx.AsyncClient(timeout=system.probe_timeout_s) as client:
         states = await asyncio.gather(
             *(_reachable(client, link.probe_url) for link in system.links)
         )
-    grafana = next(
-        index for index, link in enumerate(system.links) if link.key == system.grafana_link
-    )
     return SystemLinksOut(
         links=[
             SystemLinkOut(
@@ -66,10 +61,6 @@ async def links(app: ServicesDep) -> SystemLinksOut:
             )
             for link, up in zip(system.links, states, strict=True)
         ],
-        grafana_url=system.links[grafana].url.rstrip("/"),
-        grafana_up=states[grafana],
-        dashboards=[DashboardOut(uid=item.uid, label=item.label) for item in system.dashboards],
-        dashboard_query=system.dashboard_query,
     )
 
 

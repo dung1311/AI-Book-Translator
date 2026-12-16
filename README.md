@@ -1,295 +1,322 @@
 # AI Book Translator
 
-Ứng dụng dịch sách PDF từ một ngôn ngữ bất kỳ sang tiếng Việt bằng AI, chạy hoàn toàn trên máy cá nhân. Hệ thống trích xuất cấu trúc sách từ PDF, dịch theo ngữ cảnh với glossary và translation memory, rồi dựng lại thành một PDF tiếng Việt mới, dễ đọc.
+Ứng dụng dịch sách PDF sang tiếng Việt bằng AI, chạy trên máy cá nhân. Hệ thống đọc cấu trúc sách từ PDF (chương, đoạn, bảng, hình, footnote, code), tìm hiểu cuốn sách, dựng glossary và bảng xưng hô, dịch theo ngữ cảnh, rồi dàn trang lại thành một PDF tiếng Việt kiểu sách in.
 
-## Tính năng chính
+Ví dụ đo thực tế: *Pro Git* 501 trang dịch hết trong khoảng 5 phút 40 giây với model cloud DeepSeek qua OpenRouter, tốn khoảng 0,07 USD (`docs/benchmarks/2026-12-15-progit-500-pages.md`).
 
-- Upload PDF có text layer, chọn ngôn ngữ nguồn và thể loại sách (kỹ thuật hoặc văn học).
-- Trích xuất chương, mục, đoạn văn, bảng, footnote bằng layout model; giữ lại ảnh và hình vẽ (sơ đồ, biểu đồ); xử lý sách nhiều cột và nhiều hệ chữ.
-- Tự tra cứu web để hiểu bối cảnh cuốn sách (tóm tắt, nhân vật, quan hệ, tên đã có bản Việt).
-- Dịch theo đoạn, có tóm tắt sách và chương, glossary, bảng xưng hô nhân vật và translation memory, tất cả sinh và duyệt tự động.
-- Chọn model local (Ollama, vLLM) hoặc cloud API; đổi provider ngay khi job đang chạy.
-- Tạm dừng, tiếp tục, hủy job; resume sau lỗi mà không dịch lại đoạn đã xong.
-- Duyệt cuối: PDF gốc bên trái, bản dịch bên phải. Rê chuột vào một đoạn thì đoạn tương ứng bên kia sáng lên; chuột phải để sửa tại chỗ, dịch lại, hoặc đổi cách dịch một thuật ngữ trong toàn sách (chỉ dịch lại các đoạn bị ảnh hưởng).
-- Render PDF tiếng Việt theo kiểu reflow, nhiều profile dàn trang, kiểm tra lỗi font và bố cục.
-- Theo dõi tiến độ realtime, chi phí token và tình trạng hệ thống qua dashboard.
+## Tính năng
 
-## Giao diện
+- **Trích xuất PDF có text layer:** layout model Heron (Docling) nhận vùng và thứ tự đọc; PyMuPDF lấy chữ và kiểu chữ (đậm, nghiêng, code, link); bảng đọc bằng VLM local và đối chiếu với text layer; hình và công thức giữ dạng ảnh cắt từ PDF gốc; footnote, mục lục, tiêu đề chương và mục được nhận ra. Trang scan hoặc text layer hỏng được OCR.
+- **Chuẩn bị trước khi dịch:** tra web (SearXNG, theo tên sách hoặc ISBN) để viết ghi chú về cuốn sách; tóm tắt sách và từng chương; sinh glossary từ mẫu văn bản, chữ được nhấn mạnh và các chữ viết tắt sách tự định nghĩa, rồi rà soát cả glossary một lượt; với sách văn học còn có hồ sơ nhân vật, bảng xưng hô và văn phong.
+- **Dịch theo lô:** mỗi lô kèm tóm tắt, glossary, xưng hô và translation memory; giữ nguyên code inline, LaTeX và chữ viết hoa đặc biệt; kiểm tra reply (thiếu đoạn, mất footnote, mất số với sách kỹ thuật) và tự thử lại; cache theo toàn bộ đầu vào nên chạy lại không tốn thêm token.
+- **Chọn model:** Ollama hoặc vLLM local, hoặc cloud API tương thích OpenAI (OpenRouter, OpenAI…); đổi model ngay khi job đang chạy; tự dò mức song song phù hợp.
+- **Điều khiển job:** tạm dừng, tiếp tục, huỷ, trích xuất lại, dịch lại; lỗi giữa chừng resume mà không dịch lại phần đã xong.
+- **Duyệt bản dịch:** PDF gốc bên trái, bản dịch bên phải, rê chuột đồng bộ hai bên; sửa tại chỗ, dịch lại một đoạn, đổi cách dịch một thuật ngữ trong cả sách (chỉ dịch lại các đoạn bị ảnh hưởng, xem trước dạng diff).
+- **Xuất PDF:** dàn trang bằng WeasyPrint với nhiều kiểu và khổ giấy, footnote cuối trang, mục lục, kiểm tra lỗi font và bố cục.
+- **Vận hành:** tiến độ realtime qua SSE, thông báo khi xong hoặc lỗi, thống kê token và chi phí, dashboard và cảnh báo trên Grafana.
 
-Thiết kế nằm ở page **v2** trong file Figma [AI-Book-Translator](https://www.figma.com/design/Z4o7zYX7xfDN2W4rbNkci2/AI-Book-Translator).
+## Kiến trúc
 
-| Màn hình | Dùng để |
-| --- | --- |
-| Thư viện | Danh sách sách, tiến độ, tạm dừng và tải PDF ngay trên từng dòng |
-| Hộp thoại Thêm sách | Chọn PDF, ngôn ngữ nguồn, thể loại, model, tùy chọn tra cứu web và duyệt trước |
-| Duyệt bản dịch | Đối chiếu PDF gốc với bản dịch, rê chuột đồng bộ, menu chuột phải, sửa tại chỗ, đổi thuật ngữ toàn sách |
-| Hộp thoại Xuất PDF | Xem kết quả kiểm tra, chọn kiểu dàn trang và khổ giấy, xuất PDF |
-| Cài đặt | Kết nối AI local, Cloud API, model mặc định |
-
-## Kiến trúc tổng quan
+### Tổng quan hệ thống
 
 ```mermaid
 flowchart LR
     user([Người dùng]) --> web[Web UI<br/>React + Vite]
     web -->|REST, SSE| api[API<br/>FastAPI]
-    grafana[Grafana<br/>cảnh báo] -->|webhook| api
+    lgtm -->|cảnh báo, webhook| api
     api -->|start, signal| temporal[(Temporal)]
 
     subgraph workers[Worker theo hàng đợi Temporal]
-        cpu[worker-cpu<br/>extract: Docling + Heron, VLM bảng<br/>render: WeasyPrint, QA]
+        cpu[worker-cpu<br/>trích xuất, render PDF]
         gpu[worker-gpu<br/>dịch bằng model local]
-        io[worker-io<br/>chuẩn bị: tra web, ghi chú dịch<br/>dịch bằng cloud API, trạng thái job]
+        io[worker-io<br/>tra web, chuẩn bị,<br/>dịch bằng cloud API]
     end
     temporal --> cpu & gpu & io
-    gpu --> ollama[Ollama / vLLM]
-    cpu --> ollama
+    cpu -->|đọc bảng| ollama[Ollama / vLLM]
+    gpu --> ollama
     io --> cloud[Cloud API<br/>OpenAI-compatible]
     io --> searxng[SearXNG]
 
-    subgraph storage[Lưu trữ dùng chung]
-        pg[(Postgres + pgvector<br/>sách, bản dịch, outbox)]
-        s3[(S3: SeaweedFS<br/>PDF, IR, ảnh, bản xuất)]
-        redis[(Redis<br/>tiến độ, thông báo, rate limit)]
+    subgraph storage[Lưu trữ]
+        pg[(Postgres + pgvector<br/>sách, job, cache, glossary, outbox)]
+        s3[(SeaweedFS S3<br/>PDF, IR snapshot, ảnh, bản xuất)]
+        redis[(Redis<br/>sự kiện SSE, thông báo, rate limit)]
     end
     api & cpu & gpu & io --- storage
 
-    pg -->|outbox| relay[Outbox relay]
-    relay --> kafka[(Kafka x3)]
-    kafka --> consumers[Consumers<br/>audit-log, cost-meter,<br/>tm-indexer, notifier]
+    pg -->|outbox| relay[outbox-relay]
+    relay --> kafka[(Kafka x3, KRaft)]
+    kafka --> consumers[audit-log, cost-meter,<br/>tm-indexer, notifier]
     consumers --> pg
-    consumers -->|thông báo| redis
-    consumers -->|embedding| ollama
+    consumers --> redis
 
     api & workers & relay & consumers -.->|OTLP| lgtm[Grafana LGTM<br/>metric, trace, log]
 ```
 
-- **Luồng một cuốn sách:** API tạo workflow trong Temporal, gồm các bước extract → chuẩn bị (tóm tắt, thuật ngữ, xưng hô) → dịch theo lô → render. Mỗi activity chạy trên hàng đợi hợp với nó: CPU/GPU cho extract và render, GPU cho dịch bằng model local, IO cho cloud API và tra web.
-- **Sự kiện:** mọi thay đổi được ghi vào bảng `outbox` trong cùng transaction. Relay đẩy chúng lên Kafka, rồi các consumer ghi audit log, tính chi phí token, đưa bản sửa tay vào translation memory (pgvector) và gửi thông báo.
-- **Web cập nhật realtime** qua SSE từ Redis stream. Cảnh báo từ Grafana đi qua `POST /api/alerts` vào cùng luồng thông báo.
+### Pipeline dịch một cuốn sách
 
-## Công nghệ sử dụng
+```mermaid
+flowchart TD
+    upload[Upload PDF] --> extract
 
-### Ứng dụng
+    subgraph extract[1. Trích xuất - worker-cpu]
+        direction TB
+        scan[Phát hiện trang scan, text layer hỏng<br/>OCR khi cần] --> layout[Layout Heron trên GPU<br/>theo lô trang]
+        layout --> text[Chữ và kiểu chữ từ PyMuPDF<br/>đậm, nghiêng, code, link, footnote]
+        text --> tables[Bảng: VLM qwen3.5:9b trả HTML<br/>đối chiếu với text layer]
+        tables --> structure[Nối đoạn qua trang, số trang,<br/>chương, mục, mục lục]
+    end
 
-| Công nghệ | Dùng để |
+    extract --> ir[(IR nguồn trên S3)]
+    ir --> prepare
+
+    subgraph prepare[2. Chuẩn bị - worker-io]
+        direction TB
+        research[Tra web theo tên sách, ISBN] --> brief[Ghi chú sách: tóm tắt, nhân vật, văn phong]
+        brief --> summary[Tóm tắt từng chương]
+        summary --> glossary[Glossary: model đọc mẫu, chữ nhấn mạnh, viết tắt<br/>lọc, đếm, dịch, rà soát cả glossary]
+        glossary --> address[Xưng hô giữa nhân vật<br/>sách văn học]
+    end
+
+    prepare --> review{Duyệt ghi chú<br/>trước khi dịch?}
+    review -->|có| wait[Chờ người dùng sửa và xác nhận]
+    review -->|không| translate
+    wait --> translate
+
+    subgraph translate[3. Dịch theo lô - worker-gpu hoặc worker-io]
+        direction TB
+        batch[Gom đoạn thành lô, kèm tóm tắt,<br/>glossary, xưng hô, translation memory] --> cache{Có trong cache?}
+        cache -->|có| reuse[Dùng lại]
+        cache -->|không| llm[Gọi model]
+        llm --> check[Kiểm tra reply: thiếu đoạn, footnote,<br/>số, code; thử lại khi hỏng]
+    end
+
+    translate --> render
+
+    subgraph render[4. Render - worker-cpu]
+        direction TB
+        html[HTML + CSS Paged Media] --> pdf[WeasyPrint xuất PDF]
+        pdf --> qa[Kiểm tra font, bố cục]
+    end
+
+    render --> done[PDF tiếng Việt<br/>duyệt, sửa, xuất lại]
+```
+
+- Pipeline là một workflow Temporal. Mỗi bước là activity trên hàng đợi phù hợp (`cpu`, `gpu`, `io`), có retry, tạm dừng, tiếp tục và đổi model bằng signal. Phần dịch dùng `continue-as-new` theo chương để lịch sử workflow không phình to.
+- Mọi thay đổi dữ liệu ghi kèm event vào bảng `outbox` trong cùng transaction. `outbox-relay` đẩy event lên Kafka, các consumer ghi audit log, tính chi phí token, đưa bản sửa tay vào translation memory (pgvector, embedding `qwen3-embedding:0.6b`) và gửi thông báo.
+- Nội dung sách nằm trong các IR snapshot bất biến trên S3; Postgres giữ con trỏ tới snapshot hiện tại cùng cache bản dịch, glossary, lịch sử sửa và outbox.
+- Lý do của từng lựa chọn kiến trúc nằm trong `docs/adr/` (ADR-001 đến ADR-020).
+
+## Công nghệ
+
+| Lớp | Công nghệ |
 | --- | --- |
-| React + Vite | Giao diện web: thư viện, thêm sách, duyệt và sửa bản dịch, xuất PDF, cài đặt |
-| pdf.js | Hiển thị PDF gốc trong màn duyệt và vẽ khung từng đoạn theo tọa độ trích xuất |
-| Python 3.12 | Ngôn ngữ cho toàn bộ backend và worker |
-| FastAPI | REST API và luồng SSE đẩy tiến độ xuống UI |
-| Pydantic | Định nghĩa schema dữ liệu, IR và event dùng chung |
-| SQLAlchemy + Alembic | Truy cập Postgres và migration schema |
+| Giao diện | React 19, Vite, TypeScript, pdf.js, SSE |
+| Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy + Alembic, uv workspace |
+| Điều phối | Temporal (3 hàng đợi `cpu`, `gpu`, `io`) |
+| Sự kiện | Apache Kafka 3 node KRaft, transactional outbox, DLQ |
+| Lưu trữ | PostgreSQL + pgvector, SeaweedFS (S3), Redis |
+| Trích xuất PDF | Docling (layout Heron), PyMuPDF, RapidOCR (PP-OCR), VLM `qwen3.5:9b` cho bảng |
+| AI | Ollama hoặc vLLM local; cloud API tương thích OpenAI (mặc định dùng OpenRouter) |
+| Nghiên cứu sách | SearXNG tự host, trafilatura |
+| Render | HTML + CSS Paged Media, WeasyPrint, font Noto |
+| Observability | OpenTelemetry, Grafana LGTM (Prometheus, Tempo, Loki, Grafana) |
+| Hạ tầng | Docker Compose, WSL2, NVIDIA Container Toolkit, GitHub Actions |
+| Kiểm thử | pytest (unit trong từng package, integration với provider giả) |
 
-### Điều phối và truyền tin
+## Cài đặt
 
-| Công nghệ | Dùng để |
+### Yêu cầu
+
+| Thành phần | Yêu cầu |
 | --- | --- |
-| Temporal | Điều phối pipeline dịch sách: workflow, retry, pause/resume, task queue cpu/gpu/io |
-| Apache Kafka (3 broker, KRaft) | Phát domain event cho các consumer: tính chi phí, cập nhật translation memory, audit, thông báo |
-| Transactional outbox | Ghi event cùng transaction với dữ liệu, relay đẩy lên Kafka |
-| Redis | Rate limit gọi cloud API, stream tiến độ realtime, cache glossary và tóm tắt chương |
+| Hệ điều hành | Linux, hoặc Windows 11 với WSL2 (đã dùng Ubuntu 24.04) |
+| GPU | NVIDIA, tối thiểu 12 GB VRAM (đã chạy trên RTX 3060 12 GB) |
+| RAM | Khuyến nghị 24 GB cho WSL (`.wslconfig`: `memory=24GB`, `swap=8GB`) |
+| Ổ đĩa | Khoảng 25 GB cho image, model và dữ liệu |
+| Phần mềm | Docker Desktop (WSL2 backend) hoặc Docker Engine + NVIDIA Container Toolkit; `uv`; Ollama trên máy chủ (chỉ để tải model); Node 22 + pnpm (chỉ khi phát triển giao diện) |
 
-### Lưu trữ
+### Các bước
 
-| Công nghệ | Dùng để |
-| --- | --- |
-| PostgreSQL | Lưu tài liệu, block, bản dịch, job, glossary, outbox |
-| pgvector | Tìm đoạn tương tự cho translation memory |
-| SeaweedFS (S3) | Lưu PDF gốc, ảnh trích xuất, IR snapshot, PDF đầu ra |
-
-### Xử lý PDF
-
-| Công nghệ | Dùng để |
-| --- | --- |
-| Docling (layout model Heron) | Nhận diện vùng (chữ, tiêu đề, bảng, hình, công thức, caption…) và thứ tự đọc |
-| TableFormer (trong Docling) | Nhận diện cấu trúc bảng |
-| PyMuPDF | Lấy chữ và kiểu chữ trong từng vùng, lấy ảnh gốc, render vùng hình vẽ thành PNG |
-| PaddleOCR | OCR cho vùng có text layer hỏng hoặc thiếu |
-| PP-DocLayout | Layout model thay thế khi cần (sách tiếng Trung, tiếng Nhật) |
-| Pillow, OpenCV | Xử lý ảnh, vẽ ảnh debug |
-| WeasyPrint hoặc Typst | Dàn trang và xuất PDF tiếng Việt |
-| Noto Serif, Noto Sans, Noto Sans Mono | Font hiển thị tiếng Việt |
-
-### AI
-
-| Công nghệ | Dùng để |
-| --- | --- |
-| vLLM | Chạy model local khi dịch cả cuốn (batch, nhiều request đồng thời) |
-| Ollama | Chạy model local khi phát triển và thử prompt |
-| Model 7–8B quantize 4-bit (AWQ, GGUF) | Dịch bằng GPU RTX 3060 12GB |
-| Cloud API tương thích OpenAI | Dịch bằng model cloud |
-| BGE-M3 | Tạo embedding đa ngôn ngữ cho translation memory |
-
-### Nghiên cứu sách và xử lý văn bản
-
-| Công nghệ | Dùng để |
-| --- | --- |
-| SearXNG | Tìm kiếm web tự host để nghiên cứu thông tin về cuốn sách |
-| trafilatura | Lấy nội dung chính từ trang web |
-| pyahocorasick | Tìm và đếm thuật ngữ, tên nhân vật trên toàn văn |
-| Simplemma | Lemmatize cho ngôn ngữ biến đổi hình thái |
-| Từ điển Hán-Việt | Chuyển tên tiếng Trung sang âm Hán-Việt |
-
-### Observability
-
-| Công nghệ | Dùng để |
-| --- | --- |
-| OpenTelemetry | Trace xuyên suốt API, workflow, worker, Kafka |
-| Prometheus | Thu thập metrics |
-| Loki | Lưu log |
-| Tempo | Lưu trace |
-| Grafana | Dashboard pipeline, inference, Kafka, chi phí, hệ thống |
-
-### Hạ tầng và kiểm thử
-
-| Công nghệ | Dùng để |
-| --- | --- |
-| Docker Compose | Chạy toàn bộ hệ thống, chia profile `kafka`, `observability`, `gpu-ollama`, `gpu-vllm`, `full` |
-| WSL2 + NVIDIA Container Toolkit | Môi trường chạy trên Windows, dùng GPU trong container |
-| pytest | Unit test và integration test |
-| Testcontainers | Dựng Postgres, Redis, Kafka thật trong test |
-| Temporal test environment | Test workflow với time-skipping |
-| GitHub Actions | CI chạy test và end-to-end với provider giả |
-
-## Chạy dự án
-
-### Kiểm tra PDF (CLI)
+**1. Lấy mã nguồn và cài dependency Python** (dùng để tải model và chạy CLI):
 
 ```bash
+git clone <repo> ai-book-translator && cd ai-book-translator
 uv sync
-
-# Tải model layout Heron một lần (khoảng 330 MB), dùng offline về sau
-uv run docling-tools models download layout -o models/docling
-
-# Tải model OCR cho sách scan (khoảng 140 MB, có kiểm tra SHA-256)
-scripts/download-ocr-models.sh
-
-uv run abt-extract inspect book.pdf --out ./output [--config ngưỡng.yaml]
-
-# Vẽ vùng layout model lên từng trang: ./output/layout/page-001.png, ...
-uv run abt-extract layout book.pdf --out ./output [--config ngưỡng.yaml]
-
-# Trích block theo thứ tự đọc: ./output/source.ir.json
-# Bảng được nhận diện bằng VLM: cần Ollama đang chạy và đã có model (ollama pull qwen3.5:9b)
-uv run abt-extract extract book.pdf --out ./output [--config ngưỡng.yaml]
 ```
 
-Ngưỡng, cấu hình model và tham số vẽ ảnh (mục `preview`) nằm trong `packages/extraction/src/abt_extraction/config/inspection.yaml` (`layout.device` mặc định là `cuda`; đổi sang `cpu` nếu máy không có GPU NVIDIA).
-
-### Ứng dụng web (Docker Compose)
-
-Cần Docker có NVIDIA runtime (Docker Desktop + WSL2 hoặc NVIDIA Container Toolkit), model layout đã tải vào `models/docling` và model OCR vào `models/rapidocr` như trên, và các model Ollama `qwen3.5:9b` (dịch) và `qwen3-embedding:0.6b` (translation memory) đã có trên máy (container `ollama` dùng lại thư mục model của máy, đặt ở `OLLAMA_MODELS_DIR`).
+**2. Tải model trích xuất** vào thư mục `models/` (container dùng lại, không tải lại):
 
 ```bash
-cp .env.example .env      # điền mật khẩu Postgres, secret S3, SearXNG, GRAFANA_ADMIN_PASSWORD, ALERTS_TOKEN (ví dụ: openssl rand -hex 24) và KAFKA_CLUSTER_ID
+uv run docling-tools models download layout -o models/docling   # layout Heron, khoảng 330 MB
+scripts/download-ocr-models.sh                                    # OCR, khoảng 140 MB, có kiểm tra SHA-256
+```
+
+**3. Tải model Ollama** cho đọc bảng, dịch local và translation memory:
+
+```bash
+ollama pull qwen3.5:9b
+ollama pull qwen3-embedding:0.6b
+```
+
+Container `ollama` đọc thẳng thư mục model của máy chủ, khai báo bằng `OLLAMA_MODELS_DIR` trong `.env` (mặc định `/usr/share/ollama/.ollama/models`).
+
+**4. Tạo file cấu hình `.env`:**
+
+```bash
+cp .env.example .env
+```
+
+Thay mọi giá trị `change-me`:
+
+| Biến | Cách tạo |
+| --- | --- |
+| `POSTGRES_PASSWORD`, `S3_SECRET_KEY`, `SEARXNG_SECRET`, `GRAFANA_ADMIN_PASSWORD`, `ALERTS_TOKEN` | `openssl rand -hex 24` |
+| `KAFKA_CLUSTER_ID` | `python3 -c "import uuid,base64;print(base64.urlsafe_b64encode(uuid.uuid4().bytes).decode().rstrip('='))"` |
+| `COMPOSE_PROFILES` | Mặc định `gpu-ollama,kafka,observability`; bỏ `kafka` thì sách vẫn dịch được, event chờ trong `outbox` |
+
+Không commit `.env`.
+
+**5. Build và chạy:**
+
+```bash
 docker compose up -d --build
-docker compose exec ollama ollama pull qwen3-embedding:0.6b   # lần đầu
 ```
 
-`COMPOSE_PROFILES` trong `.env` chọn phần chạy kèm: `gpu-ollama` (model local), `kafka` (đường event) và `observability` (Grafana, Prometheus, Tempo, Loki). Bỏ `kafka` thì sách vẫn dịch được; event chờ trong bảng `outbox` tới khi bật lại.
+Lần đầu, service `migrate` tạo schema Postgres và bucket S3 rồi thoát; `temporal-schema` và `temporal-namespace` chuẩn bị Temporal.
 
-### Dịch nhanh hơn bằng vLLM
+**6. Mở ứng dụng** tại http://127.0.0.1:8765. Vào **Cài đặt** để:
 
-vLLM gửi 8 batch cùng lúc và dịch nhanh hơn Ollama khoảng 4.5 lần trên RTX 3060 12 GB (`docs/benchmarks/2026-12-15-vllm-concurrency.md`). Nó giữ 80% VRAM trong suốt thời gian chạy; Ollama vẫn chạy kèm để tính embedding cho translation memory.
+- kiểm tra kết nối AI local (Ollama),
+- nhập API key và chọn model cloud (ví dụ OpenRouter); key chỉ lưu trong database của ứng dụng,
+- chọn model mặc định và dò mức song song.
 
-```bash
-scripts/download-vllm-model.sh                 # khoảng 9 GB vào models/huggingface
-docker compose --profile gpu-vllm up -d vllm   # lần đầu khởi động khoảng 1–2 phút
-```
+Sau đó bấm **Thêm sách**, chọn PDF, ngôn ngữ, thể loại (kỹ thuật hoặc văn học), model và các tuỳ chọn tra web, duyệt trước.
 
-Sau đó vào **Cài đặt → AI local**, chọn runtime vLLM, bấm Kiểm tra kết nối, chọn model `cyankiwi/Qwen3.5-9B-AWQ-4bit` rồi Lưu. Mọi sách dùng AI local chuyển sang model này. Muốn quay lại thì chọn Ollama, Lưu, rồi `docker compose stop vllm` để trả VRAM. Model, revision, phần VRAM và số request đồng thời đặt trong `.env` (`VLLM_*`).
+### Địa chỉ
 
 | Địa chỉ | Dịch vụ |
 | --- | --- |
-| http://127.0.0.1:8765 | Ứng dụng web và API |
-| http://127.0.0.1:8080 | Temporal UI: xem workflow, activity, retry |
+| http://127.0.0.1:8765 | Ứng dụng web và API (`/api/health`, `/api/ready`) |
+| http://127.0.0.1:8080 | Temporal UI: workflow, activity, retry |
 | http://127.0.0.1:8081 | Kafka UI: topic, consumer group, lag, DLQ |
-| http://127.0.0.1:3000 | Grafana (profile `observability`): dashboard, trace, log, cảnh báo (cảnh báo cũng hiện thành thông báo trên web); đăng nhập bằng `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` trong `.env` |
+| http://127.0.0.1:3000 | Grafana: dashboard, trace, log, cảnh báo; đăng nhập bằng `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` |
+| http://127.0.0.1:8888 | SeaweedFS filer: duyệt file trong kho S3 |
 
-Các service:
+Trang **Hệ thống** trong ứng dụng hiện trạng thái các dịch vụ trên kèm nút mở từng giao diện ở tab mới, và dung lượng kho lưu trữ theo từng sách.
+
+### Service
 
 | Service | Vai trò |
 | --- | --- |
-| `postgres` | Sách, job, cache bản dịch, glossary, lịch sử sửa, kết quả QA; database của Temporal |
-| `s3` (SeaweedFS) | PDF gốc, ảnh bìa, IR nguồn, snapshot bản dịch, PDF/HTML đầu ra |
-| `redis` | Stream `library-events` cho SSE, token bucket RPM/TPM cho cloud API |
-| `temporal`, `temporal-ui` | Điều phối pipeline: extract → chuẩn bị (tóm tắt, thuật ngữ, xưng hô, văn phong) → dịch theo batch → render; tạm dừng, tiếp tục, hủy, đổi model |
-| `searxng` | Tìm kiếm web cho bước chuẩn bị (tra cứu thông tin sách) |
-| `migrate` | Chạy Alembic migration và tạo bucket rồi thoát |
-| `api` | FastAPI + giao diện đã build |
-| `worker-cpu` | Trích xuất (Docling, dùng GPU) và render PDF |
+| `api` | FastAPI và giao diện web đã build |
+| `worker-cpu` | Trích xuất (Docling dùng GPU) và render PDF |
 | `worker-gpu` | Dịch bằng model local |
-| `worker-io` | Workflow, dịch bằng cloud API, ghép bản dịch |
-| `ollama` | Model local (profile `gpu-ollama`, bật sẵn trong `.env`) |
+| `worker-io` | Workflow, tra web, chuẩn bị, dịch bằng cloud API |
+| `postgres` | Dữ liệu ứng dụng và database của Temporal |
+| `s3` | SeaweedFS: PDF gốc, ảnh bìa, IR, bản xuất |
+| `redis` | Stream sự kiện cho SSE, thông báo, token bucket RPM/TPM |
+| `temporal`, `temporal-ui` | Điều phối pipeline |
+| `searxng` | Tìm kiếm web cho bước chuẩn bị |
+| `ollama` | Model local (profile `gpu-ollama`) |
 | `vllm` | Model local chạy song song (profile `gpu-vllm`, bật khi cần) |
-| `kafka-1..3`, `kafka-init`, `kafka-ui` | Cluster Kafka 3 node KRaft và topic event (profile `kafka`) |
-| `outbox-relay` | Đọc bảng `outbox`, gửi event lên Kafka |
-| `lgtm` | OpenTelemetry Collector, Prometheus, Tempo, Loki, Grafana trong một container (profile `observability`) |
-| `audit-log`, `cost-meter`, `tm-indexer`, `notifier` | Consumer: nhật ký thay đổi, thống kê token và chi phí, translation memory (pgvector), thông báo sách dịch xong hoặc lỗi |
+| `kafka-1..3`, `kafka-init`, `kafka-ui` | Cluster Kafka và topic (profile `kafka`) |
+| `outbox-relay` | Đọc `outbox`, gửi event lên Kafka |
+| `audit-log`, `cost-meter`, `tm-indexer`, `notifier` | Consumer: nhật ký, chi phí token, translation memory, thông báo |
+| `lgtm` | OpenTelemetry Collector, Prometheus, Tempo, Loki, Grafana (profile `observability`) |
+| `migrate`, `temporal-schema`, `temporal-namespace` | Chạy một lần khi khởi động |
 
-- Cấu hình ứng dụng: `packages/library/src/abt_library/config/app.yaml` (địa chỉ hạ tầng lấy từ biến môi trường `ABT_*` do `docker-compose.yml` đặt).
-- Phát triển giao diện: `pnpm dev` trong `apps/web` (Vite chuyển `/api` sang cổng 8765).
-- Thiết kế: `docs/design/phase-4/01-web-app.md`, `docs/design/phase-4/02-distributed-backend.md`, `docs/design/phase-2/02-book-preparation.md`, `docs/design/phase-5/01-kafka-events.md`, `docs/design/phase-6/01-observability.md`.
-- Kiểm tra sức khỏe: `GET /api/health` (process sống), `GET /api/ready` (Postgres, Redis, Temporal).
-- Sau khi Docker Desktop (WSL) khởi động lại, các container có bind mount có thể thoát với mã 127 hoặc thấy thư mục trống (`ollama` báo `unhealthy`). Tạo lại chúng: `docker compose up -d --force-recreate postgres s3 searxng lgtm ollama && docker compose up -d`.
+### Dịch local nhanh hơn bằng vLLM (tuỳ chọn)
 
-### Dịch thử cả cuốn (bản dùng thử, CLI)
-
-Cần Ollama đang chạy với `qwen3.5:9b`, và model layout đã tải như trên.
+vLLM xử lý nhiều lô cùng lúc, nhanh hơn Ollama khoảng 4,5 lần trên RTX 3060 (`docs/benchmarks/2026-12-15-vllm-concurrency.md`), nhưng giữ 80% VRAM suốt thời gian chạy.
 
 ```bash
-# Một lệnh: extract -> dịch -> render
-scripts/translate-book.sh book.pdf literary ./output/book     # hoặc technical
+scripts/download-vllm-model.sh                 # khoảng 9 GB vào models/huggingface
+docker compose --profile gpu-vllm up -d vllm
+```
 
-# Hoặc từng bước
-uv run abt-extract extract book.pdf --out ./output/book
-uv run abt-translate ./output/book/source.ir.json --genre literary -o ./output/book
+Rồi vào **Cài đặt → AI local**, chọn runtime vLLM, kiểm tra kết nối, chọn model và Lưu. Muốn quay lại Ollama thì chọn Ollama, Lưu, rồi `docker compose stop vllm`.
+
+### Xử lý sự cố
+
+- **Sau khi máy hoặc Docker Desktop khởi động lại**, container có bind mount (`postgres`, `s3`, `searxng`, `lgtm`) có thể thoát với mã 127, `ollama` không thấy model, `temporal` và worker khởi động lại liên tục. Tạo lại container:
+  ```bash
+  docker compose --profile observability up -d --force-recreate
+  ```
+- **Worker bị kill vì hết RAM:** tăng `memory` trong `.wslconfig` hoặc `mem_limit` của worker trong `docker-compose.yml`.
+- **Bảng bị đánh dấu chưa xác minh:** chữ VLM đọc ra lệch so với text layer; xem lại bảng đó trong màn duyệt.
+
+## Dùng không cần Docker (CLI)
+
+Cần Ollama đang chạy với `qwen3.5:9b` và model trích xuất đã tải như trên.
+
+```bash
+# Một lệnh: trích xuất -> dịch -> render
+scripts/translate-book.sh book.pdf technical ./output/book     # hoặc literary
+
+# Từng bước
+uv run abt-extract inspect book.pdf --out ./output              # phân loại trang, phát hiện scan
+uv run abt-extract layout  book.pdf --out ./output              # vẽ vùng layout lên ảnh từng trang
+uv run abt-extract extract book.pdf --out ./output/book         # ra source.ir.json
+uv run abt-translate ./output/book/source.ir.json --genre technical -o ./output/book
 uv run abt-render ./output/book/render.ir.json --pdf book.pdf -o ./output/book
 ```
 
-Kết quả trong thư mục đầu ra:
+Đầu ra gồm `book.pdf`, `book.html`, `review.html` (đối chiếu từng đoạn, đoạn lỗi tô đỏ, đoạn cần xem lại tô vàng), `render.ir.json` và `translation-cache.jsonl`.
+
+## Cấu hình
 
 | File | Nội dung |
 | --- | --- |
-| `book.pdf`, `book.html` | Bản dịch tiếng Việt |
-| `review.html` | Đối chiếu từng đoạn gốc và bản dịch; đoạn lỗi tô đỏ, đoạn cần xem lại tô vàng |
-| `render.ir.json` | IR nguồn kèm bản dịch từng block |
-| `translation-cache.jsonl` | Cache: chạy lại lệnh dịch chỉ gọi model cho đoạn chưa dịch |
+| `.env` | Mật khẩu, địa chỉ model, profile compose |
+| `packages/library/src/abt_library/config/app.yaml` | Ứng dụng: model mặc định, mức song song, prompt chuẩn bị (ghi chú, glossary, xưng hô), tra web |
+| `packages/extraction/src/abt_extraction/config/inspection.yaml` | Trích xuất: thiết bị layout (`cuda`/`cpu`), ngưỡng, prompt VLM đọc bảng, font code |
+| `packages/translation/src/abt_translation/config/translation.yaml` | Dịch: kích thước lô, prompt theo thể loại, ngưỡng kiểm tra reply |
+| `packages/rendering/src/abt_rendering/config/render.yaml` | Render: font, khổ giấy, kiểu dàn trang |
 
-Cấu hình dịch (model, batch, prompt theo thể loại): `packages/translation/src/abt_translation/config/translation.yaml`. Cấu hình render (font, khổ giấy, cỡ chữ): `packages/rendering/src/abt_rendering/config/render.yaml`.
+## Phát triển
 
+```bash
+uv sync                                                    # gồm pytest (dev dependency)
+uv run pytest                                              # unit + integration
+uvx ruff@0.14.6 check . && uvx ruff@0.14.6 format --check .
+PYRIGHT_PYTHON_FORCE_VERSION=1.1.407 uvx pyright@1.1.407
+scripts/evaluate-extraction.sh                             # so kết quả trích xuất với fixture
+
+cd apps/web && pnpm install && pnpm dev                    # Vite chuyển /api sang cổng 8765
+```
+
+CI (GitHub Actions) chạy lint, type check, test, build giao diện và kiểm tra cấu hình compose.
 
 ## Cấu trúc thư mục
 
 ```
 ai-book-translator/
 ├── apps/
-│   ├── web/              # React + Vite
-│   └── api/              # FastAPI
-├── workers/
-│   ├── cpu/              # extract, render, QA
-│   ├── gpu/              # gọi vLLM / Ollama
-│   └── io/               # gọi cloud API
+│   ├── api/              # FastAPI: REST, SSE, phục vụ giao diện
+│   └── web/              # React + Vite
+├── workers/              # entrypoint worker cpu, gpu, io
 ├── packages/
-│   ├── contracts/        # Pydantic schema: IR, event, API
-│   ├── storage/          # SQLAlchemy model, Alembic, repository, client MinIO/Redis
-│   ├── orchestration/    # workflow Temporal, interface activity, task queue
-│   ├── extraction/       # thư viện trích xuất PDF + CLI
-│   ├── translation/      # provider, prompt, batching, validator, cache key
-│   ├── preparation/      # nghiên cứu web, glossary, xưng hô, tóm tắt
-│   └── rendering/        # dựng PDF, QA
+│   ├── contracts/        # Pydantic: IR, event, schema dùng chung
+│   ├── storage/          # SQLAlchemy model, Alembic, repository, S3, Redis
+│   ├── orchestration/    # workflow Temporal
+│   ├── library/          # activity, dịch vụ ứng dụng, cấu hình app.yaml
+│   ├── extraction/       # trích xuất PDF + CLI abt-extract
+│   ├── preparation/      # tra web, tóm tắt, glossary, xưng hô
+│   ├── translation/      # provider, prompt, batching, kiểm tra reply, cache + CLI
+│   └── rendering/        # HTML, WeasyPrint, QA + CLI
 ├── services/
 │   ├── outbox-relay/
-│   └── consumers/        # cost-meter, tm-indexer, audit-log, notifier (1 package)
-├── infrastructure/       # cấu hình Kafka, Postgres, Grafana...
-├── tests/                # integration, e2e, fixtures (unit test nằm trong từng package)
-├── scripts/
-├── docs/
-│   ├── adr/
-│   ├── drills/
-│   └── benchmarks/
-├── pyproject.toml        # uv workspace
-└── docker-compose.yml
+│   └── consumers/        # audit-log, cost-meter, tm-indexer, notifier
+├── infrastructure/       # cấu hình Postgres, Temporal, Kafka, SearXNG, S3, Grafana
+├── tests/                # integration, e2e, fixtures, provider giả (unit test nằm trong từng package)
+├── scripts/              # tải model, dịch thử, đánh giá trích xuất
+└── docs/
+    ├── adr/              # quyết định kiến trúc
+    ├── benchmarks/       # số đo
+    ├── design/           # thiết kế từng tính năng
+    ├── drills/           # diễn tập sự cố
+    ├── DECISIONS.md      # nhật ký quyết định
+    ├── FEATURES.md       # danh sách tính năng
+    └── HANDOFF.md        # trạng thái hiện tại
 ```
-
-Package Python dùng layout `src/` với tên import có tiền tố `abt_` (ví dụ `abt_extraction`), quản lý chung bằng uv workspace.

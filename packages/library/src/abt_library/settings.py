@@ -722,33 +722,15 @@ class SystemLink(StrictModel):
     probe_url: str
 
 
-class Dashboard(StrictModel):
-    """Grafana dashboard embedded on the System page.
-
-    Attributes:
-        uid: Dashboard uid.
-        label: Name shown to the user.
-    """
-
-    uid: str
-    label: str
-
-
 class SystemSettings(StrictModel):
     """System page settings.
 
     Attributes:
         links: Web UIs of backing services.
-        grafana_link: Key of the link whose URL serves the embedded dashboards.
-        dashboards: Dashboards offered for embedding, the first shown by default.
-        dashboard_query: Query string appended to embedded dashboard URLs.
         probe_timeout_s: Timeout of each service probe.
     """
 
     links: list[SystemLink]
-    grafana_link: str
-    dashboards: Annotated[list[Dashboard], Field(min_length=1)]
-    dashboard_query: str
     probe_timeout_s: PositiveFloat
 
 
@@ -851,8 +833,6 @@ def load_app_settings(path: Path | None) -> AppSettings:
         raise AppConfigError("render.default_profile is not a key of render.profiles")
     if settings.render.default_paper not in settings.render.paper_sizes:
         raise AppConfigError("render.default_paper is not a key of render.paper_sizes")
-    if settings.system.grafana_link not in {link.key for link in settings.system.links}:
-        raise AppConfigError("system.grafana_link is not a key of system.links")
     if set(settings.jobs.worker_concurrency) != {"cpu", "gpu", "io"}:
         raise AppConfigError("jobs.worker_concurrency must define cpu, gpu and io")
     if set(settings.profiles.local.runtimes) != {"ollama", "vllm"}:
