@@ -447,6 +447,16 @@ function UsageCard() {
     }),
     { requests: 0, tokens: 0, cost: 0 },
   );
+  const byModel = new Map<string, { model: string; profile: string; tokens_in: number; tokens_out: number; cost: number }>();
+  for (const row of usage.rows) {
+    const key = `${row.profile}|${row.model}`;
+    const entry = byModel.get(key) ?? { model: row.model, profile: row.profile, tokens_in: 0, tokens_out: 0, cost: 0 };
+    entry.tokens_in += row.tokens_in;
+    entry.tokens_out += row.tokens_out;
+    entry.cost += row.cost_usd;
+    byModel.set(key, entry);
+  }
+  const models = [...byModel.values()].sort((a, b) => b.cost - a.cost || b.tokens_in - a.tokens_in);
   const { pending, oldest_age_s: oldest } = usage.outbox;
   return (
     <section className="card">
@@ -462,25 +472,21 @@ function UsageCard() {
         <table className="notes-table">
           <thead>
             <tr>
-              <th>Ngày</th>
               <th>Model</th>
-              <th className="num">Lượt gọi</th>
               <th className="num">Token vào</th>
               <th className="num">Token ra</th>
               <th className="num">Chi phí</th>
             </tr>
           </thead>
           <tbody>
-            {usage.rows.map((row) => (
-              <tr key={`${row.day}-${row.profile}-${row.model}`}>
-                <td className="nowrap">{row.day}</td>
+            {models.map((row) => (
+              <tr key={`${row.profile}-${row.model}`}>
                 <td>
                   {row.model} <span className="muted">· {row.profile === "local" ? "local" : "cloud"}</span>
                 </td>
-                <td className="num">{formatNumber(row.requests)}</td>
                 <td className="num">{formatNumber(row.tokens_in)}</td>
                 <td className="num">{formatNumber(row.tokens_out)}</td>
-                <td className="num">${row.cost_usd.toFixed(2)}</td>
+                <td className="num">${row.cost.toFixed(2)}</td>
               </tr>
             ))}
           </tbody>

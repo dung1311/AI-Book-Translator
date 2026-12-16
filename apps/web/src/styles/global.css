@@ -1779,7 +1779,3 @@ mark {
 .input-short {
   max-width: 160px;
 }
-
-.nowrap {
-  white-space: nowrap;
-}
