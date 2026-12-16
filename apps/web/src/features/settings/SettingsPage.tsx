@@ -1,7 +1,7 @@
-/** Settings screen: local runtime, cloud API and default model. */
+/** Settings screen: translation model (local runtime or cloud API) and model usage. */
 
-import { Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Cloud, Cpu, Gauge, Loader2, PlugZap, Trash2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   api,
   type CloudLimit,
@@ -39,11 +39,13 @@ function ProbePanel({
   endpoint,
   apiKey,
   onUse,
+  children,
 }: {
   profile: ProfileKey;
   endpoint: { base_url: string; model: string };
   apiKey: string;
   onUse: (concurrency: number) => void;
+  children: ReactNode;
 }) {
   const toast = useToast();
   const [running, setRunning] = useState(false);
@@ -62,18 +64,21 @@ function ProbePanel({
   };
 
   return (
-    <div className="probe">
-      <button
-        className="btn btn-secondary btn-sm"
-        disabled={running || !endpoint.base_url || !endpoint.model}
-        onClick={() => void run()}
-        title="Gửi cùng một đoạn dịch ở mức 1, 2, 4, 8… request cùng lúc và đo tốc độ"
-      >
-        {running && <Loader2 className="spin" size={15} />}
-        {running ? "Đang đo… (có thể mất vài phút)" : "Đo mức song song"}
-      </button>
+    <>
+      <div className="settings-actions">
+        {children}
+        <button
+          className="btn btn-secondary"
+          disabled={running || !endpoint.base_url || !endpoint.model}
+          onClick={() => void run()}
+          title="Gửi cùng một đoạn dịch ở mức 1, 2, 4, 8… request cùng lúc và đo tốc độ"
+        >
+          {running ? <Loader2 className="spin" size={16} /> : <Gauge size={16} />}
+          {running ? "Đang đo… (có thể mất vài phút)" : "Đo mức song song"}
+        </button>
+      </div>
       {result && (
-        <>
+        <div className="probe">
           <table className="notes-table">
             <thead>
               <tr>
@@ -103,8 +108,33 @@ function ProbePanel({
           ) : (
             <div className="small muted">Mọi mức đều lỗi; xem lỗi bằng cách rê chuột lên từng dòng.</div>
           )}
-        </>
+        </div>
       )}
+    </>
+  );
+}
+
+const PROFILE_OPTIONS: { value: ProfileKey; label: string; icon: ReactNode }[] = [
+  { value: "local", label: "Model local", icon: <Cpu size={16} /> },
+  { value: "cloud", label: "Cloud API", icon: <Cloud size={16} /> },
+];
+
+function PillSwitch({ value, onChange }: { value: ProfileKey; onChange: (value: ProfileKey) => void }) {
+  return (
+    <div className="pill-switch" role="radiogroup" aria-label="Dịch bằng">
+      {PROFILE_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          className={option.value === value ? "on" : ""}
+          onClick={() => onChange(option.value)}
+        >
+          {option.icon}
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -194,200 +224,198 @@ export function SettingsPage() {
     }
   };
 
+  const profile = settings.default_profile;
+  const setProfile = (value: ProfileKey) => setSettings({ ...settings, default_profile: value });
+  const setCloud = (patch: Partial<Settings["cloud"]>) =>
+    setSettings({ ...settings, cloud: { ...settings.cloud, ...patch } });
+
   return (
     <main className="page page-narrow">
       <h1 className="page-title">Cài đặt</h1>
       <p className="page-sub">
-        Kết nối model dùng để dịch. Các lựa chọn cho từng cuốn sách nằm ở hộp thoại Thêm sách và
-        Xuất PDF.
+        Chọn model dùng để dịch. Mỗi cuốn sách vẫn đổi được model riêng trong hộp thoại Thêm sách.
       </p>
 
       <section className="card">
         <div className="card-head">
-          <h2 className="card-title">AI local</h2>
-          <ConnectionChip result={localResult} configured={Boolean(local.base_url)} />
-        </div>
-        <div className="field">
-          <span className="field-label">Runtime</span>
-          <Segmented
-            value={runtime}
-            onChange={setRuntime}
-            options={[
-              { value: "ollama", label: "Ollama" },
-              { value: "vllm", label: "vLLM" },
-            ]}
-          />
-        </div>
-        <label className="field">
-          <span className="field-label">Địa chỉ API (tương thích OpenAI)</span>
-          <input
-            className="input"
-            value={local.base_url}
-            onChange={(e) => {
-              setLocalResult(null);
-              setLocal({ base_url: e.target.value });
-            }}
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Model</span>
-          {localModels.length > 0 ? (
-            <select className="select" value={local.model} onChange={(e) => setLocal({ model: e.target.value })}>
-              {!localModels.includes(local.model) && (
-                <option value={local.model}>{local.model || "Chọn model"}</option>
-              )}
-              {localModels.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+          <h2 className="card-title">Model dịch</h2>
+          {profile === "local" ? (
+            <ConnectionChip result={localResult} configured={Boolean(local.base_url)} />
           ) : (
-            <input
-              className="input"
-              placeholder="Tên model, ví dụ qwen3.5:9b"
-              value={local.model}
-              onChange={(e) => setLocal({ model: e.target.value })}
-            />
+            <ConnectionChip result={cloudResult} configured={cloudConfigured} />
           )}
-          <span className="field-hint">
-            Bấm Kiểm tra kết nối để lấy danh sách model đang chạy. Khi lưu, mọi sách dùng AI local
-            chuyển sang runtime và model này.
-          </span>
-        </label>
-        <label className="field">
-          <span className="field-label">Batch song song</span>
-          <input
-            className="input"
-            type="number"
-            min={1}
-            value={local.concurrency}
-            onChange={(e) => setLocal({ concurrency: e.target.valueAsNumber })}
-          />
-          <span className="field-hint">
-            Batch dịch và request chuẩn bị gửi cùng lúc cho mỗi cuốn; áp dụng cho sách bắt đầu sau khi lưu.
-          </span>
-        </label>
-        <ProbePanel
-          profile="local"
-          endpoint={local}
-          apiKey=""
-          onUse={(concurrency) => setLocal({ concurrency })}
-        />
-        <button
-          className="btn btn-secondary"
-          disabled={testing !== null}
-          onClick={() => void test("local", settings, "")}
-        >
-          {testing === "local" && <Loader2 className="spin" size={16} />}
-          Kiểm tra kết nối
-        </button>
-      </section>
+        </div>
+        <PillSwitch value={profile} onChange={setProfile} />
+        <p className="field-hint settings-mode-hint">
+          {profile === "local"
+            ? `Sách mới dịch bằng model chạy trên máy này (${runtime === "ollama" ? "Ollama" : "vLLM"}).`
+            : "Sách mới dịch bằng model cloud qua API tương thích OpenAI (OpenRouter)."}
+        </p>
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Cloud API</h2>
-          <ConnectionChip result={cloudResult} configured={cloudConfigured} />
-        </div>
-        <div className="row">
-          <label className="field">
-            <span className="field-label">Địa chỉ API</span>
-            <input
-              className="input"
-              placeholder="https://…/v1"
-              value={settings.cloud.base_url}
-              onChange={(e) => setSettings({ ...settings, cloud: { ...settings.cloud, base_url: e.target.value } })}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">Model</span>
-            <input
-              className="input"
-              placeholder="Tên model"
-              list="cloud-models"
-              value={settings.cloud.model}
-              onChange={(e) => setSettings({ ...settings, cloud: { ...settings.cloud, model: e.target.value } })}
-            />
-            <datalist id="cloud-models">
-              {cloudResult?.models.map((name) => <option key={name} value={name} />)}
-            </datalist>
-          </label>
-        </div>
-        <label className="field">
-          <span className="field-label">API key</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete="off"
-            placeholder={settings.has_api_key ? "Đã lưu một API key" : "Dán API key"}
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-          <span className="field-hint">Lưu cục bộ trên máy này, không hiển thị lại sau khi lưu.</span>
-        </label>
-        {settings.has_api_key && (
-          <button className="btn btn-secondary btn-sm" style={{ marginBottom: 16 }} onClick={() => setDeletingKey(true)}>
-            Xoá API key đã lưu
-          </button>
-        )}
-        <div className="row">
-          {CLOUD_LIMITS.map(({ key, label, hint }) => (
-            <label className="field" key={key}>
-              <span className="field-label">{label}</span>
+        {profile === "local" ? (
+          <div className="settings-pane">
+            <div className="field">
+              <span className="field-label">Runtime</span>
+              <Segmented
+                value={runtime}
+                onChange={setRuntime}
+                options={[
+                  { value: "ollama", label: "Ollama" },
+                  { value: "vllm", label: "vLLM" },
+                ]}
+              />
+            </div>
+            <div className="row">
+              <label className="field">
+                <span className="field-label">Địa chỉ API</span>
+                <input
+                  className="input"
+                  value={local.base_url}
+                  onChange={(e) => {
+                    setLocalResult(null);
+                    setLocal({ base_url: e.target.value });
+                  }}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Model</span>
+                {localModels.length > 0 ? (
+                  <select className="select" value={local.model} onChange={(e) => setLocal({ model: e.target.value })}>
+                    {!localModels.includes(local.model) && (
+                      <option value={local.model}>{local.model || "Chọn model"}</option>
+                    )}
+                    {localModels.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    className="input"
+                    placeholder="Ví dụ qwen3.5:9b"
+                    value={local.model}
+                    onChange={(e) => setLocal({ model: e.target.value })}
+                  />
+                )}
+              </label>
+            </div>
+            <label className="field">
+              <span className="field-label">Batch song song</span>
               <input
-                className="input"
+                className="input input-short"
                 type="number"
                 min={1}
-                value={settings.cloud[key]}
-                onChange={(e) =>
-                  setSettings({ ...settings, cloud: { ...settings.cloud, [key]: e.target.valueAsNumber } })
-                }
+                value={local.concurrency}
+                onChange={(e) => setLocal({ concurrency: e.target.valueAsNumber })}
               />
-              <span className="field-hint">{hint}</span>
+              <span className="field-hint">
+                Batch gửi cùng lúc cho mỗi cuốn; áp dụng cho sách bắt đầu sau khi lưu. Khi lưu, mọi sách dùng
+                model local chuyển sang runtime và model này.
+              </span>
             </label>
-          ))}
-        </div>
-        <ProbePanel
-          profile="cloud"
-          endpoint={settings.cloud}
-          apiKey={apiKey}
-          onUse={(concurrency) => setSettings({ ...settings, cloud: { ...settings.cloud, concurrency } })}
-        />
-        <button
-          className="btn btn-secondary"
-          disabled={testing !== null || !settings.cloud.base_url}
-          onClick={() => void test("cloud", settings, apiKey)}
-        >
-          {testing === "cloud" && <Loader2 className="spin" size={16} />}
-          Kiểm tra kết nối
-        </button>
-      </section>
+            <ProbePanel profile="local" endpoint={local} apiKey="" onUse={(concurrency) => setLocal({ concurrency })}>
+              <button
+                className="btn btn-secondary"
+                disabled={testing !== null}
+                onClick={() => void test("local", settings, "")}
+              >
+                {testing === "local" ? <Loader2 className="spin" size={16} /> : <PlugZap size={16} />}
+                Kiểm tra kết nối
+              </button>
+            </ProbePanel>
+          </div>
+        ) : (
+          <div className="settings-pane">
+            <div className="row">
+              <label className="field">
+                <span className="field-label">Địa chỉ API</span>
+                <input
+                  className="input"
+                  placeholder="https://openrouter.ai/api/v1"
+                  value={settings.cloud.base_url}
+                  onChange={(e) => {
+                    setCloudResult(null);
+                    setCloud({ base_url: e.target.value });
+                  }}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Model</span>
+                <input
+                  className="input"
+                  placeholder="Tên model"
+                  list="cloud-models"
+                  value={settings.cloud.model}
+                  onChange={(e) => setCloud({ model: e.target.value })}
+                />
+                <datalist id="cloud-models">
+                  {cloudResult?.models.map((name) => <option key={name} value={name} />)}
+                </datalist>
+              </label>
+            </div>
+            <div className="field">
+              <span className="field-label">API key</span>
+              <div className="key-row">
+                <input
+                  className="input"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={settings.has_api_key ? "Đã lưu một API key" : "Dán API key"}
+                  value={apiKey}
+                  onChange={(e) => {
+                    setCloudResult(null);
+                    setApiKey(e.target.value);
+                  }}
+                />
+                {settings.has_api_key && (
+                  <button className="btn btn-secondary" onClick={() => setDeletingKey(true)}>
+                    <Trash2 size={16} /> Xoá key
+                  </button>
+                )}
+              </div>
+              <span className="field-hint">Lưu cục bộ trên máy này, không hiển thị lại sau khi lưu.</span>
+            </div>
+            <div className="row">
+              {CLOUD_LIMITS.map(({ key, label, hint }) => (
+                <label className="field" key={key}>
+                  <span className="field-label">{label}</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    value={settings.cloud[key]}
+                    onChange={(e) => setCloud({ [key]: e.target.valueAsNumber })}
+                  />
+                  <span className="field-hint">{hint}</span>
+                </label>
+              ))}
+            </div>
+            <ProbePanel
+              profile="cloud"
+              endpoint={settings.cloud}
+              apiKey={apiKey}
+              onUse={(concurrency) => setCloud({ concurrency })}
+            >
+              <button
+                className="btn btn-secondary"
+                disabled={testing !== null || !settings.cloud.base_url}
+                onClick={() => void test("cloud", settings, apiKey)}
+              >
+                {testing === "cloud" ? <Loader2 className="spin" size={16} /> : <PlugZap size={16} />}
+                Kiểm tra kết nối OpenRouter
+              </button>
+            </ProbePanel>
+          </div>
+        )}
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Mặc định</h2>
+        <div className="settings-foot">
+          <button className="btn btn-primary" disabled={saving} onClick={() => void save()}>
+            {saving && <Loader2 className="spin" size={16} />}
+            Lưu thay đổi
+          </button>
         </div>
-        <label className="field" style={{ marginBottom: 0 }}>
-          <span className="field-label">Model chọn sẵn khi thêm sách</span>
-          <select
-            className="select"
-            value={settings.default_profile}
-            onChange={(e) => setSettings({ ...settings, default_profile: e.target.value as ProfileKey })}
-          >
-            <option value="local">AI local · {runtime === "ollama" ? "Ollama" : "vLLM"}</option>
-            <option value="cloud" disabled={!cloudConfigured}>
-              Cloud API{cloudConfigured ? "" : " (chưa cấu hình)"}
-            </option>
-          </select>
-        </label>
       </section>
-
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20 }}>
-        <button className="btn btn-primary" disabled={saving} onClick={() => void save()}>
-          {saving && <Loader2 className="spin" size={16} />}
-          Lưu thay đổi
-        </button>
-      </div>
 
       <UsageCard />
       {deletingKey && (
@@ -445,7 +473,7 @@ function UsageCard() {
           <tbody>
             {usage.rows.map((row) => (
               <tr key={`${row.day}-${row.profile}-${row.model}`}>
-                <td>{row.day}</td>
+                <td className="nowrap">{row.day}</td>
                 <td>
                   {row.model} <span className="muted">· {row.profile === "local" ? "local" : "cloud"}</span>
                 </td>

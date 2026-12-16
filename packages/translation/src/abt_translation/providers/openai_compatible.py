@@ -13,6 +13,7 @@ from abt_translation.metrics import RATE_LIMITED, REQUEST_DURATION, REQUESTS, TO
 
 _CHAT_PATH = "/chat/completions"
 _MODELS_PATH = "/models"
+_KEY_PATH = "/key"
 _FINISH_LENGTH = "length"
 _OUTCOME_OK = "ok"
 _OUTCOME_TRUNCATED = "truncated"
@@ -55,6 +56,30 @@ def list_models(base_url: str, api_key: str | None, timeout_s: float) -> list[st
         raise ProviderError(f"Request to {url} failed: {exc}") from exc
     except (ValueError, KeyError, TypeError) as exc:
         raise ProviderError(f"Malformed response from {url}: {exc}") from exc
+
+
+def check_key(base_url: str, api_key: str, timeout_s: float) -> None:
+    """Check an OpenRouter API key with ``GET /key``, which uses no tokens.
+
+    Args:
+        base_url: OpenRouter API base URL, such as ``https://openrouter.ai/api/v1``.
+        api_key: Bearer token.
+        timeout_s: HTTP timeout in seconds.
+
+    Raises:
+        ProviderError: If the request fails or the key is rejected.
+    """
+    url = base_url.rstrip("/") + _KEY_PATH
+    try:
+        response = httpx.get(url, headers=_headers(api_key), timeout=timeout_s)
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise ProviderError(
+            f"Request to {url} failed with HTTP {exc.response.status_code}: "
+            f"{exc.response.text[:300]}"
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError(f"Request to {url} failed: {exc}") from exc
 
 
 @dataclass(frozen=True)
