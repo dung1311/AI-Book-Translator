@@ -215,7 +215,7 @@ export function SettingsPage() {
   const deleteKey = async () => {
     try {
       const saved = await api.deleteApiKey();
-      setSettings({ ...settings, has_api_key: saved.has_api_key });
+      setSettings({ ...settings, has_api_key: saved.has_api_key, api_key_hint: saved.api_key_hint });
       setApiKey("");
       setCloudResult(null);
       toast("Đã xoá API key");
@@ -361,7 +361,7 @@ export function SettingsPage() {
                   className="input"
                   type="password"
                   autoComplete="off"
-                  placeholder={settings.has_api_key ? "Đã lưu một API key" : "Dán API key"}
+                  placeholder={settings.api_key_hint ?? "Dán API key"}
                   value={apiKey}
                   onChange={(e) => {
                     setCloudResult(null);
@@ -374,7 +374,7 @@ export function SettingsPage() {
                   </button>
                 )}
               </div>
-              <span className="field-hint">Lưu cục bộ trên máy này, không hiển thị lại sau khi lưu.</span>
+              <span className="field-hint">Lưu cục bộ trên máy này; sau khi lưu chỉ hiện vài ký tự đầu. Dán key mới để thay.</span>
             </div>
             <div className="row">
               {CLOUD_LIMITS.map(({ key, label, hint }) => (

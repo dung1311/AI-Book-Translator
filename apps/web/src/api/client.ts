@@ -238,6 +238,7 @@ export interface Settings {
   local: { runtime: "ollama" | "vllm"; runtimes: Record<"ollama" | "vllm", RuntimeEndpoint> };
   cloud: CloudEndpoint;
   has_api_key: boolean;
+  api_key_hint: string | null;
 }
 
 export interface SystemLink {
@@ -415,7 +416,7 @@ export const api = {
   exportPdf: (id: string, body: ExportRequest) =>
     request<Qa>(`/api/books/${id}/export`, json("POST", body)),
   settings: () => request<Settings>("/api/settings"),
-  saveSettings: (body: Omit<Settings, "has_api_key"> & { api_key: string | null }) =>
+  saveSettings: (body: Omit<Settings, "has_api_key" | "api_key_hint"> & { api_key: string | null }) =>
     request<Settings>("/api/settings", json("PUT", body)),
   deleteApiKey: () => request<Settings>("/api/settings/api-key", { method: "DELETE" }),
   usage: (days: number) => request<Usage>(`/api/usage?days=${days}`),

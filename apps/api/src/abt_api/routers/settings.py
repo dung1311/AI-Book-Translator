@@ -25,18 +25,37 @@ from abt_translation.settings import load_translation_settings
 
 router = APIRouter(prefix="/api/settings")
 _MAX_PROBE_LEVEL = 64
+_KEY_HINT_CHARS = 12
+_KEY_HINT_MAX_SHARE = 3
+_KEY_MASK = "****"
 
 ServicesDep = Annotated[Services, Depends(services)]
+
+
+def _key_hint(api_key: str) -> str:
+    """Return the first characters of a key followed by a mask.
+
+    Args:
+        api_key: Saved API key.
+
+    Returns:
+        At most ``_KEY_HINT_CHARS`` leading characters, never more than a third of the key,
+        followed by ``****``.
+    """
+    shown = min(_KEY_HINT_CHARS, len(api_key) // _KEY_HINT_MAX_SHARE)
+    return api_key[:shown] + _KEY_MASK
 
 
 def _settings_out(app: Services) -> SettingsOut:
     """Return the saved profiles as an API model."""
     state = app.profiles.load()
+    api_key = app.profiles.api_key()
     return SettingsOut(
         default_profile=state.default_profile,
         local=LocalIo.model_validate(state.local.model_dump()),
         cloud=CloudIo.model_validate(state.cloud.model_dump()),
-        has_api_key=app.profiles.api_key() is not None,
+        has_api_key=api_key is not None,
+        api_key_hint=_key_hint(api_key) if api_key is not None else None,
     )
 
 

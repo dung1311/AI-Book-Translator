@@ -326,6 +326,7 @@ class SettingsOut(BaseModel):
     local: LocalIo
     cloud: CloudIo
     has_api_key: bool
+    api_key_hint: str | None
 
 
 class SettingsIn(BaseModel):
