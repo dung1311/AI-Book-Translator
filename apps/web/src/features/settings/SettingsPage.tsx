@@ -11,7 +11,7 @@ import {
   type Settings,
   type Usage,
 } from "../../api/client";
-import { Segmented, errorText, useToast } from "../../components/ui";
+import { ConfirmDialog, Segmented, errorText, useToast } from "../../components/ui";
 import { formatDuration, formatNumber } from "../../lib/format";
 
 const USAGE_DAYS = 30;
@@ -117,6 +117,7 @@ export function SettingsPage() {
   const [cloudResult, setCloudResult] = useState<ConnectionResult | null>(null);
   const [testing, setTesting] = useState<ProfileKey | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deletingKey, setDeletingKey] = useState(false);
 
   const test = async (profile: ProfileKey, current: Settings, key: string) => {
     const endpoint =
@@ -178,6 +179,18 @@ export function SettingsPage() {
       toast(errorText(error), true);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const deleteKey = async () => {
+    try {
+      const saved = await api.deleteApiKey();
+      setSettings({ ...settings, has_api_key: saved.has_api_key });
+      setApiKey("");
+      setCloudResult(null);
+      toast("Đã xoá API key");
+    } catch (error) {
+      toast(errorText(error), true);
     }
   };
 
@@ -306,12 +319,17 @@ export function SettingsPage() {
             className="input"
             type="password"
             autoComplete="off"
-            placeholder={settings.has_api_key ? "Đã lưu (để trống để giữ nguyên)" : "Dán API key"}
+            placeholder={settings.has_api_key ? "Đã lưu một API key" : "Dán API key"}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
           <span className="field-hint">Lưu cục bộ trên máy này, không hiển thị lại sau khi lưu.</span>
         </label>
+        {settings.has_api_key && (
+          <button className="btn btn-secondary btn-sm" style={{ marginBottom: 16 }} onClick={() => setDeletingKey(true)}>
+            Xoá API key đã lưu
+          </button>
+        )}
         <div className="row">
           {CLOUD_LIMITS.map(({ key, label, hint }) => (
             <label className="field" key={key}>
@@ -372,6 +390,16 @@ export function SettingsPage() {
       </div>
 
       <UsageCard />
+      {deletingKey && (
+        <ConfirmDialog
+          title="Xoá API key?"
+          message="Sách dùng Cloud API sẽ không dịch được cho tới khi bạn nhập key mới."
+          confirmLabel="Xoá key"
+          danger
+          onConfirm={() => void deleteKey()}
+          onClose={() => setDeletingKey(false)}
+        />
+      )}
     </main>
   );
 }

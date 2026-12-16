@@ -417,6 +417,7 @@ export const api = {
   settings: () => request<Settings>("/api/settings"),
   saveSettings: (body: Omit<Settings, "has_api_key"> & { api_key: string | null }) =>
     request<Settings>("/api/settings", json("PUT", body)),
+  deleteApiKey: () => request<Settings>("/api/settings/api-key", { method: "DELETE" }),
   usage: (days: number) => request<Usage>(`/api/usage?days=${days}`),
   probeConcurrency: (profile: ProfileKey, base_url: string, model: string, api_key: string | null) =>
     request<ProbeResult>("/api/settings/probe", json("POST", { profile, base_url, model, api_key })),

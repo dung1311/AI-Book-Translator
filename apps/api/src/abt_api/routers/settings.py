@@ -56,6 +56,13 @@ def save_settings(app: ServicesDep, request: SettingsIn) -> SettingsOut:
     return _settings_out(app)
 
 
+@router.delete("/api-key")
+def delete_api_key(app: ServicesDep) -> SettingsOut:
+    """Remove the saved cloud API key and return the model profiles."""
+    app.profiles.delete_api_key()
+    return _settings_out(app)
+
+
 @router.post("/probe")
 def probe(app: ServicesDep, request: ProbeRequest) -> ProbeOut:
     """Measure the request concurrency an endpoint serves fastest.

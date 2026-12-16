@@ -134,6 +134,13 @@ class ProfileStore:
                 else:
                     session.merge(Setting(key=_API_KEY_KEY, value={_API_KEY_FIELD: api_key}))
 
+    def delete_api_key(self) -> None:
+        """Remove the saved cloud API key; does nothing when none is saved."""
+        with self._sessions.begin() as session:
+            existing = session.get(Setting, _API_KEY_KEY)
+            if existing is not None:
+                session.delete(existing)
+
     def concurrency(self, profile: ProfileKey) -> int:
         """Return the request concurrency of a profile: of the selected local runtime,
         or of the cloud endpoint."""
