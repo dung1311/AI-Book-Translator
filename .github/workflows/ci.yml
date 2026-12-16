@@ -67,7 +67,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Validate compose file with the example environment
+      - name: Validate compose files with the example environment
         run: |
           cp .env.example .env
           docker compose config --quiet
+          docker compose -f docker-compose.yml -f compose.ollama.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.vllm.yml config --quiet

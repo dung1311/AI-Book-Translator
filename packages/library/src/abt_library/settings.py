@@ -282,6 +282,8 @@ class ProfileSettings(StrictModel):
 
     Attributes:
         default_profile: Profile preselected when adding a book.
+        startup_runtime: Local runtime selected and saved when the API starts, or an
+            empty string to keep the saved selection.
         local: Local runtime profile.
         cloud: Cloud endpoint, model and limits.
         cloud_provider: Provider overrides for cloud models.
@@ -289,6 +291,7 @@ class ProfileSettings(StrictModel):
     """
 
     default_profile: ProfileKey
+    startup_runtime: Runtime | Literal[""]
     local: LocalProfile
     cloud: CloudEndpoint
     cloud_provider: CloudProvider

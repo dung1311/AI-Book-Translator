@@ -77,7 +77,10 @@ class ProfileStore:
         local = dict(value.get("local", {}))
         saved = dict(local.get("runtimes", {}))
         local["runtimes"] = {
-            name: {**endpoint.model_dump(), **dict(saved.get(name, {}))}
+            name: {
+                **endpoint.model_dump(),
+                **{key: item for key, item in dict(saved.get(name, {})).items() if item != ""},
+            }
             for name, endpoint in configured.local.runtimes.items()
         }
         value["local"] = local
@@ -85,6 +88,18 @@ class ProfileStore:
             return ProfileState.model_validate(value, strict=False)
         except ValidationError as exc:
             raise InvalidRequestError(f"Saved profiles are invalid: {exc}") from exc
+
+    def apply_startup_runtime(self) -> None:
+        """Select and save the configured startup runtime when it differs from the saved
+        one; books of the local profile switch to its model."""
+        runtime = self._settings.profiles.startup_runtime
+        if runtime == "":
+            return
+        state = self.load()
+        if state.local.runtime == runtime:
+            return
+        local = state.local.model_copy(update={"runtime": runtime})
+        self.save(state.model_copy(update={"local": local}), None)
 
     def api_key(self) -> str | None:
         """Return the saved cloud API key, or ``None`` when none is saved."""

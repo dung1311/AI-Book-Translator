@@ -15,7 +15,7 @@ Một người dùng, một máy (WSL2, RTX 3060 12 GB). Hệ thống gồm Post
 
 ## Quyết định
 
-Toàn bộ hệ thống là một file `docker-compose.yml`, chia profile (`kafka`, `observability`, `gpu-ollama`, `gpu-vllm`). Mỗi container có `mem_limit`. Model cloud (API key trong `.env` hoặc trang Cài đặt) chỉ là một provider được gọi ra ngoài, không đổi nơi chạy hệ thống.
+Toàn bộ hệ thống là `docker-compose.yml`, chia profile (`kafka`, `observability`); runtime dịch local chọn bằng `compose.ollama.yml` hoặc `compose.vllm.yml` qua `scripts/up.sh` (16/12/2026, trước đó là profile `gpu-ollama`, `gpu-vllm`). Mỗi container có `mem_limit`. Model cloud (API key trong `.env` hoặc trang Cài đặt) chỉ là một provider được gọi ra ngoài, không đổi nơi chạy hệ thống.
 
 Diễn biến:
 

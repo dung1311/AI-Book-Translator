@@ -89,11 +89,13 @@ languages:
 # Model profiles used until the user saves the Settings page.
 profiles:
   default_profile: local
+  # Runtime chosen by the compose file (compose.ollama.yml or compose.vllm.yml).
+  startup_runtime: "${ABT_LOCAL_RUNTIME}"
   local:
     runtime: ollama
     runtimes:
       ollama: {base_url: "${ABT_OLLAMA_URL}", model: "qwen3.5:9b", concurrency: 1}
-      vllm: {base_url: "${ABT_VLLM_URL}", model: "", concurrency: 8}
+      vllm: {base_url: "${ABT_VLLM_URL}", model: "${ABT_VLLM_MODEL}", concurrency: 8}
   # Concurrency and cloud limits apply to saved profiles that predate them.
   cloud:
     base_url: ""

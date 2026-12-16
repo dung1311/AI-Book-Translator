@@ -17,7 +17,7 @@ Dịch sách là batch, nhiều request độc lập. Cần chạy được mode
 
 - Một client `OpenAICompatibleProvider` gọi `/v1/chat/completions` cho mọi runtime dịch (Ollama, vLLM, cloud). VLM đọc bảng (`/v1/chat/completions`, 26/11/2026) và embedding (`/v1/embeddings`) cũng dùng API tương thích OpenAI.
 - **Ollama là runtime local mặc định**, `OLLAMA_NUM_PARALLEL=1` (14/12/2026; trước là 2).
-- **vLLM là runtime tùy chọn** (profile `gpu-vllm`, 15/12/2026): `vllm/vllm-openai:v0.35.0`, `cyankiwi/Qwen3.5-9B-AWQ-4bit` pin revision, `--gpu-memory-utilization=0.8`, `--max-num-seqs=8`, tham số sinh chữ giống Ollama. Không đổi mặc định vì vLLM giữ 80% VRAM suốt thời gian chạy.
+- **vLLM là runtime tùy chọn** (15/12/2026; từ 16/12/2026 bật bằng `scripts/up.sh vllm` với `compose.vllm.yml`): `vllm/vllm-openai:v0.35.0`, `cyankiwi/Qwen3.5-9B-AWQ-4bit` pin revision, `--gpu-memory-utilization=0.8`, `--max-num-seqs=8`, tham số sinh chữ giống Ollama. Không đổi mặc định vì vLLM giữ 80% VRAM suốt thời gian chạy.
 - Mức song song lưu theo hồ sơ runtime trong Cài đặt (`ollama: 1`, `vllm: 8`, cloud 16 batch theo `app.yaml`); nút "Đo mức song song" đo và gợi ý (15/12/2026).
 - Cloud thực tế dùng qua OpenRouter, `reasoning_effort: none`; 429 được chờ theo `Retry-After` (12/12/2026).
 

@@ -113,6 +113,7 @@ def create_app(settings: AppSettings, serve_web: bool) -> FastAPI:
         infra = connect(settings)
         client = await connect_temporal(settings)
         app.state.services = build_services(settings, infra, client)
+        app.state.services.profiles.apply_startup_runtime()
         register_library_metrics(infra.sessions)
         register_redis_metrics(infra.redis)
         try:

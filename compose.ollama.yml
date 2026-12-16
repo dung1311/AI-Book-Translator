@@ -1,0 +1,6 @@
+# Local translation with Ollama.
+# Run: scripts/up.sh ollama
+services:
+  api:
+    environment:
+      ABT_LOCAL_RUNTIME: ollama

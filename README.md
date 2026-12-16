@@ -173,15 +173,26 @@ Thay mọi giá trị `change-me`:
 | --- | --- |
 | `POSTGRES_PASSWORD`, `S3_SECRET_KEY`, `SEARXNG_SECRET`, `GRAFANA_ADMIN_PASSWORD`, `ALERTS_TOKEN` | `openssl rand -hex 24` |
 | `KAFKA_CLUSTER_ID` | `python3 -c "import uuid,base64;print(base64.urlsafe_b64encode(uuid.uuid4().bytes).decode().rstrip('='))"` |
-| `COMPOSE_PROFILES` | Mặc định `gpu-ollama,kafka,observability`; bỏ `kafka` thì sách vẫn dịch được, event chờ trong `outbox` |
+| `COMPOSE_PROFILES` | Mặc định `kafka,observability`; bỏ `kafka` thì sách vẫn dịch được, event chờ trong `outbox` |
 
 Không commit `.env`.
 
-**5. Build và chạy:**
+**5. Build và chạy** bằng một lệnh, chọn runtime dịch local:
 
 ```bash
-docker compose up -d --build
+scripts/up.sh ollama    # dịch local bằng Ollama
+scripts/up.sh vllm      # dịch local bằng vLLM (cần tải model trước, xem bên dưới)
 ```
+
+| File | Nội dung |
+| --- | --- |
+| `docker-compose.yml` | Phần chung, gồm cả Ollama (luôn chạy vì đọc bảng khi trích xuất và tính embedding cho translation memory) |
+| `compose.ollama.yml` | Chọn Ollama làm runtime dịch local |
+| `compose.vllm.yml` | Thêm container vLLM và chọn nó làm runtime dịch local |
+
+Script build image một lần rồi chạy `docker compose -f docker-compose.yml -f compose.<runtime>.yml up -d --remove-orphans`. Khi khởi động, API tự chọn runtime đó trong Cài đặt và chuyển các sách dùng AI local sang model của runtime. Chuyển từ vLLM về Ollama thì container vLLM bị xoá và VRAM được trả lại. Sách dịch bằng cloud API không phụ thuộc lựa chọn này.
+
+Không dùng `docker compose up -d --build`: nó build cùng một image cho mọi service cùng lúc và có thể bị treo ở bước xuất image.
 
 Lần đầu, service `migrate` tạo schema Postgres và bucket S3 rồi thoát; `temporal-schema` và `temporal-namespace` chuẩn bị Temporal.
 
@@ -218,8 +229,8 @@ Trang **Hệ thống** trong ứng dụng hiện trạng thái các dịch vụ 
 | `redis` | Stream sự kiện cho SSE, thông báo, token bucket RPM/TPM |
 | `temporal`, `temporal-ui` | Điều phối pipeline |
 | `searxng` | Tìm kiếm web cho bước chuẩn bị |
-| `ollama` | Model local (profile `gpu-ollama`) |
-| `vllm` | Model local chạy song song (profile `gpu-vllm`, bật khi cần) |
+| `ollama` | Đọc bảng, embedding, dịch local ở chế độ `ollama` |
+| `vllm` | Dịch local nhiều lô cùng lúc (chỉ có ở chế độ `vllm`) |
 | `kafka-1..3`, `kafka-init`, `kafka-ui` | Cluster Kafka và topic (profile `kafka`) |
 | `outbox-relay` | Đọc `outbox`, gửi event lên Kafka |
 | `audit-log`, `cost-meter`, `tm-indexer`, `notifier` | Consumer: nhật ký, chi phí token, translation memory, thông báo |
@@ -228,20 +239,21 @@ Trang **Hệ thống** trong ứng dụng hiện trạng thái các dịch vụ 
 
 ### Dịch local nhanh hơn bằng vLLM (tuỳ chọn)
 
-vLLM xử lý nhiều lô cùng lúc, nhanh hơn Ollama khoảng 4,5 lần trên RTX 3060 (`docs/benchmarks/2026-12-15-vllm-concurrency.md`), nhưng giữ 80% VRAM suốt thời gian chạy.
+vLLM xử lý nhiều lô cùng lúc, nhanh hơn Ollama khoảng 4,5 lần trên RTX 3060 (`docs/benchmarks/2026-12-15-vllm-concurrency.md`), nhưng giữ 80% VRAM suốt thời gian chạy. Ollama vẫn chạy cạnh nó để đọc bảng; trên 12 GB VRAM hai bên vẫn vừa (đã thử trích xuất và dịch một bài báo ở chế độ này), nhưng GPU gần đầy.
 
 ```bash
-scripts/download-vllm-model.sh                 # khoảng 9 GB vào models/huggingface
-docker compose --profile gpu-vllm up -d vllm
+scripts/download-vllm-model.sh    # một lần, khoảng 9 GB vào models/huggingface
+scripts/up.sh vllm                # lần đầu vLLM khởi động khoảng 2–3 phút
+scripts/up.sh ollama              # quay lại Ollama, xoá container vLLM
 ```
 
-Rồi vào **Cài đặt → AI local**, chọn runtime vLLM, kiểm tra kết nối, chọn model và Lưu. Muốn quay lại Ollama thì chọn Ollama, Lưu, rồi `docker compose stop vllm`.
+Model, revision, phần VRAM và số request đồng thời của vLLM đặt trong `.env` (`VLLM_*`).
 
 ### Xử lý sự cố
 
 - **Sau khi máy hoặc Docker Desktop khởi động lại**, container có bind mount (`postgres`, `s3`, `searxng`, `lgtm`) có thể thoát với mã 127, `ollama` không thấy model, `temporal` và worker khởi động lại liên tục. Tạo lại container:
   ```bash
-  docker compose --profile observability up -d --force-recreate
+  docker compose -f docker-compose.yml -f compose.ollama.yml up -d --force-recreate   # hoặc compose.vllm.yml
   ```
 - **Worker bị kill vì hết RAM:** tăng `memory` trong `.wslconfig` hoặc `mem_limit` của worker trong `docker-compose.yml`.
 - **Bảng bị đánh dấu chưa xác minh:** chữ VLM đọc ra lệch so với text layer; xem lại bảng đó trong màn duyệt.
