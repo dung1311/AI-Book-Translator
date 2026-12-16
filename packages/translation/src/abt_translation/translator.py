@@ -43,6 +43,7 @@ from abt_translation.prompts import (
 )
 from abt_translation.providers.openai_compatible import OpenAICompatibleProvider
 from abt_translation.validation.placeholders import (
+    drop_extra_pairs,
     missing_pairs,
     placeholder_error,
     restore_pair_name,
@@ -366,7 +367,10 @@ class Translator:
                 continue
             still: list[Item] = []
             for item in remaining:
-                text = restore_pair_name(item.text, restore_tag_case(item.text, reply[item.id]))
+                text = drop_extra_pairs(
+                    item.text,
+                    restore_pair_name(item.text, restore_tag_case(item.text, reply[item.id])),
+                )
                 error = placeholder_error(item.text, text)
                 scripts = (
                     self._script_errors(plain_text(item.text), plain_text(text))

@@ -695,7 +695,11 @@ class WebResearcher:
         queries = [settings.query.format(title=title, author=author).strip()]
         if isbn:
             queries.append(settings.isbn_query.format(isbn=isbn))
-        with httpx.Client(timeout=settings.timeout_s, follow_redirects=True) as client:
+        with httpx.Client(
+            timeout=settings.timeout_s,
+            follow_redirects=True,
+            headers={"User-Agent": settings.user_agent},
+        ) as client:
             results: list[object] = []
             try:
                 for query in queries:

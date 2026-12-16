@@ -361,6 +361,7 @@ class ResearchSettings(StrictModel):
         page_chars: Characters kept from each page.
         max_page_bytes: Largest page downloaded.
         timeout_s: Timeout of each HTTP request.
+        user_agent: ``User-Agent`` header of every request.
         preferred_domains: Domains read first, in order.
     """
 
@@ -373,6 +374,7 @@ class ResearchSettings(StrictModel):
     page_chars: PositiveInt
     max_page_bytes: PositiveInt
     timeout_s: PositiveFloat
+    user_agent: Annotated[str, Field(min_length=1)]
     preferred_domains: list[str]
 
 

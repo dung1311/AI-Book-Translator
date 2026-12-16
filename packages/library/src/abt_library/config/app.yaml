@@ -141,6 +141,7 @@ preparation:
     page_chars: 6000
     max_page_bytes: 3000000
     timeout_s: 20
+    user_agent: "${ABT_RESEARCH_USER_AGENT}"
     preferred_domains: [wikipedia.org, fandom.com, britannica.com, goodreads.com]
   excerpt_chars: 3000
   summary_chars: 900

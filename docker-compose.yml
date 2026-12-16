@@ -20,6 +20,7 @@ x-app: &app
     ABT_VLLM_MODEL: ${VLLM_MODEL:-cyankiwi/Qwen3.5-9B-AWQ-4bit}
     ABT_LOCAL_RUNTIME: ""
     ABT_SEARXNG_URL: http://searxng:8080
+    ABT_RESEARCH_USER_AGENT: ${RESEARCH_USER_AGENT:-AI-Book-Translator/0.1 (self-hosted book research)}
     ABT_KAFKA_BOOTSTRAP: kafka-1:9092,kafka-2:9092,kafka-3:9092
     ABT_NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
     ABT_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}

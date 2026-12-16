@@ -72,6 +72,36 @@ def restore_pair_name(source: str, translation: str) -> str:
     return renamed if placeholder_error(source, renamed) is None else translation
 
 
+def drop_extra_pairs(source: str, translation: str) -> str:
+    """Remove paired ``<mN>`` tags whose name does not occur in the source.
+
+    Args:
+        source: Source text.
+        translation: Translated text.
+
+    Returns:
+        The translation without the opening and closing tags of every such name when
+        each of them occurs as many times opening as closing; the enclosed text is kept.
+        Otherwise the translation unchanged.
+    """
+    source_names = {match.group(2) for match in _TAG.finditer(source)}
+    opened: Counter[str] = Counter()
+    closed: Counter[str] = Counter()
+    for match in _TAG.finditer(translation):
+        closing, name, self_closing = match.groups()
+        if self_closing or name in source_names or not _PAIRED_NAME.match(name):
+            continue
+        (closed if closing else opened)[name] += 1
+    extra = {name for name in opened | closed if opened[name] == closed[name]}
+    if not extra:
+        return translation
+
+    def strip(match: regex.Match[str]) -> str:
+        return "" if match.group(2) in extra and not match.group(3) else match.group(0)
+
+    return _TAG.sub(strip, translation)
+
+
 def _pair_name(tokens: Counter[str]) -> str | None:
     """Return the name of a multiset holding exactly one opening and one closing tag.
 
