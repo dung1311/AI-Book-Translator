@@ -10,6 +10,7 @@ import {
   Flag,
   GitCompare,
   History,
+  ListTree,
   Pencil,
   RefreshCw,
   Repeat,
@@ -25,6 +26,7 @@ import { ExportDialog } from "../export/ExportDialog";
 import { BlockView } from "./BlockView";
 import { GlossaryPanel } from "./GlossaryPanel";
 import { HistoryDialog } from "./HistoryDialog";
+import { NavPanel } from "./NavPanel";
 import { PdfPane } from "./PdfPane";
 import { ProposalsPanel } from "./ProposalsPanel";
 
@@ -97,9 +99,12 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   const [confirmRetranslate, setConfirmRetranslate] = useState<Block | null>(null);
   const [saved, setSaved] = useState(false);
   const [topBlock, setTopBlock] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<{ id: string; seq: number } | null>(null);
+  const [showNav, setShowNav] = useState(true);
   const elements = useRef(new Map<string, HTMLDivElement>());
   const scrollRef = useRef<HTMLDivElement>(null);
   const guardUntil = useRef(0);
+  const jumping = useRef(false);
   const jumped = useRef(false);
 
   const load = useCallback(async () => {
@@ -177,9 +182,10 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
     (id: string) => {
       const block = byId.get(id);
       if (!block) return;
-      guardUntil.current = Date.now() + SCROLL_GUARD_MS;
+      jumping.current = true;
       setPage(firstPage(block));
       setHot(id);
+      setReveal({ id, seq: Date.now() });
       elements.current.get(id)?.scrollIntoView({ block: "center", behavior: "smooth" });
     },
     [byId],
@@ -191,30 +197,41 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
     if (blockId && byId.has(blockId)) window.setTimeout(() => jump(blockId), 50);
   }, [doc, blockId, byId, jump]);
 
+  const blockBelow = (ordered: { id: string; element: HTMLDivElement }[], y: number): string | null => {
+    let low = 0;
+    let high = ordered.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (ordered[mid].element.getBoundingClientRect().bottom > y) high = mid;
+      else low = mid + 1;
+    }
+    return low < ordered.length ? ordered[low].id : null;
+  };
+
   const onScroll = () => {
     const container = scrollRef.current;
     if (!container) return;
-    const top = container.getBoundingClientRect().top + 12;
-    let first: string | null = null;
-    for (const block of blocks) {
+    const ordered = blocks.flatMap((block) => {
       const element = elements.current.get(block.id);
-      if (element && element.getBoundingClientRect().bottom > top) {
-        first = block.id;
-        break;
-      }
-    }
-    setTopBlock(first);
-    if (first && Date.now() > guardUntil.current) {
-      const block = byId.get(first);
-      if (block) setPage(firstPage(block));
-    }
+      return element && element.offsetParent !== null ? [{ id: block.id, element }] : [];
+    });
+    const view = container.getBoundingClientRect();
+    setTopBlock(blockBelow(ordered, view.top + 12));
+    if (jumping.current || Date.now() <= guardUntil.current) return;
+    const centered = blockBelow(ordered, view.top + view.height / 2);
+    const block = centered ? byId.get(centered) : undefined;
+    if (block && block.boxes.length > 0) setPage(firstPage(block));
+  };
+
+  const userScroll = () => {
+    jumping.current = false;
   };
 
   const goToPage = (target: number) => {
     setPage(target);
     const block = blocks.find((b) => firstPage(b) >= target);
     if (block) {
-      guardUntil.current = Date.now() + SCROLL_GUARD_MS;
+      jumping.current = true;
       elements.current.get(block.id)?.scrollIntoView({ block: "start" });
     }
   };
@@ -222,7 +239,10 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
   const hoverTranslation = (id: string | null) => {
     setHot(id);
     const block = id ? byId.get(id) : undefined;
-    if (block && firstPage(block) !== page) setPage(firstPage(block));
+    if (!block || block.boxes.length === 0) return;
+    guardUntil.current = Date.now() + SCROLL_GUARD_MS;
+    if (firstPage(block) !== page) setPage(firstPage(block));
+    setReveal({ id: block.id, seq: Date.now() });
   };
 
   const hoverSource = (id: string | null) => {
@@ -548,6 +568,7 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
           onPage={goToPage}
           blocks={blocks}
           hot={hot}
+          reveal={reveal}
           onHover={hoverSource}
           onPick={jump}
         />
@@ -555,6 +576,11 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
           <div className="pane-head">
             <span className="pane-label">Bản dịch · Tiếng Việt</span>
             <div className="pane-tools">
+              {!showNav && !glossary && !showProposals && (
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowNav(true)}>
+                  <ListTree size={15} /> Điều hướng
+                </button>
+              )}
               {saved && <span className="small">Đã lưu ·</span>}
               {bookBusy && <span className="small">Đang dịch lại ·</span>}
               <span style={{ color: "var(--text)" }}>Xem PDF tiếng Việt</span>
@@ -570,7 +596,15 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
           {showPdf ? (
             <iframe className="out-frame" title="PDF tiếng Việt" src={`${urls.output(bookId, "book.pdf")}?t=${book.updated_at}`} />
           ) : (
-            <div className="trans-scroll" ref={scrollRef} onScroll={onScroll}>
+            <div
+              className="trans-scroll"
+              ref={scrollRef}
+              onScroll={onScroll}
+              onWheel={userScroll}
+              onTouchStart={userScroll}
+              onPointerDown={userScroll}
+              onKeyDown={userScroll}
+            >
               {rows.map((row) => {
                 const views = row.map((block) => (
                   <BlockView
@@ -607,6 +641,25 @@ export function ReviewPage({ bookId, blockId }: { bookId: string; blockId: strin
             </div>
           )}
         </section>
+        {showNav && !showProposals && !glossary && (
+          <NavPanel
+            headings={headings}
+            flagged={flagged}
+            structured={structured}
+            current={currentHeading}
+            hot={hot}
+            label={(block) => {
+              const text = shownText(block);
+              return text.length > HEADING_LABEL_CHARS ? `${text.slice(0, HEADING_LABEL_CHARS)}…` : text;
+            }}
+            page={firstPage}
+            onJump={(id) => {
+              jump(id);
+              setFlashBlock(id);
+            }}
+            onClose={() => setShowNav(false)}
+          />
+        )}
         {showProposals && (
           <ProposalsPanel
             bookId={bookId}

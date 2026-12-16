@@ -1,6 +1,6 @@
 /** Source PDF pane: one page rendered with pdf.js and the block regions drawn over it. */
 
-import { ChevronLeft, ChevronRight, Minus, Plus, ScanLine } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, ScanLine } from "lucide-react";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +14,7 @@ const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.5;
 const PAGE_PADDING_PX = 48;
 const MIN_WIDTH_CHANGE_PX = 4;
+const REVEAL_MARGIN_PX = 24;
 
 export function PdfPane({
   url,
@@ -22,6 +23,7 @@ export function PdfPane({
   onPage,
   blocks,
   hot,
+  reveal,
   onHover,
   onPick,
 }: {
@@ -31,6 +33,7 @@ export function PdfPane({
   onPage: (page: number) => void;
   blocks: Block[];
   hot: string | null;
+  reveal: { id: string; seq: number } | null;
   onHover: (blockId: string | null) => void;
   onPick: (blockId: string) => void;
 }) {
@@ -40,7 +43,8 @@ export function PdfPane({
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(0);
-  const [size, setSize] = useState<{ width: number; height: number; scale: number } | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number; scale: number; page: number } | null>(null);
+  const revealed = useRef(-1);
   const [showBoxes, setShowBoxes] = useState(false);
 
   useEffect(() => {
@@ -90,7 +94,7 @@ export function PdfPane({
           canvas.style.width = `${viewport.width}px`;
           canvas.style.height = `${viewport.height}px`;
           canvas.getContext("2d")?.drawImage(offscreen, 0, 0);
-          setSize({ width: viewport.width, height: viewport.height, scale });
+          setSize({ width: viewport.width, height: viewport.height, scale, page });
         },
         () => undefined,
       );
@@ -105,6 +109,26 @@ export function PdfPane({
     scrollRef.current?.scrollTo({ top: 0 });
   }, [page]);
 
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!reveal || !size || size.page !== page || !container || revealed.current === reveal.seq) return;
+    const block = blocks.find((item) => item.id === reveal.id);
+    const box = block?.boxes.find((item) => item.page === page);
+    if (!box) return;
+    revealed.current = reveal.seq;
+    const pageElement = container.querySelector<HTMLElement>(".pdf-page");
+    if (!pageElement) return;
+    const pageTop =
+      pageElement.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+    const top = pageTop + box.bbox[1] * size.scale;
+    const bottom = pageTop + box.bbox[3] * size.scale;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+    if (top >= viewTop + REVEAL_MARGIN_PX && bottom <= viewBottom - REVEAL_MARGIN_PX) return;
+    const target = (top + bottom) / 2 - container.clientHeight / 2;
+    container.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+  }, [reveal, size, page, blocks]);
+
   const regions = blocks.flatMap((block) =>
     block.boxes
       .filter((box) => box.page === page)
@@ -116,6 +140,16 @@ export function PdfPane({
       <div className="pane-head">
         <span className="pane-label">Bản gốc · PDF</span>
         <div className="pane-tools">
+          <a
+            className="icon-btn"
+            href={`${url}#page=${page}`}
+            target="_blank"
+            rel="noreferrer"
+            title="Mở PDF gốc trong tab mới"
+            aria-label="Mở PDF gốc trong tab mới"
+          >
+            <ExternalLink size={17} />
+          </a>
           <button
             className="icon-btn"
             title={showBoxes ? "Ẩn khung trích xuất" : "Hiện khung trích xuất"}
