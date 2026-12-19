@@ -1,5 +1,6 @@
 """Glossary terms of a book and the blocks they affect."""
 
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -12,6 +13,7 @@ from abt_library.services.documents import now
 from abt_storage.models import GlossaryTerm
 from abt_translation.prompts import plain_text, term_pattern
 
+_BLOCK_SEPARATOR = "\n\n"
 MANUAL_ORIGIN = "manual"
 AUTO_ORIGIN = "auto"
 TERM_KIND = "term"
@@ -76,6 +78,48 @@ def affected_blocks(
             )
         )
     return found
+
+
+def term_block_counts(document: RenderDocument, terms: list[str], suffix: str) -> list[int]:
+    """Return the number of translated or failed blocks whose source contains each term.
+
+    Each count equals the length of ``affected_blocks`` for the same term; blocks are
+    located with a case-folded substring search over the whole book before the term
+    pattern is checked on them.
+
+    Args:
+        document: Render document.
+        terms: Source terms.
+        suffix: Regex of an optional word ending a term may carry, or ``""``.
+
+    Returns:
+        Block count per term, in the order of ``terms``.
+    """
+    sources = [
+        [plain_text(text) for text in _source_texts(block)]
+        for block in document.blocks
+        if block.translation.status != "skipped"
+    ]
+    folded = [_BLOCK_SEPARATOR.join(texts).casefold() for texts in sources]
+    starts: list[int] = []
+    offset = 0
+    for text in folded:
+        starts.append(offset)
+        offset += len(text) + len(_BLOCK_SEPARATOR)
+    book = _BLOCK_SEPARATOR.join(folded)
+    counts: list[int] = []
+    for term in terms:
+        needle = term.casefold()
+        candidates: set[int] = set()
+        position = book.find(needle) if needle else -1
+        while position >= 0:
+            candidates.add(bisect_right(starts, position) - 1)
+            position = book.find(needle, position + 1)
+        pattern = term_pattern(term, suffix)
+        counts.append(
+            sum(1 for index in candidates if any(pattern.search(text) for text in sources[index]))
+        )
+    return counts
 
 
 class GlossaryService:

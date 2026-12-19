@@ -42,7 +42,7 @@ from abt_contracts.ir.translation import (
 from abt_library.errors import ConflictError, InvalidRequestError
 from abt_library.services.documents import counts, now
 from abt_library.services.export import ExportOptions
-from abt_library.services.glossary import affected_blocks
+from abt_library.services.glossary import affected_blocks, term_block_counts
 from abt_library.services.proposals import Proposal
 from abt_library.services.review import find_block
 from abt_rendering.layout import figure_rows
@@ -247,9 +247,25 @@ def term_out(term: GlossaryTerm, rendered: RenderDocument | None, suffix: str) -
 
 def glossary_out(app: Services, book: Book) -> list[TermOut]:
     """Return the glossary of a book as API models."""
-    rendered = None if book.render_ir_key is None else app.books.render_document(book)
-    suffix = term_suffix(book)
-    return [term_out(term, rendered, suffix) for term in app.glossary.terms(book.id)]
+    terms = app.glossary.terms(book.id)
+    counts = (
+        [0] * len(terms)
+        if book.render_ir_key is None
+        else term_block_counts(
+            app.books.render_document(book), [term.source for term in terms], term_suffix(book)
+        )
+    )
+    return [
+        TermOut(
+            id=term.id,
+            source=term.source,
+            target=term.target,
+            kind=term.kind,
+            origin=term.origin,
+            block_count=count,
+        )
+        for term, count in zip(terms, counts, strict=True)
+    ]
 
 
 @router.get("/glossary")
